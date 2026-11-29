@@ -59,6 +59,7 @@ targets are:
 | `make lint-whitaker`     | Run the Whitaker Dylint suite through its wrapper, warnings denied. |
 | `make markdownlint`      | Lint Markdown with the repository configuration.                    |
 | `make test`              | Run Rust unit, integration, and documentation tests.                |
+| `make test-warmup`       | Compile the admission guard's copy before a timed suite run.        |
 | `make test-scripts`      | Test the provisioning script with pytest.                           |
 | `make tools`             | Provision the digest-checked OPA and Lean artefacts.                |
 | `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.  |
@@ -222,6 +223,40 @@ cargo, add it to the filter rather than widening the selection.
 On a dedicated CI runner there is no compile-admission queue, so the bounds are
 never approached; the job timeout stays above the suite's so nextest reports
 first.
+
+## Warming the nested build before the timed suite
+
+An allowance only decides how long a queued build may take; it does not stop
+the build queueing. `make test` therefore depends on `make test-warmup`, which
+runs the one nested-build test once, outside nextest's clock, immediately
+before the timed pass:
+
+```sh
+make test-warmup   # or: make test, which runs it first
+```
+
+The guard copies the repository into the build's target directory and compiles
+the copy three times. It makes that copy at a stable path,
+`target/compile-fail/workspace`, because Cargo keys a package's artefacts by
+its source path: a copy at a new path would recompile every dependency, and a
+copy at the same path reuses the dependency graph the warm-up compiled, leaving
+only the guard's own test crate to rebuild for each phase. This holds on a
+contended host, where a cold build would otherwise wait in the
+compile-admission queue inside the test's allowance, and in CI, where
+`setup-rust` enables `sccache`, which also keys entries by source path.
+
+The sources are recopied from the repository on every run, so a directory left
+by an interrupted run cannot be mistaken for the current tree. One limit
+follows from the stable path: the guard cannot run concurrently with itself in
+one target directory. Nextest runs it once, in the serial `nested-cargo-builds`
+group, and the Makefile runs the warm-up before the timed pass, so both
+supported routes are sequential. A stress run
+(`cargo nextest run --stress-count`) that repeats the test in parallel needs
+`-j 1`.
+
+A filtered `cargo nextest run` does not run the `test-warmup` prerequisite, so
+run `make test-warmup` first when selecting that test alone; the 30-minute
+per-test allowance remains the bound for a run that does not.
 
 ## Fetching dependencies before tests
 

@@ -5,7 +5,7 @@
 # The timeouts form a hierarchy, each strictly above the one it contains:
 #
 #   per-test, ordinary            5 min   (5 x 60 s)
-#   per-test, nested build       30 min  (30 x 60 s)
+#   per-test, nested build       30 min  (30 x 60 s, warmed by `make test-warmup`)
 #   whole run (`global-timeout`) 45 min
 #   CI job (`timeout-minutes`)   60 min
 #
@@ -38,6 +38,11 @@ max-threads = 1
 # cargo; it compiles the workspace three times through the compile-admission
 # pool. Selecting it by name keeps the other 75 tests in the `admission` binary
 # on the ordinary allowance and out of the serial group.
+#
+# `make test` runs the guard once as `make test-warmup` before this timed pass,
+# so the timed pass reuses the copy's compiled dependency graph instead of
+# paying a cold build. This allowance remains the bound for a direct or
+# filtered `cargo nextest run`, which skips the warm-up.
 filter = 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
 test-group = "nested-cargo-builds"
 # Warn every minute and terminate at 30 min. A build waiting behind a deep

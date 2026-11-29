@@ -6,7 +6,7 @@ CARGO ?= cargo
 WHITAKER ?= whitaker
 PYTHON ?= python3
 
-.PHONY: help all build clean test typecheck lint interrogate lint-whitaker fmt check-fmt markdownlint design-check design-properties design-boundary audit tools test-scripts toolchain-smoke boundary-probe install-verus verus verus-installed verus-proof verus-controls
+.PHONY: help all build clean test test-warmup typecheck lint interrogate lint-whitaker fmt check-fmt markdownlint design-check design-properties design-boundary audit tools test-scripts toolchain-smoke boundary-probe install-verus verus verus-installed verus-proof verus-controls
 
 SHELL := bash
 
@@ -69,10 +69,27 @@ lint: interrogate lint-whitaker yamllint actionlint ## Check docstring coverage,
 lint-whitaker: ## Run the Whitaker Dylint suite with clean driver inputs and warnings denied
 	env -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_TARGET -u CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER -u CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS -u CFLAGS -u LDFLAGS RUSTFLAGS="-D warnings" CARGO_PROFILE_DEV_CODEGEN_BACKEND=llvm CARGO_UNSTABLE_CODEGEN_BACKEND=true DYLINT_RUSTFLAGS="-D warnings" $(WHITAKER) --all -- --all-targets --all-features
 
-test: ## Run Rust unit, integration, and documentation tests
+test: test-warmup ## Run Rust unit, integration, and documentation tests
 	$(CARGO) fetch --locked
 	$(CARGO) nextest run --all-targets --all-features
 	RUSTDOCFLAGS="-D warnings" $(CARGO) test --doc --all-features
+
+# The admission compile-fail guard is the only test that starts a child cargo,
+# and it compiles the workspace three times. Run it here, outside nextest's
+# clock, so the timed pass below reuses the copy it compiled even on a host
+# whose compile queue is deep: a nested build waiting behind such a queue is
+# slow, not hung, and should not spend the test's own allowance. The copy has a
+# stable path for exactly this reason, and nextest's per-test bound remains the
+# hang detector for the timed pass. Run this directly before a filtered nextest
+# selection, which would otherwise pay the cold build inside the test's clock.
+#
+# The filter names the same test as the `nested-cargo-builds` override in
+# `.config/nextest.toml`; nextest has no filterset predicate for a test group,
+# so the two spellings must be changed together.
+test-warmup: ## Compile the admission guard's scratch copy before the timed suite
+	$(CARGO) fetch --locked
+	$(CARGO) nextest run --all-targets --all-features \
+	  -E 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
 
 typecheck: ## Type-check every Rust target with warnings denied
 	RUSTFLAGS="$${RUSTFLAGS:+$$RUSTFLAGS }-D warnings $(STANDARD_RUSTFLAGS)" $(CARGO) check --all-targets --all-features
