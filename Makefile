@@ -75,20 +75,28 @@ test: test-warmup ## Run Rust unit, integration, and documentation tests
 	RUSTDOCFLAGS="-D warnings" $(CARGO) test --doc --all-features
 
 # The admission compile-fail guard is the only test that starts a child cargo,
-# and it compiles the workspace three times. Run it here, outside nextest's
-# clock, so the timed pass below reuses the copy it compiled even on a host
-# whose compile queue is deep: a nested build waiting behind such a queue is
-# slow, not hung, and should not spend the test's own allowance. The copy has a
-# stable path for exactly this reason, and nextest's per-test bound remains the
-# hang detector for the timed pass. Run this directly before a filtered nextest
-# selection, which would otherwise pay the cold build inside the test's clock.
+# and it compiles the workspace three times. Run it here, before the timed pass,
+# so that pass reuses the copy it compiled even on a host whose compile queue is
+# deep: a nested build waiting behind such a queue is slow, not hung, and should
+# not spend the timed suite's allowance. The copy has a stable path for exactly
+# this reason, and nextest's per-test bound remains the hang detector for the
+# timed pass. Run this directly before a filtered nextest selection, which would
+# otherwise pay the cold build inside the timed test's allowance.
 #
-# The filter names the same test as the `nested-cargo-builds` override in
-# `.config/nextest.toml`; nextest has no filterset predicate for a test group,
-# so the two spellings must be changed together.
+# This runs under the `warmup` nextest profile, not `default`. Filtering the
+# selection does not remove `.config/nextest.toml`'s per-test bound, so the
+# default profile's 30-minute `terminate-after` would still cap this pass and a
+# cold build waiting behind a deep compile queue would be killed here instead
+# of being warmed. The `warmup` profile gives that one test 40 minutes and
+# bounds the whole run, so a stalled build still fails, only later.
+#
+# The filter names the same test as the `default` profile's
+# `nested-cargo-builds` override; a profile's overrides are its own, and nextest
+# has no filterset predicate for a test group, so the two spellings must change
+# together. `scripts/tests/test_nextest_profiles.py` holds them equal.
 test-warmup: ## Compile the admission guard's scratch copy before the timed suite
 	$(CARGO) fetch --locked
-	$(CARGO) nextest run --all-targets --all-features \
+	$(CARGO) nextest run --profile warmup --all-targets --all-features \
 	  -E 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
 
 typecheck: ## Type-check every Rust target with warnings denied

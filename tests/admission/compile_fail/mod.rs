@@ -82,9 +82,10 @@ const WILDCARD: &str = "        _ => {}\n";
 ///
 /// Cargo keys a package's compiled artefacts by its source path, so only a copy
 /// at the same path reuses an earlier compile of that copy. A stable name lets
-/// `make test-warmup` compile the guard's copy outside nextest's clock. The
-/// contents are recopied from the repository on every run, so a directory left
-/// by an interrupted run cannot be mistaken for the current sources.
+/// `make test-warmup` compile the guard's copy under the longer `warmup`
+/// profile allowance, so the timed pass finds it already built. The contents
+/// are recopied from the repository on every run, so a directory left by an
+/// interrupted run cannot be mistaken for the current sources.
 const SCRATCH: &str = "workspace";
 
 /// The build's target directory, so a nested build reuses its artefacts.

@@ -4,10 +4,11 @@
 #
 # The timeouts form a hierarchy, each strictly above the one it contains:
 #
-#   per-test, ordinary            5 min   (5 x 60 s)
-#   per-test, nested build       30 min  (30 x 60 s, warmed by `make test-warmup`)
-#   whole run (`global-timeout`) 45 min
-#   CI job (`timeout-minutes`)   60 min
+#   per-test, ordinary                   5 min   (5 x 60 s)
+#   per-test, nested build (timed pass) 30 min  (30 x 60 s)
+#   per-test, nested build (warm-up)    40 min  (40 x 60 s)
+#   whole run (`global-timeout`)        45 min
+#   CI job (`timeout-minutes`)          60 min
 #
 # Each level must exceed the level below it, so a failure is always reported by
 # the narrowest bound that applies rather than by an outer job being cancelled
@@ -20,8 +21,8 @@
 # and are not exposed to the compiler queue, so the allowance stays tight: a
 # test that reaches it is slow or hung on its own account.
 slow-timeout = { period = "60s", terminate-after = 5 }
-# The whole run. Above the largest per-test allowance (30 min) with room for
-# the rest of the suite, so a run on a contended host is not failed for
+# The whole run. Above every per-test allowance, including the warm-up
+# profile's 40 minutes, so a run on a contended host is not failed for
 # queueing alone.
 global-timeout = "45m"
 
@@ -49,3 +50,20 @@ test-group = "nested-cargo-builds"
 # compiler queue keeps reporting progress, so it does not look like a hang, and
 # a genuinely stuck build still fails within the bound.
 slow-timeout = { period = "60s", terminate-after = 30 }
+
+[profile.warmup]
+# `make test-warmup` runs the guard under this profile, immediately before the
+# timed pass. The warm-up is the pass that pays the cold nested build on a
+# contended host, so its per-test allowance is longer than the timed pass's 30
+# minutes: a queue deep enough to outlast 40 would have failed the timed pass
+# long before. The whole-run bound is the same as `default`'s and stays above
+# this allowance.
+global-timeout = "45m"
+
+[[profile.warmup.overrides]]
+# The same test and group as the `default` override above. The filter is
+# spelled separately because a profile's overrides are its own; the contract
+# test `scripts/tests/test_nextest_warmup.py` holds the two spellings equal.
+filter = 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
+test-group = "nested-cargo-builds"
+slow-timeout = { period = "60s", terminate-after = 40 }

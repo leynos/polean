@@ -193,12 +193,13 @@ component for the Whitaker toolchain through `cranelift: 'true'` on
 `make test` runs `cargo nextest`, whose bounds live in `.config/nextest.toml`.
 They form a hierarchy, each level strictly above the one it contains:
 
-| Level                        | Bound  |
-| ---------------------------- | ------ |
-| Per test, ordinary           | 5 min  |
-| Per test, nested cargo build | 30 min |
-| Whole run (`global-timeout`) | 45 min |
-| CI job (`timeout-minutes`)   | 60 min |
+| Level                                      | Bound  |
+| ------------------------------------------ | ------ |
+| Per test, ordinary                         | 5 min  |
+| Per test, nested build (timed pass)        | 30 min |
+| Per test, nested build (`warmup`)          | 40 min |
+| Whole run (`global-timeout`), each profile | 45 min |
+| CI job (`timeout-minutes`)                 | 60 min |
 
 Each level exceeds the level below it so a failure is reported by the narrowest
 bound that applies, rather than by an outer job being cancelled with no
@@ -228,8 +229,8 @@ first.
 
 An allowance only decides how long a queued build may take; it does not stop
 the build queueing. `make test` therefore depends on `make test-warmup`, which
-runs the one nested-build test once, outside nextest's clock, immediately
-before the timed pass:
+runs the one nested-build test once, immediately before the timed pass, under a
+separate `warmup` nextest profile with a longer allowance:
 
 ```sh
 make test-warmup   # or: make test, which runs it first
