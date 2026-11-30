@@ -202,7 +202,7 @@ impl TempParent {
             .open_dir(relative)
             .expect("the temporary root is readable");
         let name = format!("polean-compile-fail-{label}-{}", std::process::id());
-        let _ = holding.remove_dir_all(&name);
+        drop(holding.remove_dir_all(&name));
         holding
             .create_dir(&name)
             .expect("the temporary directory is creatable");
@@ -222,11 +222,14 @@ impl Drop for TempParent {
 
 /// A source tree holding a single file, to copy from.
 fn source_tree(parent: &TempParent, contents: &[u8]) -> Dir {
-    let source = parent
+    parent
         .dir
         .create_dir("source")
-        .and_then(|()| parent.dir.open_dir("source"));
-    let source = source.expect("the source directory is creatable");
+        .expect("the source directory is creatable");
+    let source = parent
+        .dir
+        .open_dir("source")
+        .expect("the source directory is readable");
     source
         .write("policy.rego", contents)
         .expect("the source file is writable");
