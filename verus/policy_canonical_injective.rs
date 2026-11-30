@@ -298,4 +298,63 @@ pub proof fn lemma_not_begins_for(bytes: Seq<u8>, atom: Atom, rest: Seq<u8>, oth
     );
 }
 
+
+/// `prefix_atoms` over a window `[lo, lo + count)`, in back-peeling form.
+///
+/// This is `prefix_atoms(atoms.subrange(lo, lo + count), count)` with the
+/// subrange written out. Naming the window explicitly lets the induction use
+/// index arithmetic instead of nested subranges, which the solver does not
+/// rewrite reliably.
+pub open spec fn window(atoms: Seq<Atom>, lo: int, count: int) -> Seq<u8>
+    decreases count,
+{
+    if count <= 0 {
+        seq![]
+    } else if count == 1 {
+        quoted(atoms[lo])
+    } else {
+        window(atoms, lo, count - 1) + COMMA@ + quoted(atoms[lo + count - 1])
+    }
+}
+
+/// The window agrees with `prefix_atoms`.
+pub proof fn lemma_window_is_prefix(atoms: Seq<Atom>, count: int)
+    requires count >= 0, count <= atoms.len(),
+    ensures window(atoms, 0, count) == prefix_atoms(atoms, count),
+    decreases count,
+{
+    if count >= 2 {
+        lemma_window_is_prefix(atoms, count - 1);
+    }
+}
+
+/// The window's own back step.
+pub proof fn lemma_window_step(atoms: Seq<Atom>, lo: int, count: int)
+    requires count >= 2,
+    ensures window(atoms, lo, count) == window(atoms, lo, count - 1) + COMMA@
+        + quoted(atoms[lo + count - 1]),
+    decreases count,
+{
+}
+
+/// The front decomposition: the first atom, then the window from the next.
+///
+/// This is the bridging lemma between the back-peeling window the encoder
+/// builds and the front-reading parser. The statement is guarded on
+/// `count >= 2` so the recursive call's postcondition applies directly.
+pub proof fn lemma_window_front(atoms: Seq<Atom>, lo: int, count: int)
+    requires count >= 2,
+    ensures window(atoms, lo, count) == quoted(atoms[lo]) + COMMA@
+        + window(atoms, lo + 1, count - 1),
+    decreases count,
+{
+    if count == 2 {
+        lemma_window_step(atoms, lo, 2);
+    } else {
+        lemma_window_front(atoms, lo, count - 1);
+        lemma_window_step(atoms, lo, count);
+        lemma_window_step(atoms, lo + 1, count - 1);
+    }
+}
+
 } // verus!

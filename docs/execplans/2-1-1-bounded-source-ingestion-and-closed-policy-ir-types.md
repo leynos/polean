@@ -291,10 +291,12 @@ The estimate behind these limits is in `Context and orientation`.
   decoders, the fixture and property tests, and the error-display snapshot
   remain.
 - [~] (2026-11-25) `EP-M3` partial: `verus/policy_canonical_spec.rs` holds the
-  parser; `verus/policy_canonical_injective.rs` proves prefix-freeness and the
-  atom-level inversion (`parse_quoted(quoted(a) + rest) = Some((a, rest))`).
-  The body, rule-list, and envelope inductions, the negative controls, and the
-  `proofs.yml` registration remain.
+  parser; `verus/policy_canonical_injective.rs` proves prefix-freeness, the
+  atom-level inversion (`parse_quoted(quoted(a) + rest) = Some((a, rest))`),
+  and the window bridging lemma that relates the encoder's back-peeling byte
+  form to a front-reading parser. `make verus` reports 47 verified, 0 errors.
+  The body and rule-list inductions over `window`, the envelope, the negative
+  controls, and the `proofs.yml` registration remain.
 - [ ] `EP-M4`: documentation, ADR 0008, and delivery closure.
 
 ## Surprises & discoveries
@@ -381,6 +383,30 @@ The estimate behind these limits is in `Context and orientation`.
   so `dead_code` would not fire first) produced no finding, confirming the gate
   is inactive rather than that the kernel is compliant. The control was
   removed; nothing about it remains in the tree.
+- Observation, the injectivity bridging lemma: the encoder builds its byte
+  forms by appending at the back
+  (`prefix_atoms(atoms, count) = prefix_atoms(
+  atoms, count - 1) ++ "," ++ quoted(atoms[count - 1])`),
+  while a parser reads from the front. Relating them needs a front
+  decomposition,
+  `window(lo, count) = quoted(atoms[lo]) ++ "," ++ window(lo + 1, count - 1)`.
+  Two things made that unprovable at first, and neither was a limit of Verus:
+
+  1. Stating it with an `if count == 1 { ... } else { ... }` in the
+     postcondition forces a case split at every level of the induction.
+     Guarding the statement on `count >= 2` lets the recursive call's
+     postcondition apply verbatim, and the induction closes.
+  2. Expressing the tail as `atoms.subrange(1, atoms.len())` makes the solver
+     track nested-subrange offsets, which it does not rewrite reliably.
+     Naming the window `window(atoms, lo, count)` over index arithmetic avoids
+     the subranges entirely.
+
+  Evidence: `lemma_window_front` in `verus/policy_canonical_injective.rs`
+  verifies, and `make verus` reports 47 verified with 0 errors. Impact: the
+  remaining work is the body and rule-list inductions over `window`, using the
+  atom-level inversion already proved. Recorded because an earlier report to
+  the sponsor described this as a blocked decision; it was a proof-shape
+  mistake, and choosing the shape is implementation judgement.
 - Observation: technical design §6 names `src/frontend.rs`, not
   `src/source/`. Impact: D1 records the departure, and EP-M4 updates §6.
 - Observation, EP-M2 feasibility: Verus 0.2026.09.06 cannot relate a
