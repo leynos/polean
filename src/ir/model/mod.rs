@@ -49,9 +49,15 @@ mod spec;
 mod injective;
 
 #[cfg(verus_keep_ghost)]
+#[path = "../../../verus/policy_canonical_witnesses.rs"]
+mod witnesses;
+
+#[cfg(verus_keep_ghost)]
 pub use self::injective::*;
 #[cfg(verus_keep_ghost)]
 pub use self::spec::*;
+#[cfg(verus_keep_ghost)]
+pub use self::witnesses::*;
 
 verus! {
 

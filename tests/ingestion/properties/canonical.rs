@@ -29,6 +29,26 @@ pub(crate) fn policy() -> impl Strategy<Value = Policy> {
     })
 }
 
+/// The policy as `serde_json` renders it compactly, plus the final line feed.
+///
+/// This is an independent rendering of the same fields: it shares no code with
+/// the encoder, so a proof of the wrong specification, or an encoder that
+/// agreed only with itself, would still fail the comparison.
+fn compact(policy: &Policy) -> Vec<u8> {
+    let rules: Vec<Vec<&str>> = policy
+        .rules()
+        .iter()
+        .map(|rule| rule.atoms().iter().map(|atom| atom.name_str()).collect())
+        .collect();
+    let document = serde_json::json!({
+        "profile": "polean.tenant-write.v0",
+        "rules": rules,
+    });
+    let mut bytes = serde_json::to_vec(&document).expect("the document renders");
+    bytes.push(b'\n');
+    bytes
+}
+
 /// Render `policy` with `serde_json`'s pretty printer, which is not canonical.
 fn pretty(policy: &Policy) -> Vec<u8> {
     let rules: Vec<Vec<&str>> = policy
@@ -46,11 +66,13 @@ fn pretty(policy: &Policy) -> Vec<u8> {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
 
-    /// A policy's canonical bytes decode back to that policy.
+    /// A policy's canonical bytes decode back to that policy, and match an
+    /// independent rendering of the same fields.
     #[test]
     fn canonical_bytes_round_trip(policy in policy()) {
         let canonical = policy.to_canonical_bytes();
 
+        prop_assert_eq!(canonical.as_bytes(), compact(&policy).as_slice());
         let decoded = Policy::from_json_slice(canonical.as_bytes());
 
         prop_assert_eq!(decoded, Ok(policy));
