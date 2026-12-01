@@ -745,4 +745,74 @@ pub proof fn lemma_rule_body_shape(rule: Rule)
     lemma_window_is_prefix(rule.atoms_spec(), rule.atoms_spec().len() as int);
 }
 
+/// The rule-list parser inverts a rule window.
+///
+/// Each rule's encoding is self-delimiting, so the body parser stops at the
+/// closing bracket and the comma that follows it is the separator. The parser
+/// therefore recovers the whole list.
+///
+/// `bodies` is the non-emptiness hypothesis the body parser needs: a profile
+/// rule body holds at least one atom. The kernel's `Rule` does not carry that
+/// fact in its type, so it is stated here and supplied by the constructor's
+/// postcondition at the call site.
+pub proof fn lemma_parse_rule_list_self(
+    rules: Seq<Rule>,
+    lo: int,
+    count: int,
+    fuel: nat,
+)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= rules.len(),
+        fuel >= count,
+        forall|i: int| lo <= i < lo + count ==> rules[i].atoms_spec().len() >= 1,
+    ensures
+        parse_rule_list(window_rules(rules, lo, count), fuel)
+            == Some(bodies_of(rules, lo, count)),
+    decreases count,
+{
+    if count == 1 {
+        let atoms = rules[lo].atoms_spec();
+        lemma_rule_body_shape(rules[lo]);
+        lemma_parse_body_free_self(atoms, seq![]);
+        assert(window_rules(rules, lo, 1) == rules[lo].body());
+        assert(parse_body_free(rules[lo].body()) == Some((atoms, seq![])));
+        assert(seq![atoms] + bodies_of(rules, lo + 1, 0) == seq![atoms]);
+        assert(bodies_of(rules, lo, 1) == seq![atoms]);
+    } else {
+        let atoms = rules[lo].atoms_spec();
+        let wr = window_rules(rules, lo + 1, count - 1);
+        let tail = COMMA@ + wr;
+        lemma_window_rules_front(rules, lo, count);
+        lemma_rule_body_shape(rules[lo]);
+        lemma_parse_body_free_self(atoms, tail);
+        lemma_seq_assoc(rules[lo].body(), COMMA@, wr);
+        lemma_seq_assoc(
+            LBRACKET@,
+            window(atoms, 0, atoms.len() as int) + RBRACKET@,
+            tail,
+        );
+        lemma_seq_assoc(
+            window(atoms, 0, atoms.len() as int),
+            RBRACKET@,
+            tail,
+        );
+        assert(window_rules(rules, lo, count)
+            == LBRACKET@ + (window(atoms, 0, atoms.len() as int)
+                + (RBRACKET@ + tail)));
+        assert(parse_body_free(window_rules(rules, lo, count)) == Some((atoms, tail)));
+        // The separator is consumed, leaving the rest of the window.
+        assert(tail.len() > 0);
+        assert(tail[0] == COMMA@[0]);
+        assert(tail.subrange(1, tail.len() as int) == window_rules(rules, lo + 1, count - 1));
+        assert forall|i: int| lo + 1 <= i < lo + count
+            implies rules[i].atoms_spec().len() >= 1 by {
+        }
+        lemma_parse_rule_list_self(rules, lo + 1, count - 1, (fuel - 1) as nat);
+        assert(bodies_of(rules, lo, count)
+            == seq![atoms] + bodies_of(rules, lo + 1, count - 1));
+    }
+}
+
 } // verus!
