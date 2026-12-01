@@ -116,3 +116,111 @@ fn the_rule_and_body_bounds_agree_with_the_contract() {
         "the body maximum in src/profile.rs must equal the contract's"
     );
 }
+
+/// The policy IR schema, parsed.
+fn policy_schema() -> Value {
+    let text = fixture_text("contracts/policy.schema.json").expect("the schema is readable");
+    serde_json::from_str(&text).expect("the schema is JSON")
+}
+
+#[test]
+fn the_atom_names_agree_with_the_profile() {
+    // The profile's `atoms` is a JSON object, whose member order carries no
+    // meaning and which serde_json returns alphabetically. Its *set* of names
+    // is the contract; the order is fixed by the schema's `enum`, which the
+    // next test compares as a sequence.
+    let contract = profile_contract();
+    let atoms = contract
+        .get("atoms")
+        .and_then(Value::as_object)
+        .unwrap_or_else(|| panic!("contracts/profile.json has no `atoms` object"));
+    let mut names: Vec<&str> = atoms.keys().map(String::as_str).collect();
+    let mut expected = polean::ir::ATOM_NAMES.to_vec();
+    names.sort_unstable();
+    expected.sort_unstable();
+
+    assert_eq!(
+        names, expected,
+        "the atom names must equal the profile's `atoms` keys"
+    );
+}
+
+#[test]
+fn the_schema_restates_the_atom_names_in_the_same_order() {
+    let schema = policy_schema();
+    let names: Vec<&str> = schema
+        .pointer("/properties/rules/items/items/enum")
+        .and_then(Value::as_array)
+        .unwrap_or_else(|| panic!("the schema has no rule atom `enum`"))
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .unwrap_or_else(|| panic!("an enum member is not a string"))
+        })
+        .collect();
+
+    assert_eq!(
+        names,
+        polean::ir::ATOM_NAMES.to_vec(),
+        "the schema's atom enum, in order, must equal the profile's atom names"
+    );
+}
+
+#[test]
+fn the_enum_and_its_names_agree_with_the_profile() {
+    // `Atom::ALL` is the value set; `name_str` is what the encoder writes. The
+    // contract fixes both, so both are compared with it.
+    let by_value: Vec<&str> = polean::ir::Atom::ALL
+        .iter()
+        .map(|atom| atom.name_str())
+        .collect();
+
+    assert_eq!(
+        by_value,
+        polean::ir::ATOM_NAMES.to_vec(),
+        "every atom's name must appear, in the same order, in ATOM_NAMES"
+    );
+}
+
+#[test]
+fn the_schema_bounds_agree_with_the_profile() {
+    let contract = profile_contract();
+    let schema = policy_schema();
+    let limit = |pointer: &str| {
+        schema
+            .pointer(pointer)
+            .unwrap_or_else(|| panic!("the schema has no `{pointer}`"))
+    };
+    let rule_max = contract
+        .get("rules")
+        .and_then(|rules| rules.get("max"))
+        .expect("the profile has `rules.max`");
+
+    assert_eq!(
+        as_usize(limit("/properties/rules/maxItems"), "rules.maxItems"),
+        as_usize(rule_max, "rules.max"),
+        "the schema's rule bound must equal the profile's"
+    );
+    assert_eq!(
+        as_usize(
+            limit("/properties/rules/items/minItems"),
+            "rules.items.minItems"
+        ),
+        polean::profile::BODY_ATOMS_MIN,
+        "the schema's body minimum must equal the profile's"
+    );
+    assert_eq!(
+        as_usize(
+            limit("/properties/rules/items/maxItems"),
+            "rules.items.maxItems"
+        ),
+        polean::profile::BODY_ATOMS_MAX,
+        "the schema's body maximum must equal the profile's"
+    );
+    assert_eq!(
+        limit("/properties/profile/const").as_str(),
+        Some(polean::profile::PROFILE_ID),
+        "the schema's profile constant must equal the profile identifier"
+    );
+}
