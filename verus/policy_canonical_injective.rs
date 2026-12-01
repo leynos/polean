@@ -357,4 +357,123 @@ pub proof fn lemma_window_front(atoms: Seq<Atom>, lo: int, count: int)
     }
 }
 
+
+/// Sequence concatenation associates.
+///
+/// The encoder appends at the back, so its byte forms are associated one way;
+/// a parser rebuilding them associates the other. Naming the identity keeps
+/// each proof step visible instead of relying on the solver to find it.
+pub proof fn lemma_seq_assoc<A>(a: Seq<A>, b: Seq<A>, c: Seq<A>)
+    ensures (a + b) + c == a + (b + c),
+{
+}
+
+/// One atom's subrange decomposition: a prefix of `count + 1` atoms at `lo` is
+/// the atom at `lo` followed by the rest.
+///
+/// `parse_atoms` rebuilds the atom sequence one element at a time, so this is
+/// the identity that connects what it builds to the subrange the decoder
+/// promises.
+pub proof fn lemma_subrange_push(atoms: Seq<Atom>, lo: int, count: int)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= atoms.len(),
+    ensures
+        seq![atoms[lo]] + atoms.subrange(lo + 1, lo + count) == atoms.subrange(lo, lo + count),
+{
+    let left = seq![atoms[lo]] + atoms.subrange(lo + 1, lo + count);
+    let right = atoms.subrange(lo, lo + count);
+    assert(left.len() == count);
+    assert(right.len() == count);
+    assert forall|i: int| 0 <= i < count implies left[i] == right[i] by {
+        if i == 0 {
+            assert(left[0] == atoms[lo]);
+            assert(right[0] == atoms[lo]);
+        } else {
+            assert(left[i] == atoms.subrange(lo + 1, lo + count)[i - 1]);
+            assert(atoms.subrange(lo + 1, lo + count)[i - 1] == atoms[lo + i]);
+            assert(right[i] == atoms[lo + i]);
+        }
+    }
+    assert(left =~= right);
+}
+
+/// `parse_atoms` inverts the front-form window over `count` atoms.
+///
+/// This is the induction that turns the parser into a left inverse at the list
+/// level: reading `window(atoms, lo, count)` with a count of `count` returns
+/// exactly those atoms and the suffix after them.
+pub proof fn lemma_parse_atoms_self(atoms: Seq<Atom>, lo: int, count: int, rest: Seq<u8>)
+    requires
+        count >= 0,
+        0 <= lo,
+        lo + count <= atoms.len(),
+    ensures
+        parse_atoms(window(atoms, lo, count) + rest, count)
+            == Some((atoms.subrange(lo, lo + count), rest)),
+    decreases count,
+{
+    if count == 0 {
+        assert(atoms.subrange(lo, lo) == seq![]);
+    } else if count == 1 {
+        lemma_parse_quoted_self(atoms[lo], rest);
+        lemma_subrange_push(atoms, lo, 1);
+    } else {
+        lemma_window_front(atoms, lo, count);
+        // `window(count)` is the first quoted atom, a comma, and the rest of
+        // the window. Parsing therefore consumes exactly one atom.
+        assert(window(atoms, lo, count)
+            == quoted(atoms[lo]) + COMMA@ + window(atoms, lo + 1, count - 1));
+        lemma_seq_assoc(
+            quoted(atoms[lo]),
+            COMMA@ + window(atoms, lo + 1, count - 1),
+            rest,
+        );
+        assert(window(atoms, lo, count) + rest
+            == quoted(atoms[lo]) + (COMMA@ + window(atoms, lo + 1, count - 1) + rest));
+        lemma_parse_quoted_self(atoms[lo], COMMA@ + window(atoms, lo + 1, count - 1) + rest);
+        assert(parse_quoted(window(atoms, lo, count) + rest)
+            == Some((atoms[lo], COMMA@ + window(atoms, lo + 1, count - 1) + rest)));
+        // The byte after the atom is the comma, so the loop continues.
+        let tail = COMMA@ + window(atoms, lo + 1, count - 1) + rest;
+        assert(tail.len() > 0);
+        assert(tail[0] == COMMA@[0]);
+        assert(tail.subrange(1, tail.len() as int)
+            == window(atoms, lo + 1, count - 1) + rest);
+        lemma_parse_atoms_self(atoms, lo + 1, count - 1, rest);
+        lemma_subrange_push(atoms, lo, count);
+    }
+}
+
+
+/// A bracketed body followed by a suffix parses back to its atoms.
+///
+/// This is [`Rule::body`]'s shape with the window written out: an opening
+/// bracket, the atoms, a closing bracket. The parser strips the first and last
+/// and hands the rest back unchanged. The grouping is explicit because the
+/// parser's `after` is defined by prefix length, so the proof must present the
+/// bytes in the same association the parser peels them from.
+pub proof fn lemma_parse_body_self(atoms: Seq<Atom>, rest: Seq<u8>)
+    requires atoms.len() >= 1,
+    ensures
+        parse_body(
+            LBRACKET@ + (window(atoms, 0, atoms.len() as int) + (RBRACKET@ + rest)),
+            atoms.len() as int,
+        ) == Some((atoms, rest)),
+{
+    let tail = RBRACKET@ + rest;
+    let inside = window(atoms, 0, atoms.len() as int) + tail;
+    let bytes = LBRACKET@ + inside;
+    lemma_begins_self(bytes, LBRACKET@, inside);
+    lemma_after_self(LBRACKET@, inside);
+    assert(after(bytes, LBRACKET@) == inside);
+    lemma_parse_atoms_self(atoms, 0, atoms.len() as int, tail);
+    assert(atoms.subrange(0, atoms.len() as int) == atoms);
+    assert(parse_atoms(inside, atoms.len() as int) == Some((atoms, tail)));
+    lemma_begins_self(tail, RBRACKET@, rest);
+    lemma_after_self(RBRACKET@, rest);
+    assert(after(tail, RBRACKET@) == rest);
+}
+
 } // verus!
