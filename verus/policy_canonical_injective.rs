@@ -476,4 +476,186 @@ pub proof fn lemma_parse_body_self(atoms: Seq<Atom>, rest: Seq<u8>)
     assert(after(tail, RBRACKET@) == rest);
 }
 
+
+/// A quoted atom's name holds no comma, so a comma always separates atoms.
+///
+/// The parser finds the end of an atom by looking for the next comma; that is
+/// only sound because no name contains one.
+pub proof fn lemma_quoted_no_comma(atom: Atom)
+    ensures
+        forall|i: int| 0 <= i < quoted(atom).len() ==> quoted(atom)[i] != COMMA@[0],
+{
+    match atom {
+        Atom::SameTenant => {},
+        Atom::WriteAction => {},
+        Atom::AdminRole => {},
+        Atom::OwnsResource => {},
+        Atom::Locked => {},
+        Atom::Unlocked => {},
+    }
+}
+
+/// A quoted atom's name holds no bracket.
+///
+/// A body ends at its first closing bracket; that is only sound because no name
+/// contains one, and no name contains an opening bracket either, so the body's
+/// own bracket is the first.
+pub proof fn lemma_quoted_no_bracket(atom: Atom)
+    ensures
+        forall|i: int| 0 <= i < quoted(atom).len() ==>
+            quoted(atom)[i] != LBRACKET@[0] && quoted(atom)[i] != RBRACKET@[0],
+{
+    match atom {
+        Atom::SameTenant => {},
+        Atom::WriteAction => {},
+        Atom::AdminRole => {},
+        Atom::OwnsResource => {},
+        Atom::Locked => {},
+        Atom::Unlocked => {},
+    }
+}
+
+/// The first byte of a quoted atom is the opening quote, which is neither a
+/// comma nor a bracket.
+pub proof fn lemma_quoted_starts_with_quote(atom: Atom)
+    ensures
+        quoted(atom)[0] == QUOTE@[0],
+        quoted(atom)[0] != COMMA@[0],
+        quoted(atom)[0] != RBRACKET@[0],
+{
+}
+
+
+/// A window begins with its first atom's opening quote.
+pub proof fn lemma_window_starts_with_quote(atoms: Seq<Atom>, lo: int, count: int)
+    requires count >= 1,
+    ensures window(atoms, lo, count)[0] == quoted(atoms[lo])[0],
+    decreases count,
+{
+    if count >= 2 {
+        lemma_window_front(atoms, lo, count);
+    }
+}
+
+/// The self-delimiting atom parser inverts the window.
+///
+/// Stated over a window start so the induction's recursive call keeps the same
+/// atom sequence; shifting into a subrange would need a separate agreement
+/// lemma that the parser's own structure does not require.
+pub proof fn lemma_parse_atoms_free_self(
+    atoms: Seq<Atom>,
+    lo: int,
+    count: int,
+    rest: Seq<u8>,
+)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= atoms.len(),
+        rest.len() == 0 || rest[0] != COMMA@[0],
+    ensures
+        parse_atoms_free(window(atoms, lo, count) + rest)
+            == Some((atoms.subrange(lo, lo + count), rest)),
+    decreases count,
+{
+    if count == 1 {
+        lemma_parse_quoted_self(atoms[lo], rest);
+        lemma_subrange_push(atoms, lo, 1);
+        assert(window(atoms, lo, 1) == quoted(atoms[lo]));
+        assert(atoms.subrange(lo, lo + 1) == seq![atoms[lo]]);
+    } else {
+        lemma_window_front(atoms, lo, count);
+        assert(window(atoms, lo, count)
+            == quoted(atoms[lo]) + COMMA@ + window(atoms, lo + 1, count - 1));
+        lemma_seq_assoc(
+            quoted(atoms[lo]),
+            COMMA@ + window(atoms, lo + 1, count - 1),
+            rest,
+        );
+        assert(window(atoms, lo, count) + rest
+            == quoted(atoms[lo]) + (COMMA@ + window(atoms, lo + 1, count - 1) + rest));
+        lemma_parse_quoted_self(atoms[lo], COMMA@ + window(atoms, lo + 1, count - 1) + rest);
+        let tail = COMMA@ + window(atoms, lo + 1, count - 1) + rest;
+        assert(tail.len() > 0);
+        assert(tail[0] == COMMA@[0]);
+        assert(tail.subrange(1, tail.len() as int)
+            == window(atoms, lo + 1, count - 1) + rest);
+        lemma_quoted_starts_with_quote(atoms[lo + 1]);
+        lemma_window_starts_with_quote(atoms, lo + 1, count - 1);
+        assert(window(atoms, lo + 1, count - 1)[0] == quoted(atoms[lo + 1])[0]);
+        lemma_parse_atoms_free_self(atoms, lo + 1, count - 1, rest);
+        lemma_subrange_push(atoms, lo, count);
+    }
+}
+
+
+/// The self-delimiting body parser inverts a bracketed body.
+///
+/// A body is self-delimiting because no atom name contains a bracket, so the
+/// closing bracket the parser finds is the one that ends the body.
+pub proof fn lemma_parse_body_free_self(atoms: Seq<Atom>, rest: Seq<u8>)
+    requires atoms.len() >= 1,
+    ensures
+        parse_body_free(
+            LBRACKET@ + (window(atoms, 0, atoms.len() as int) + (RBRACKET@ + rest)),
+        ) == Some((atoms, rest)),
+{
+    let tail = RBRACKET@ + rest;
+    let inside = window(atoms, 0, atoms.len() as int) + tail;
+    let bytes = LBRACKET@ + inside;
+    lemma_begins_self(bytes, LBRACKET@, inside);
+    lemma_after_self(LBRACKET@, inside);
+    assert(after(bytes, LBRACKET@) == inside);
+    // The closing bracket is not a separator, so the atom parser stops.
+    assert(RBRACKET@[0] != COMMA@[0]);
+    lemma_parse_atoms_free_self(atoms, 0, atoms.len() as int, tail);
+    assert(atoms.subrange(0, atoms.len() as int) == atoms);
+    assert(parse_atoms_free(inside) == Some((atoms, tail)));
+    lemma_begins_self(tail, RBRACKET@, rest);
+    lemma_after_self(RBRACKET@, rest);
+    assert(after(tail, RBRACKET@) == rest);
+}
+
+
+/// A bracketed body's only brackets are its own, at its two ends.
+///
+/// This is what makes a rule list self-delimiting: the last body begins at the
+/// last opening bracket in the list, because no body contains one inside.
+pub proof fn lemma_body_brackets(atoms: Seq<Atom>, lo: int, count: int)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= atoms.len(),
+    ensures
+        window(atoms, lo, count)[0] != LBRACKET@[0],
+        window(atoms, lo, count)[0] != RBRACKET@[0],
+        forall|i: int| 0 <= i < window(atoms, lo, count).len() ==>
+            window(atoms, lo, count)[i] != LBRACKET@[0]
+                && window(atoms, lo, count)[i] != RBRACKET@[0],
+    decreases count,
+{
+    if count == 1 {
+        lemma_quoted_starts_with_quote(atoms[lo]);
+        lemma_quoted_no_bracket(atoms[lo]);
+        assert(window(atoms, lo, 1) == quoted(atoms[lo]));
+    } else {
+        lemma_window_front(atoms, lo, count);
+        assert(window(atoms, lo, count)
+            == quoted(atoms[lo]) + COMMA@ + window(atoms, lo + 1, count - 1));
+        lemma_quoted_no_bracket(atoms[lo]);
+        lemma_quoted_starts_with_quote(atoms[lo]);
+        lemma_body_brackets(atoms, lo + 1, count - 1);
+        assert(COMMA@[0] != LBRACKET@[0]);
+        assert(COMMA@[0] != RBRACKET@[0]);
+        assert forall|i: int| 0 <= i < window(atoms, lo, count).len() implies
+            window(atoms, lo, count)[i] != LBRACKET@[0]
+                && window(atoms, lo, count)[i] != RBRACKET@[0] by {
+            if i < quoted(atoms[lo]).len() {
+            } else if i == quoted(atoms[lo]).len() {
+            } else {
+            }
+        }
+    }
+}
+
 } // verus!
