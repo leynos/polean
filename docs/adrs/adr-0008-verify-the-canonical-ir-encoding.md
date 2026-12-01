@@ -63,7 +63,7 @@ the empty policy and of the baseline policy each equal a literal byte sequence,
 so a specification that described the wrong bytes could not satisfy the
 universal theorems.
 
-`make verus` reports 103 verified with 0 errors for this entry point, and two
+`make verus` reports 106 verified with 0 errors for this entry point, and two
 body controls and four specification controls are rejected at their named
 obligations.
 

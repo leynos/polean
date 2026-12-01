@@ -307,4 +307,78 @@ pub proof fn lemma_render_shape(p: Policy)
     ) == footer());
 }
 
+/// One body is plain, whatever its atom count.
+pub proof fn lemma_body_of_plain(atoms: Seq<Atom>)
+    ensures plain(body_of(atoms)),
+{
+    let count = atoms.len() as int;
+    lemma_window_plain(atoms, 0, count);
+    lemma_window_is_prefix(atoms, count);
+    assert(window(atoms, 0, count) == prefix_atoms(atoms, count));
+    lemma_punctuation_plain();
+    lemma_plain_concat(prefix_atoms(atoms, count), RBRACKET@);
+    lemma_plain_concat(LBRACKET@, prefix_atoms(atoms, count) + RBRACKET@);
+}
+
+/// Every body window is plain.
+pub proof fn lemma_window_bodies_plain(
+    bodies: Seq<Seq<Atom>>,
+    lo: int,
+    count: int,
+)
+    requires
+        0 <= lo,
+        count >= 0,
+        lo + count <= bodies.len(),
+    ensures plain(window_bodies(bodies, lo, count)),
+    decreases count,
+{
+    if count == 0 {
+        assert(window_bodies(bodies, lo, 0) == seq![]);
+        assert(plain(seq![]));
+    } else if count == 1 {
+        lemma_body_of_plain(bodies[lo]);
+        assert(window_bodies(bodies, lo, 1) == body_of(bodies[lo]));
+    } else {
+        lemma_window_bodies_plain(bodies, lo, count - 1);
+        lemma_body_of_plain(bodies[lo + count - 1]);
+        lemma_punctuation_plain();
+        assert(window_bodies(bodies, lo, count)
+            == window_bodies(bodies, lo, count - 1) + COMMA@
+                + body_of(bodies[lo + count - 1]));
+        lemma_plain_concat(window_bodies(bodies, lo, count - 1), COMMA@);
+        lemma_plain_concat(
+            window_bodies(bodies, lo, count - 1) + COMMA@,
+            body_of(bodies[lo + count - 1]),
+        );
+    }
+}
+
+/// `L-CANON-SHAPE` over every sequence of atom sequences.
+pub proof fn lemma_render_bodies_shape(bodies: Seq<Seq<Atom>>)
+    ensures has_shape(render_bodies(bodies)),
+{
+    let count = bodies.len() as int;
+    lemma_header_plain();
+    lemma_window_bodies_plain(bodies, 0, count);
+    lemma_footer_shaped();
+    lemma_plain_concat(header(), window_bodies(bodies, 0, count));
+    lemma_shaped_concat(header() + window_bodies(bodies, 0, count), footer());
+    assert(render_bodies(bodies)
+        == (header() + window_bodies(bodies, 0, count)) + footer());
+    lemma_seq_assoc(header(), window_bodies(bodies, 0, count), footer());
+    assert(render_bodies(bodies)
+        == header() + (window_bodies(bodies, 0, count) + footer()));
+    lemma_begins_self(
+        render_bodies(bodies),
+        header(),
+        window_bodies(bodies, 0, count) + footer(),
+    );
+    lemma_suffix_self(header() + window_bodies(bodies, 0, count), footer());
+    assert(render_bodies(bodies).subrange(
+        render_bodies(bodies).len() as int - footer().len() as int,
+        render_bodies(bodies).len() as int,
+    ) == footer());
+}
+
 } // verus!

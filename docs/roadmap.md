@@ -144,7 +144,7 @@ first source-bound demonstration. See technical-design.md §§4–6.
     NUL refusal, and keeps every other byte, including a BOM and bare carriage
     returns. `polean::ir` holds the closed `Atom`, `Rule`, and `Policy` types
     with the profile's rule and atom bounds. The encoder is verified where it
-    ships: `make verus` reports 103 obligations for the canonical entry point,
+    ships: `make verus` reports 106 obligations for the canonical entry point,
     covering refinement, injectivity over every atom sequence, and the
     document's byte shape, with six negative controls and two concrete
     witnesses. The

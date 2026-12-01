@@ -115,7 +115,7 @@ gate runs interleave their output. `make verus` is a proof check, not part of
 that loop or of `make all`; run it when the recognizer kernel, the settlement
 decision, the capture kernel, the canonical encoder, or any proof's
 specification or lemmas change. It scans every proof tree for forbidden
-constructs, runs all four entry points, and then replays the twenty-five
+constructs, runs all four entry points, and then replays the twenty-six
 negative controls. CI runs it through `.github/workflows/proofs.yml` on
 GitHub-hosted runners, installing Verus and Z3 only through the shared
 `install-prover-tools` action, on pull requests and pushes that touch the

@@ -292,8 +292,8 @@ The estimate behind these limits is in `Context and orientation`.
   fixture tests, 4 properties, and 29 ingestion tests pass; the canonical form
   is checked against an independent `serde_json` rendering.
 - [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
-  and `L-CANON-SHAPE` are proved. `make verus` reports 103 verified with 0
-  errors for the canonical entry point, and `make verus-controls` rejects 25
+  and `L-CANON-SHAPE` are proved. `make verus` reports 106 verified with 0
+  errors for the canonical entry point, and `make verus-controls` rejects 26
   mutations across the four proofs, including the new rule-separator control.
 - [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
   the technical design, developer and user guides, repository layout,
@@ -1437,7 +1437,7 @@ names fails a test.
 
 ### Canonical-encoding verification (EP-M3)
 
-`make verus` reports 103 verified with 0 errors for the policy entry point.
+`make verus` reports 106 verified with 0 errors for the policy entry point.
 halves of the encoding claim are proved.
 
 **Refinement.** `L-CANON-REFINES`: for every `Policy`, the encoder's result is
