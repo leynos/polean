@@ -22,6 +22,13 @@ is already broken. Every edit's anchor must occur exactly once, so a control
 fails closed when the source it describes has drifted rather than silently
 replacing nothing.
 
+Before any control runs, the script scans every proof tree's Rust sources for a
+construct that would make an obligation vacuous or move it outside the kernel:
+``assume``, ``admit``, ``assume_specification``, ``assume_new``, the
+``verifier::external*`` escapes, ``exec_allows_no_decreases_clause``, a negated
+``verus_keep_ghost`` guard, and ``axiom fn``. Comments are stripped first, so a
+doc comment may name one without failing.
+
 The controls never edit the working tree, and this script runs no Cargo or
 repository gate. ``make verus`` invokes it after the ordinary proof run.
 
@@ -96,6 +103,30 @@ POLICY_CANONICAL = ProofTree(
     sources=(PROOF_DIR, MODEL_DIR),
 )
 TREES: tuple[ProofTree, ...] = (ADMISSION, SETTLEMENT, CAPTURE, POLICY_CANONICAL)
+
+#: A construct that would make an obligation vacuous, move it outside the
+#: kernel, or hide it behind an escape hatch. Scanned over every proof tree's
+#: sources, after `//` comments are stripped, because a doc comment may mention
+#: one of these names without using it.
+FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("assume or admit", re.compile(r"\b(?:assume|admit)\s*\(")),
+    ("assume_specification", re.compile(r"\bassume_specification\b")),
+    ("assume_new", re.compile(r"\bassume_new\b")),
+    (
+        "verifier external escape",
+        re.compile(
+            r"verifier\s*(?:::|\(\s*)\s*external"
+            r"(?:_body|_fn_specification|_type_specification"
+            r"|_trait_specification|_trait_extension)?\b"
+        ),
+    ),
+    (
+        "exec_allows_no_decreases_clause",
+        re.compile(r"\bexec_allows_no_decreases_clause\b"),
+    ),
+    ("negated verus_keep_ghost", re.compile(r"not\s*\(\s*verus_keep_ghost")),
+    ("axiom fn", re.compile(r"\baxiom\s+fn\b")),
+)
 
 
 @dataclass(frozen=True)
@@ -659,6 +690,48 @@ def require_rejection(
     return " + ".join(control.expects)
 
 
+def strip_comments(text: str) -> str:
+    """Remove `//` comments, keeping a `://` in a URL or a doc link intact."""
+    kept: list[str] = []
+    for line in text.splitlines():
+        index = line.find("//")
+        while index > 0 and line[index - 1] == ":":
+            index = line.find("//", index + 2)
+        kept.append(line if index == -1 else line[:index])
+    return "\n".join(kept)
+
+
+def scan_source(path: Path, text: str) -> list[str]:
+    """Return one finding for each forbidden construct in `text`."""
+    stripped = strip_comments(text)
+    findings: list[str] = []
+    for name, pattern in FORBIDDEN_CONSTRUCTS:
+        for match in pattern.finditer(stripped):
+            line = stripped.count("\n", 0, match.start()) + 1
+            findings.append(f"{path}:{line}: {name}")
+    return findings
+
+
+def scan_tree(root: Path, tree: ProofTree) -> list[str]:
+    """Scan every Rust source of one proof tree for a forbidden construct."""
+    paths: dict[Path, None] = {tree.entry: None}
+    for source in tree.sources:
+        for path in sorted((root / source).rglob("*.rs")):
+            paths.setdefault(path.relative_to(root), None)
+    findings: list[str] = []
+    for relative in paths:
+        findings.extend(scan_source(relative, (root / relative).read_text(encoding="utf-8")))
+    return findings
+
+
+def scan_trees(root: Path, trees: Sequence[ProofTree]) -> list[str]:
+    """Scan every proof tree once, in the order given."""
+    findings: list[str] = []
+    for tree in trees:
+        findings.extend(scan_tree(root, tree))
+    return findings
+
+
 def check_tree(
     root: Path,
     tree: ProofTree,
@@ -748,6 +821,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not z3.is_file():
         print(f"Z3 is not installed at {z3}; run 'make install-verus'", file=sys.stderr)
         return 2
+    findings = scan_trees(root, TREES)
+    if findings:
+        for finding in findings:
+            print(f"forbidden construct: {finding}", file=sys.stderr)
+        return 1
     try:
         for line in check(root, TREES, CONTROLS, verus, z3, runner=run_verus):
             print(line)

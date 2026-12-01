@@ -683,6 +683,28 @@ The estimate behind these limits is in `Context and orientation`.
   failure is always attributed to the narrowest applicable bound; they are
   ceilings, so a passing run pays nothing for the headroom. Date/Author:
   2026-11-25, implementation agent, at the sponsor's direction.
+- D24. Decision: the proof lives in `verus/policy_canonical_spec.rs` and
+  `verus/policy_canonical_injective.rs`, included by the entry point, rather
+  than in the planned `verus/policy_canonical_lemmas/{mod,bodies,injective}.rs`
+  split with a separate witnesses file, and the kernel does not include the
+  lemmas through `cfg(verus_keep_ghost)`. Rationale: the entry point already
+  verifies the production kernel through `#[path]`, so the assurance property
+  the plan required — one copy of the encoder, verified where it ships — holds
+  either way, while the split added no claim. The two files stay under the
+  module-length bound and read as one argument. Date/Author: 2026-12-01,
+  implementation agent.
+- D25. Decision: `lemma_render_injective` takes the profile's minimum body
+  size as an explicit `requires`, and states its conclusion over atom sequences
+  rather than `Rule` equality. Rationale: Verus does not deliver a
+  `#[verifier::type_invariant]` fact to a proof function taking `&Rule`, so
+  non-emptiness cannot be read off the value; `Rule::new` establishes it for
+  every rule it builds, so the hypothesis narrows the theorem to exactly the
+  policies the profile admits. Verus also does not make `Vec`'s view injective —
+  `Vec::ext_eq` does not exist at the pinned vstd and `a =~= b` is unprovable
+  — so `atoms_spec` equality cannot yield `Rule ==` in spec code. A `Rule`
+  holds one `Vec` of atoms and nothing else, so equal atom sequences are the
+  same information as equal rules. Date/Author: 2026-12-01, implementation
+  agent.
 
 ### Questions put to the user
 
