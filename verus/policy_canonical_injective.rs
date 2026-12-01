@@ -658,4 +658,91 @@ pub proof fn lemma_body_brackets(atoms: Seq<Atom>, lo: int, count: int)
     }
 }
 
+
+/// The bodies of `rules[lo .. lo + count]`, joined by commas.
+///
+/// This mirrors [`window`] one level up: the same back-peeling shape over rule
+/// bodies instead of atoms, so the encoder's loop invariant and the parser's
+/// front reading relate the same way they do for atoms.
+pub open spec fn window_rules(rules: Seq<Rule>, lo: int, count: int) -> Seq<u8>
+    decreases count,
+{
+    if count <= 0 {
+        seq![]
+    } else if count == 1 {
+        rules[lo].body()
+    } else {
+        window_rules(rules, lo, count - 1) + COMMA@ + rules[lo + count - 1].body()
+    }
+}
+
+/// The rule window's own back step.
+pub proof fn lemma_window_rules_step(rules: Seq<Rule>, lo: int, count: int)
+    requires count >= 2,
+    ensures
+        window_rules(rules, lo, count) == window_rules(rules, lo, count - 1) + COMMA@
+            + rules[lo + count - 1].body(),
+    decreases count,
+{
+}
+
+/// The rule window's front decomposition.
+pub proof fn lemma_window_rules_front(rules: Seq<Rule>, lo: int, count: int)
+    requires count >= 2,
+    ensures
+        window_rules(rules, lo, count) == rules[lo].body() + COMMA@
+            + window_rules(rules, lo + 1, count - 1),
+    decreases count,
+{
+    if count == 2 {
+        lemma_window_rules_step(rules, lo, 2);
+    } else {
+        lemma_window_rules_front(rules, lo, count - 1);
+        lemma_window_rules_step(rules, lo, count);
+        lemma_window_rules_step(rules, lo + 1, count - 1);
+    }
+}
+
+/// The rule window at zero agrees with the kernel's `prefix_rules`.
+pub proof fn lemma_window_rules_is_prefix(rules: Seq<Rule>, count: int)
+    requires count >= 0, count <= rules.len(),
+    ensures window_rules(rules, 0, count) == prefix_rules(rules, count),
+    decreases count,
+{
+    if count >= 2 {
+        lemma_window_rules_is_prefix(rules, count - 1);
+    }
+}
+
+/// The atom sequences of `rules[lo .. lo + count]`, in order.
+///
+/// Written in front form, which is the order the parser rebuilds them in.
+pub open spec fn bodies_of(rules: Seq<Rule>, lo: int, count: int) -> Seq<Seq<Atom>>
+    decreases count,
+{
+    if count <= 0 {
+        seq![]
+    } else {
+        seq![rules[lo].atoms_spec()] + bodies_of(rules, lo + 1, count - 1)
+    }
+}
+
+
+/// A rule's body is its bracketed atom window.
+///
+/// The kernel's `body` is written over `prefix_atoms`; the parser reasons over
+/// the equivalent `window`. This states the bridge once.
+pub proof fn lemma_rule_body_shape(rule: Rule)
+    ensures
+        rule.body() == LBRACKET@ + (window(
+            rule.atoms_spec(),
+            0,
+            rule.atoms_spec().len() as int,
+        ) + RBRACKET@),
+{
+    reveal(Rule::body);
+    reveal(Rule::atoms_spec);
+    lemma_window_is_prefix(rule.atoms_spec(), rule.atoms_spec().len() as int);
+}
+
 } // verus!

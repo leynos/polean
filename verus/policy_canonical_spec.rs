@@ -149,4 +149,35 @@ pub open spec fn parse_body_free(bytes: Seq<u8>) -> Option<(Seq<Atom>, Seq<u8>)>
     }
 }
 
+
+/// A rule list that must consume the whole input, bounded by `fuel`.
+///
+/// `fuel` rather than a length measure: the recursive call consumes bytes
+/// through `parse_body_free`, and Verus cannot see that the remainder is
+/// shorter than the original input. A caller passes a bound that is certainly
+/// enough — one unit per rule plus one — and the parser itself stays total.
+pub open spec fn parse_rule_list(bytes: Seq<u8>, fuel: nat) -> Option<Seq<Seq<Atom>>>
+    decreases fuel,
+{
+    if fuel == 0 {
+        None
+    } else {
+        match parse_body_free(bytes) {
+            None => None,
+            Some((atoms, rest)) => {
+                if rest.len() == 0 {
+                    Some(seq![atoms])
+                } else if rest[0] == COMMA@[0] {
+                    match parse_rule_list(rest.subrange(1, rest.len() as int), (fuel - 1) as nat) {
+                        None => None,
+                        Some(lists) => Some(seq![atoms] + lists),
+                    }
+                } else {
+                    None
+                }
+            },
+        }
+    }
+}
+
 } // verus!
