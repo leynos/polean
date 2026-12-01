@@ -285,18 +285,19 @@ The estimate behind these limits is in `Context and orientation`.
 - [x] (2026-11-24) `EP-M1` implemented: `src/profile.rs`, `src/bounded/`, and
   `src/source/`, with unit, contract, property, and BDD coverage. 58 focused
   tests pass. Seeded faults recorded under `Artefacts and notes`.
-- [~] (2026-11-25) `EP-M2` partial: `Atom`, `Rule`, `Policy`, `CanonicalIr`,
-  the constructors, and the verified canonical encoder are in. `make verus`
-  reports 43 verified, 0 errors on `verus/policy_canonical.rs`. The two
-  decoders, the fixture and property tests, and the error-display snapshot
-  remain.
-- [~] (2026-11-25) `EP-M3` partial: `verus/policy_canonical_spec.rs` holds the
-  parser; `verus/policy_canonical_injective.rs` proves prefix-freeness, the
-  atom-level inversion (`parse_quoted(quoted(a) + rest) = Some((a, rest))`),
-  and the window bridging lemma that relates the encoder's back-peeling byte
-  form to a front-reading parser. `make verus` reports 47 verified, 0 errors.
-  The body and rule-list inductions over `window`, the envelope, the negative
-  controls, and the `proofs.yml` registration remain.
+- [x] (2026-12-01) `EP-M2` complete: `Atom`, `Rule`, `Policy`, `CanonicalIr`,
+  the constructors, the verified canonical encoder, both decoders
+  (`from_json_slice`, `from_canonical_bytes`), the fixture and property tests,
+  the contract checks, and the error-display snapshot. 39 decoder unit tests, 6
+  fixture tests, 4 properties, and 29 ingestion tests pass; the canonical form
+  is checked against an independent `serde_json` rendering.
+- [~] (2026-12-01) `EP-M3` partial and blocked on one theorem. Proved:
+  prefix-freeness, the atom-level inversion, the window bridging lemmas, the
+  atom-list inversion, and the body inversion, at 52 verified with 0 errors.
+  The proof is registered with `VERUS_PROOF_FILES`, its `ProofTree`, and the
+  `proofs.yml` and `toolchain.yml` path filters, with two body controls and one
+  specification control, all rejected as required. `L-CANON-INJECTIVE` is not
+  proved; the open verification condition above states the remaining steps.
 - [ ] `EP-M4`: documentation, ADR 0008, and delivery closure.
 
 ## Surprises & discoveries
