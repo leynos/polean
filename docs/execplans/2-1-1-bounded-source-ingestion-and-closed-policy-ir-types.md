@@ -735,6 +735,15 @@ The estimate behind these limits is in `Context and orientation`.
   refines D8's order only for documents the parser cannot represent, and the
   decoder's module documentation states it. Date/Author: 2026-12-01,
   implementation agent.
+- D30. Decision: the two shared-token controls are rejected by the first
+  obligation that reads the mutated constants, which is now the shape proof's
+  literal assertion and the empty-document witness, not the injectivity proof
+  alone. Rationale: the constants are load-bearing in three proofs, so a
+  mutation that changes them can no longer reach injectivity first; the
+  rejection is stronger evidence than the plan anticipated, not weaker. The
+  control expectations name the diagnostics actually produced, and this entry
+  records why they differ from the plan's `injective.rs` wording. Date/Author:
+  2026-12-02, implementation agent.
 
 ### Questions put to the user
 

@@ -571,7 +571,7 @@ CONTROLS: tuple[Control, ...] = (
     // still holds and only injectivity can fail.
     pub const LOCKED: [u8; 8] = [b'u', b'n', b'l', b'o', b'c', b'k', b'e', b'd'];
 """,
-        expects=("assertion failed", "policy_canonical_injective.rs"),
+        expects=("assertion failed", "policy_canonical_shape.rs"),
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -589,7 +589,7 @@ CONTROLS: tuple[Control, ...] = (
     /// The closing bracket of the rule list and of a rule body.
     pub const RBRACKET: [u8; 0] = [];
 """,
-        expects=("assertion failed", "policy_canonical_injective.rs"),
+        expects=("postcondition not satisfied", "policy_canonical_witnesses.rs"),
     ),
     Control(
         tree=POLICY_CANONICAL,
