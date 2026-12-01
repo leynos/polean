@@ -13,6 +13,7 @@
 
 mod bdd;
 mod contracts;
+mod errors;
 mod fixtures;
 mod properties;
 mod support;
