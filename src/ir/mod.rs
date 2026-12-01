@@ -30,9 +30,13 @@
 //! );
 //! ```
 
+pub mod decode;
 pub mod model;
 
-pub use self::model::{ATOM_NAMES, Atom, CanonicalIr, Policy, PolicyError, Rule, RuleError};
+pub use self::{
+    decode::{DecodeError, Field, JsonErrorClass},
+    model::{ATOM_NAMES, Atom, CanonicalIr, Policy, PolicyError, Rule, RuleError},
+};
 
 /// The largest policy document either decoder will parse, in bytes.
 ///

@@ -122,3 +122,20 @@ pub fn fixture_text(relative: &str) -> Result<String, String> {
     let bytes = fixture_bytes(relative)?;
     String::from_utf8(bytes).map_err(|error| format!("{relative} is not UTF-8: {error}"))
 }
+
+/// The committed baseline IR fixture.
+pub const BASELINE_IR: &str = "examples/tenant-write/policy.json";
+
+/// The committed deny-all IR fixture.
+pub const DENY_ALL_IR: &str = "examples/tenant-write/mutations/deny-all/policy.json";
+
+/// Every committed IR fixture, in a fixed order.
+pub const IR_FIXTURES: [&str; 7] = [
+    BASELINE_IR,
+    "examples/tenant-write/mutations/admin-only/policy.json",
+    "examples/tenant-write/mutations/cross-tenant-admin/policy.json",
+    DENY_ALL_IR,
+    "examples/tenant-write/mutations/locked-owner/policy.json",
+    "examples/tenant-write/mutations/non-write-admin/policy.json",
+    "examples/tenant-write/mutations/unowned-unlocked/policy.json",
+];
