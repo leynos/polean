@@ -190,7 +190,7 @@ impl Rule {
 
     /// The atoms, in order.
     #[must_use]
-    pub fn atoms_slice(&self) -> (atoms: &[Atom])
+    pub(crate) fn atoms_slice(&self) -> (atoms: &[Atom])
         ensures atoms@ == self.atoms_spec(),
     {
         &self.atoms
@@ -242,7 +242,7 @@ impl Policy {
 /// appends one byte at a time and the postcondition can name the exact
 /// sequence. The loop is the proof: its invariant is the prefix already
 /// written.
-pub fn push_bytes(out: &mut Vec<u8>, bytes: &[u8])
+pub(crate) fn push_bytes(out: &mut Vec<u8>, bytes: &[u8])
     ensures final(out)@ == old(out)@ + bytes@
 {
     let mut index = 0;
@@ -258,7 +258,7 @@ pub fn push_bytes(out: &mut Vec<u8>, bytes: &[u8])
 }
 
 /// Append `atom`'s quoted name to `out`.
-pub fn encode_atom(out: &mut Vec<u8>, atom: Atom)
+pub(crate) fn encode_atom(out: &mut Vec<u8>, atom: Atom)
     ensures final(out)@ == old(out)@ + quoted(atom)
 {
     push_bytes(out, &QUOTE);
@@ -274,7 +274,7 @@ pub fn encode_atom(out: &mut Vec<u8>, atom: Atom)
 }
 
 /// Append `rule`'s body to `out`.
-pub fn encode_body(out: &mut Vec<u8>, rule: &Rule)
+pub(crate) fn encode_body(out: &mut Vec<u8>, rule: &Rule)
     ensures final(out)@ == old(out)@ + rule.body()
 {
     push_bytes(out, &LBRACKET);
@@ -295,7 +295,7 @@ pub fn encode_body(out: &mut Vec<u8>, rule: &Rule)
 }
 
 /// Append the header to `out`.
-pub fn push_header(out: &mut Vec<u8>)
+pub(crate) fn push_header(out: &mut Vec<u8>)
     ensures final(out)@ == old(out)@ + header()
 {
     push_bytes(out, &LBRACE);
@@ -309,7 +309,7 @@ pub fn push_header(out: &mut Vec<u8>)
 }
 
 /// Append the footer to `out`.
-pub fn push_footer(out: &mut Vec<u8>)
+pub(crate) fn push_footer(out: &mut Vec<u8>)
     ensures final(out)@ == old(out)@ + footer()
 {
     push_bytes(out, &RBRACKET);

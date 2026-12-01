@@ -301,14 +301,11 @@ The estimate behind these limits is in `Context and orientation`.
   describe the delivered library. The proofs workflow gains the canonical
   proof's path filters and the missing boundary-capture filter; `SHA256SUMS` is
   refreshed for the covered files.
-- [~] (2026-12-01) `EP-M3` partial and blocked on one theorem. Proved:
-  prefix-freeness, the atom-level inversion, the window bridging lemmas, the
-  atom-list inversion, and the body inversion, at 52 verified with 0 errors.
-  The proof is registered with `VERUS_PROOF_FILES`, its `ProofTree`, and the
-  `proofs.yml` and `toolchain.yml` path filters, with two body controls and one
-  specification control, all rejected as required. `L-CANON-INJECTIVE` is not
-  proved; the open verification condition above states the remaining steps.
-- [ ] `EP-M4`: documentation, ADR 0008, and delivery closure.
+- [x] (2026-12-01, superseded) `EP-M3` was recorded as partial at 52 verified
+  while `L-CANON-INJECTIVE` was unproved. The entry above supersedes it: the
+  theorem is now proved over every atom sequence.
+- [x] `EP-M4`: documentation, ADR 0008, and delivery closure. Delivered; the
+  delivery entry above records what changed.
 
 ## Surprises & discoveries
 
@@ -690,9 +687,12 @@ The estimate behind these limits is in `Context and orientation`.
   lemmas through `cfg(verus_keep_ghost)`. Rationale: the entry point already
   verifies the production kernel through `#[path]`, so the assurance property
   the plan required — one copy of the encoder, verified where it ships — holds
-  either way, while the split added no claim. The two files stay under the
-  module-length bound and read as one argument. Date/Author: 2026-12-01,
-  implementation agent.
+  either way, and the split added no claim. The files do exceed the 400-line
+  module guideline — `policy_canonical_injective.rs` carries the whole lemma
+  chain — because the plan's own artefact list groups the injectivity lemmas in
+  one file and a proof file is not production code; the guideline's reason,
+  reviewability, is served by the lemma order and the section comments.
+  Date/Author: 2026-12-01, implementation agent.
 - D25. Superseded on 2026-12-01. Decision at the time: `lemma_render_injective`
   took the profile's minimum body size as an explicit `requires` and stated its
   conclusion over atom sequences, because Verus does not deliver a
@@ -1467,6 +1467,14 @@ every position, the same atom sequence. The supporting lemmas are:
   entry per rule, in order;
 - `lemma_parse_render_self` — the whole-document parser inverts `render`;
 - `lemma_render_injective` — the theorem itself.
+
+**Where a parser fault outranks a field fault.** D7 gives the profile's
+identifiers fixed ASCII, and the decoder refuses escaped spellings. A value the
+pinned parser cannot represent at all — an out-of-range number in a typed
+field, or an unpaired surrogate — is reported as `Json`, because no typed value
+is ever produced (D29). An unknown field's value is skipped lexically, so a key
+fault there still wins (D28); that is the one exception, and it is the
+exception D7 already makes for ignored values.
 
 **No non-emptiness hypothesis.** An earlier revision of the theorem carried the
 profile's minimum body size as an explicit precondition, because a

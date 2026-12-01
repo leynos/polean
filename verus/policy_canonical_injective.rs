@@ -1,10 +1,12 @@
 //! The injectivity proof for the canonical policy encoding.
 //!
-//! `render` is injective: distinct policies have distinct canonical bytes, so
-//! hashing canonical bytes identifies exactly one policy. The route is a
-//! specification-level parser that is a left inverse of `render`, so
-//! `render(p) = render(p')` gives `p = p'` by applying the parser to both
-//! sides and reading off the rule sequences.
+//! `render` is injective: distinct policies have distinct canonical bytes. A
+//! digest of those bytes therefore names at most one policy, assuming the hash
+//! itself does not collide; collision-freedom is a property of the hash, which
+//! this proof does not establish. The route is a specification-level parser
+//! that is a left inverse of `render`, so `render(p) = render(p')` gives
+//! `p = p'` by applying the parser to both sides and reading off the rule
+//! sequences.
 //!
 //! # Shape of the argument
 //!

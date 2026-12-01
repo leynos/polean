@@ -722,42 +722,63 @@ def require_rejection(
     return " + ".join(control.expects)
 
 
-def strip_comments(text: str) -> str:
-    """Blank `//` comments and string-literal contents, keeping line numbers.
+RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')
+CHAR_LITERAL = re.compile(r"'(?:\\.|[^'\\])'")
 
-    A `//` inside a string does not begin a comment, and a forbidden word
-    inside a string is not code. Tracking both in one pass keeps the scan from
-    being fooled in either direction: `let marker = "//"; assume(false);` must
-    still report the `assume`, and a doc string that names one must not.
+
+def strip_comments(text: str) -> str:
+    """Blank `//` comments and literal contents, keeping line numbers.
+
+    A `//` inside a string or a raw string does not begin a comment, a `"` in a
+    character literal does not open a string, and a forbidden word inside any
+    literal is not code. Tracking all three keeps the scan from being fooled in
+    either direction: `let marker = "//"; assume(false);` must still report the
+    `assume`, and a doc string that names one must not.
     """
     kept: list[str] = []
     index = 0
-    in_string = False
-    while index < len(text):
-        character = text[index]
-        if in_string:
-            if character == "\\" and index + 1 < len(text):
-                kept.append("  ")
-                index += 2
-                continue
-            if character == '"':
-                in_string = False
-                kept.append(character)
-            else:
-                kept.append("\n" if character == "\n" else " ")
-            index += 1
+    limit = len(text)
+    while index < limit:
+        raw = RAW_PREFIX.match(text, index)
+        if raw:
+            closing = '"' + raw.group(1)
+            stop = text.find(closing, raw.end())
+            stop = limit if stop == -1 else stop + len(closing)
+            kept.append(_blank(text[index:stop]))
+            index = stop
             continue
-        if character == '"':
-            in_string = True
-            kept.append(character)
-        elif character == "/" and text.startswith("//", index):
-            while index < len(text) and text[index] != "\n":
+        character = text[index]
+        if character == "'":
+            literal = CHAR_LITERAL.match(text, index)
+            if literal:
+                kept.append(_blank(literal.group(0)))
+                index = literal.end()
+                continue
+        if character == "/" and text.startswith("//", index):
+            while index < limit and text[index] != "\n":
                 index += 1
             continue
-        else:
-            kept.append(character)
+        if character == '"':
+            stop = index + 1
+            while stop < limit:
+                if text[stop] == "\\" and stop + 1 < limit:
+                    stop += 2
+                    continue
+                if text[stop] == '"':
+                    stop += 1
+                    break
+                stop += 1
+            kept.append(_blank(text[index:stop]))
+            index = stop
+            continue
+        kept.append(character)
         index += 1
     return "".join(kept)
+
+
+def _blank(fragment: str) -> str:
+    """Replace a literal's contents with spaces, keeping its line breaks."""
+    return "".join("\n" if character == "\n" else " " for character in fragment)
 
 
 def scan_source(path: Path, text: str) -> list[str]:

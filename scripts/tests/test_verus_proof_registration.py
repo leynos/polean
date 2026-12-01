@@ -92,6 +92,35 @@ def test_a_comment_marker_inside_a_string_does_not_hide_a_construct(
     assert "assume or admit" in findings[0]
 
 
+def test_a_quote_in_a_character_literal_does_not_open_a_string(
+    tmp_path: Path,
+) -> None:
+    """A `'"'` character literal must not blank the code that follows it."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "fn body() {\n    let quote = '\"'; assume(false);\n}\n",
+        encoding="utf-8",
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+    assert "assume or admit" in findings[0]
+
+
+def test_a_raw_string_is_not_code(tmp_path: Path) -> None:
+    """A forbidden word inside a raw string is text, not a construct."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        'fn body() {\n    let marker = r#"// assume(false)"#;\n}\n',
+        encoding="utf-8",
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    assert controls.scan_tree(tmp_path, tree) == []
+
+
 def test_a_verifier_external_escape_is_reported(tmp_path: Path) -> None:
     """`#[verifier::external_body]` moves a body outside the kernel."""
     source = tmp_path / "proof.rs"

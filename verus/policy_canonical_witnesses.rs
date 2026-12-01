@@ -28,10 +28,11 @@ pub open spec fn empty_document() -> Seq<u8> {
         b'e', b's', b'"', b':', b'[', b']', b'}', 0x0a,    ]
 }
 
-/// The canonical bytes of the baseline policy, byte for byte.
+/// The canonical bytes of the committed baseline policy, byte for byte.
 ///
-/// The baseline is one rule of `same_tenant` then `write_action`, which is the
-/// document `tests/ingestion` decodes and re-encodes.
+/// The baseline is `examples/tenant-write/policy.json`: two rules, the first
+/// `same_tenant`, `write_action`, `admin_role`, and the second `same_tenant`,
+/// `write_action`, `owns_resource`, `unlocked`.
 pub open spec fn baseline_document() -> Seq<u8> {
     seq![
         b'{', b'"', b'p', b'r', b'o', b'f', b'i', b'l',
@@ -43,7 +44,17 @@ pub open spec fn baseline_document() -> Seq<u8> {
         b'a', b'm', b'e', b'_', b't', b'e', b'n', b'a',
         b'n', b't', b'"', b',', b'"', b'w', b'r', b'i',
         b't', b'e', b'_', b'a', b'c', b't', b'i', b'o',
-        b'n', b'"', b']', b']', b'}', 0x0a,    ]
+        b'n', b'"', b',', b'"', b'a', b'd', b'm', b'i',
+        b'n', b'_', b'r', b'o', b'l', b'e', b'"', b']',
+        b',', b'[', b'"', b's', b'a', b'm', b'e', b'_',
+        b't', b'e', b'n', b'a', b'n', b't', b'"', b',',
+        b'"', b'w', b'r', b'i', b't', b'e', b'_', b'a',
+        b'c', b't', b'i', b'o', b'n', b'"', b',', b'"',
+        b'o', b'w', b'n', b's', b'_', b'r', b'e', b's',
+        b'o', b'u', b'r', b'c', b'e', b'"', b',', b'"',
+        b'u', b'n', b'l', b'o', b'c', b'k', b'e', b'd',
+        b'"', b']', b']', b'}', 0x0a,
+    ]
 }
 
 /// `render` of the empty policy is [`empty_document`].
@@ -56,13 +67,17 @@ pub proof fn lemma_render_empty_policy(p: Policy)
     assert(render(p) == header() + footer());
 }
 
-/// `render` of the baseline policy is [`baseline_document`].
+/// `render` of the committed baseline is [`baseline_document`].
+///
+/// The hypotheses are the fixture's rules, so the statement is about the
+/// document the repository commits, not a convenient one-rule stand-in.
 pub proof fn lemma_render_baseline_policy(p: Policy)
     requires
-        p.rules_spec().len() == 1,
-        p.rules_spec()[0].atoms_spec().len() == 2,
-        p.rules_spec()[0].atoms_spec()[0] == Atom::SameTenant,
-        p.rules_spec()[0].atoms_spec()[1] == Atom::WriteAction,
+        p.rules_spec().len() == 2,
+        p.rules_spec()[0].atoms_spec()
+            == seq![Atom::SameTenant, Atom::WriteAction, Atom::AdminRole],
+        p.rules_spec()[1].atoms_spec()
+            == seq![Atom::SameTenant, Atom::WriteAction, Atom::OwnsResource, Atom::Unlocked],
     ensures render(p) == baseline_document(),
 {
     reveal(render);
@@ -70,13 +85,25 @@ pub proof fn lemma_render_baseline_policy(p: Policy)
     reveal(Rule::body);
     reveal(Rule::atoms_spec);
     reveal(prefix_atoms);
-    let atoms = p.rules_spec()[0].atoms_spec();
-    assert(atoms == seq![Atom::SameTenant, Atom::WriteAction]);
+    let first = p.rules_spec()[0].atoms_spec();
+    let second = p.rules_spec()[1].atoms_spec();
+    assert(first == seq![Atom::SameTenant, Atom::WriteAction, Atom::AdminRole]);
+    assert(second
+        == seq![Atom::SameTenant, Atom::WriteAction, Atom::OwnsResource, Atom::Unlocked]);
+    assert(prefix_rules(p.rules_spec(), 2)
+        == prefix_rules(p.rules_spec(), 1) + COMMA@ + p.rules_spec()[1].body());
     assert(prefix_rules(p.rules_spec(), 1) == p.rules_spec()[0].body());
-    assert(prefix_atoms(atoms, 2)
-        == prefix_atoms(atoms, 1) + COMMA@ + quoted(atoms[1]));
-    assert(prefix_atoms(atoms, 1) == quoted(atoms[0]));
-    assert(render(p) == header() + prefix_rules(p.rules_spec(), 1) + footer());
+    assert(prefix_atoms(first, 3)
+        == prefix_atoms(first, 2) + COMMA@ + quoted(first[2]));
+    assert(prefix_atoms(first, 2) == prefix_atoms(first, 1) + COMMA@ + quoted(first[1]));
+    assert(prefix_atoms(first, 1) == quoted(first[0]));
+    assert(prefix_atoms(second, 4)
+        == prefix_atoms(second, 3) + COMMA@ + quoted(second[3]));
+    assert(prefix_atoms(second, 3)
+        == prefix_atoms(second, 2) + COMMA@ + quoted(second[2]));
+    assert(prefix_atoms(second, 2) == prefix_atoms(second, 1) + COMMA@ + quoted(second[1]));
+    assert(prefix_atoms(second, 1) == quoted(second[0]));
+    assert(render(p) == header() + prefix_rules(p.rules_spec(), 2) + footer());
 }
 
 } // verus!
