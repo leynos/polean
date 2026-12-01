@@ -559,6 +559,38 @@ CONTROLS: tuple[Control, ...] = (
 """,
         expects=("postcondition not satisfied", "policy_canonical_injective.rs"),
     ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="spec",
+        name="atom-names-aliased",
+        path=MODEL_DIR / "tokens.rs",
+        anchor="""    pub const LOCKED: [u8; 6] = [b'l', b'o', b'c', b'k', b'e', b'd'];
+""",
+        replacement="""    // NEGATIVE CONTROL: `locked` and `unlocked` now encode identically. One
+    // edit, read by both the encoder and the specification, so refinement
+    // still holds and only injectivity can fail.
+    pub const LOCKED: [u8; 8] = [b'u', b'n', b'l', b'o', b'c', b'k', b'e', b'd'];
+""",
+        expects=("assertion failed", "policy_canonical_injective.rs"),
+    ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="spec",
+        name="body-brackets-emptied",
+        path=MODEL_DIR / "tokens.rs",
+        anchor="""    pub const LBRACKET: [u8; 1] = [b'['];
+    /// The closing bracket of the rule list and of a rule body.
+    pub const RBRACKET: [u8; 1] = [b']'];
+""",
+        replacement="""    // NEGATIVE CONTROL: the body brackets become empty. `[[a],[b]]` and
+    // `[[a,b]]` then collide. Both the encoder and the specification read
+    // these constants, so refinement still holds.
+    pub const LBRACKET: [u8; 0] = [];
+    /// The closing bracket of the rule list and of a rule body.
+    pub const RBRACKET: [u8; 0] = [];
+""",
+        expects=("assertion failed", "policy_canonical_injective.rs"),
+    ),
 )
 
 
@@ -691,14 +723,41 @@ def require_rejection(
 
 
 def strip_comments(text: str) -> str:
-    """Remove `//` comments, keeping a `://` in a URL or a doc link intact."""
+    """Blank `//` comments and string-literal contents, keeping line numbers.
+
+    A `//` inside a string does not begin a comment, and a forbidden word
+    inside a string is not code. Tracking both in one pass keeps the scan from
+    being fooled in either direction: `let marker = "//"; assume(false);` must
+    still report the `assume`, and a doc string that names one must not.
+    """
     kept: list[str] = []
-    for line in text.splitlines():
-        index = line.find("//")
-        while index > 0 and line[index - 1] == ":":
-            index = line.find("//", index + 2)
-        kept.append(line if index == -1 else line[:index])
-    return "\n".join(kept)
+    index = 0
+    in_string = False
+    while index < len(text):
+        character = text[index]
+        if in_string:
+            if character == "\\" and index + 1 < len(text):
+                kept.append("  ")
+                index += 2
+                continue
+            if character == '"':
+                in_string = False
+                kept.append(character)
+            else:
+                kept.append("\n" if character == "\n" else " ")
+            index += 1
+            continue
+        if character == '"':
+            in_string = True
+            kept.append(character)
+        elif character == "/" and text.startswith("//", index):
+            while index < len(text) and text[index] != "\n":
+                index += 1
+            continue
+        else:
+            kept.append(character)
+        index += 1
+    return "".join(kept)
 
 
 def scan_source(path: Path, text: str) -> list[str]:

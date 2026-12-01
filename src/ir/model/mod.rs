@@ -155,9 +155,10 @@ impl Rule {
     /// A rule body, or `None` when `atoms` is empty.
     ///
     /// The bound is a type invariant: a value is only built here, and only
-    /// from a non-empty vector.
+    /// from a non-empty vector. Crate-internal, so [`Rule::new`] is the only
+    /// public way to obtain a value and the upper bound cannot be bypassed.
     #[must_use]
-    pub fn from_atoms(atoms: Vec<Atom>) -> (rule: Option<Self>)
+    pub(crate) fn from_atoms(atoms: Vec<Atom>) -> (rule: Option<Self>)
         ensures
             rule is Some ==> rule->Some_0.atoms_spec() == atoms@,
             rule is None ==> atoms@.len() == 0,
@@ -201,8 +202,11 @@ pub struct Policy {
 
 impl Policy {
     /// A policy over `rules`, whose length the caller has already bounded.
+    ///
+    /// Crate-internal, so [`Policy::new`] is the only public way to obtain a
+    /// value and the rule maximum cannot be bypassed.
     #[must_use]
-    pub const fn from_rules(rules: Vec<Rule>) -> (policy: Self)
+    pub(crate) const fn from_rules(rules: Vec<Rule>) -> (policy: Self)
         ensures policy.rules_spec() == rules@,
     {
         Self { rules }

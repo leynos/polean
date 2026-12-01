@@ -66,7 +66,7 @@ targets are:
 | `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.  |
 | `make boundary-probe`    | Provision, then run the execution-boundary probes on one thread.    |
 | `make install-verus`     | Install the pinned Verus release and Z3 solver locally.             |
-| `make verus`             | Run all three Verus proof entry points and their controls.          |
+| `make verus`             | Run all four Verus proof entry points and their controls.           |
 | `make design-check`      | Validate schemas, policy fixtures, abstractions, and witnesses.     |
 | `make design-properties` | Search the admitted input domain for model-side counterexamples.    |
 | `make design-boundary`   | Test the harness's orchestration and storage boundaries.            |
@@ -113,11 +113,13 @@ iterating, so a failure is attributable to one gate. Do not run these
 concurrently: the build cache serializes better sequentially, and concurrent
 gate runs interleave their output. `make verus` is a proof check, not part of
 that loop or of `make all`; run it when the recognizer kernel, the settlement
-decision, or either proof's specification or lemmas change. It runs all three
-entry points and then replays the nineteen negative controls. CI runs it through
-`.github/workflows/proofs.yml` on GitHub-hosted runners, installing Verus and
-Z3 only through the shared `install-prover-tools` action, on pull requests and
-pushes that touch the proofs and weekly.
+decision, the capture kernel, the canonical encoder, or any proof's
+specification or lemmas change. It scans every proof tree for forbidden
+constructs, runs all four entry points, and then replays the twenty-five
+negative controls. CI runs it through `.github/workflows/proofs.yml` on
+GitHub-hosted runners, installing Verus and Z3 only through the shared
+`install-prover-tools` action, on pull requests and pushes that touch the
+proofs and weekly.
 
 `make toolchain-smoke` depends on `make tools`, so one command covers
 provisioning. The first run downloads 628 MiB; later runs verify whatever is

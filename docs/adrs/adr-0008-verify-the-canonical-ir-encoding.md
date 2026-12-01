@@ -59,7 +59,7 @@ it for every rule it builds. Nothing in the profile can produce an empty body,
 so the hypothesis narrows the theorem to exactly the policies that exist.
 
 `make verus` reports 74 verified with 0 errors for this entry point, and two
-body controls and two specification controls are rejected at their named
+body controls and four specification controls are rejected at their named
 obligations.
 
 ### Production dependencies

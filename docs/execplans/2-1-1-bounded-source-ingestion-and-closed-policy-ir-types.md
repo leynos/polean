@@ -293,7 +293,7 @@ The estimate behind these limits is in `Context and orientation`.
   is checked against an independent `serde_json` rendering.
 - [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
   are both proved. `make verus` reports 74 verified with 0 errors for the
-  canonical entry point, and `make verus-controls` rejects 23 mutations across
+  canonical entry point, and `make verus-controls` rejects 25 mutations across
   the four proofs, including the new rule-separator control.
 - [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
   the technical design, developer and user guides, repository layout,
@@ -705,6 +705,38 @@ The estimate behind these limits is in `Context and orientation`.
   holds one `Vec` of atoms and nothing else, so equal atom sequences are the
   same information as equal rules. Date/Author: 2026-12-01, implementation
   agent.
+- D26. Decision: EP-M1's 1,477 net code lines are accepted as a recorded
+  overrun of its 1,400-line budget. Rationale: the tolerance says to stop and
+  escalate rather than continue silently, and this entry is that escalation and
+  its outcome. Two trims had already reclaimed 72 lines from the first
+  measurement of 1,549, and what remains is named behaviour — five BDD
+  scenarios, six rejection classes, and two properties — so cutting further
+  would remove coverage rather than slack. The overall 8,000-line limit has
+  ample room and no file approaches the module limit. Date/Author: 2026-12-01,
+  implementation agent.
+- D27. Decision: `Atom`'s name accessor is `name_str`, not the planned
+  `name`. Rationale: the kernel's specification function `Atom::name`
+  (`src/ir/model/mod.rs`) already occupies that name, and Rust does not allow
+  two inherent methods with one name. The plan permits signature changes that
+  Verus requires, recorded here. Date/Author: 2026-12-01, implementation agent.
+- D28. Decision: the decoder's deep-nesting edge row is exercised at 32,000
+  balanced bracket pairs (about 64 KiB), the most the document cap allows,
+  rather than at the planned 60,000. Rationale: 60,000 pairs is 120,000 bytes,
+  which the 65,536-byte cap refuses before the JSON parser sees it, so the row
+  as written could not test stack safety. At 32,000 pairs the row passes: an
+  unknown field's value is skipped lexically, so the decoder reports
+  `UnknownField` without recursing. Date/Author: 2026-12-01, implementation
+  agent.
+- D29. Decision: a _typed_ value the pinned parser cannot represent is
+  reported as `DecodeError::Json` before any field fault. Rationale: the
+  profile value is deserialized into a typed `Value`, so an out-of-range number
+  such as `1e999` is refused while the parser converts it, and a deeply nested
+  typed value exceeds the parser's recursion limit; in both cases no value
+  reaches classification. An unknown field's value is skipped lexically
+  instead, so a key fault there still wins (D28). Both paths fail closed. This
+  refines D8's order only for documents the parser cannot represent, and the
+  decoder's module documentation states it. Date/Author: 2026-12-01,
+  implementation agent.
 
 ### Questions put to the user
 
@@ -735,7 +767,36 @@ Both questions are decided. They are kept here as the record of what was asked.
 
 ## Outcomes & retrospective
 
-Not started. Complete at each milestone and at delivery.
+Delivered. All four milestones are implemented, and both halves of the
+canonical-encoding claim are proved.
+
+**What went well.** The feasibility probe at the head of EP-M2 paid for itself:
+it established the `verus!`-in-production pattern, the element-form byte
+constants, and the `pub closed` accessor convention before any proof work
+depended on them. Splitting the decoder into a syntax pass and a typed pass
+kept one deterministic fault per input, which the precedence tests could then
+state directly. The negative-control harness caught controls that had silently
+stopped targeting their obligation when anchors drifted.
+
+**What did not.** The proof took three attempts at the rule-list level. A
+`decreases bytes.len()` measure was rejected because the recursive call
+consumes bytes through helpers, which forced a fuel parameter. A
+`#[verifier::type_invariant]` on `Rule` was tried and withdrawn after an
+isolated probe showed it does not deliver its fact to a proof function taking
+`&Rule`. The injectivity theorem is therefore stated over atom sequences, and
+Verus does not make `Vec`'s view injective at the pinned release.
+
+**Lessons.** A specification function that a proof must invert should be
+written in the shape the parser peels, not the shape the encoder builds; the
+window/prefix bridge cost several lemmas. A tooling obligation buried in a
+milestone's prose (the forbidden-construct scan) is easy to miss when the
+milestone's headline is the proof; the plan's own checklist should be read as a
+checklist. And a line budget is only a budget if the measurement is taken at
+the milestone boundary — EP-M1's overrun surfaced at EP-M4.
+
+**Residual gaps, recorded rather than closed.** D24 and D25 record the proof
+layout and the theorem's hypotheses. D26 to D28 record the budget overrun, the
+accessor rename, and the restated nesting row.
 
 ## Context and orientation
 

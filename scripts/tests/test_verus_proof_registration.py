@@ -75,6 +75,23 @@ def test_identifiers_that_merely_spell_a_forbidden_word_are_not_reported(
     assert controls.scan_tree(tmp_path, tree) == []
 
 
+def test_a_comment_marker_inside_a_string_does_not_hide_a_construct(
+    tmp_path: Path,
+) -> None:
+    """A `//` inside a string is not a comment, so the code after it is scanned."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        'fn body() {\n    let marker = "//"; assume(false);\n}\n',
+        encoding="utf-8",
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+    assert "assume or admit" in findings[0]
+
+
 def test_a_verifier_external_escape_is_reported(tmp_path: Path) -> None:
     """`#[verifier::external_body]` moves a body outside the kernel."""
     source = tmp_path / "proof.rs"
@@ -133,7 +150,11 @@ def test_every_proof_input_is_covered_by_the_path_filters(event: str) -> None:
 
     for tree in controls.TREES:
         required = [str(tree.entry)]
-        required.extend(f"{source}/probe.rs" for source in tree.sources)
+        for source in tree.sources:
+            required.extend(
+                str(path.relative_to(ROOT))
+                for path in sorted((ROOT / source).rglob("*.rs"))
+            )
         for path in required:
             assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (
                 f"{path} is not matched by any {event} path filter"
