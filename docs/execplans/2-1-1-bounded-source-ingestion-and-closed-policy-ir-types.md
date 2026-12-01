@@ -293,7 +293,7 @@ The estimate behind these limits is in `Context and orientation`.
   is checked against an independent `serde_json` rendering.
 - [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
   are both proved. `make verus` reports 74 verified with 0 errors for the
-  canonical entry point, and `make verus-controls` rejects 22 mutations across
+  canonical entry point, and `make verus-controls` rejects 23 mutations across
   the four proofs, including the new rule-separator control.
 - [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
   the technical design, developer and user guides, repository layout,
