@@ -514,6 +514,20 @@ CONTROLS: tuple[Control, ...] = (
 """,
         expects=("postcondition not satisfied", "model/"),
     ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="spec",
+        name="rule-separator-not-consumed",
+        path=PROOF_DIR / "policy_canonical_spec.rs",
+        anchor="""                if rest.len() > 0 && rest[0] == COMMA@[0] {
+                    match parse_rule_list_prefix(rest.subrange(1, rest.len() as int), (fuel - 1) as nat) {
+""",
+        replacement="""                if rest.len() > 0 && rest[0] == COMMA@[0] {
+                    // NEGATIVE CONTROL: the list separator is not consumed.
+                    match parse_rule_list_prefix(rest, (fuel - 1) as nat) {
+""",
+        expects=("postcondition not satisfied", "policy_canonical_injective.rs"),
+    ),
 )
 
 

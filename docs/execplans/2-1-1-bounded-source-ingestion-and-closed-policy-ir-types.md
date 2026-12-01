@@ -1344,9 +1344,17 @@ names fails a test.
     `SourceError`, `RuleError`, `PolicyError`, and `DecodeError` variant.
   - Rationale: the snapshot shows no message echoes input text.
 
-### Open verification condition (EP-M3)
+### Canonical-encoding verification (EP-M3)
 
-`make verus` reports 52 verified with 0 errors. Proved so far:
+`make verus` reports 74 verified with 0 errors for the policy entry point.
+Both halves of the encoding claim are proved.
+
+**Refinement.** `L-CANON-REFINES`: for every `Policy`, the encoder's result is
+exactly `render`, the specification.
+
+**Injectivity.** `L-CANON-INJECTIVE`: `lemma_render_injective` shows that two
+policies with the same canonical bytes have the same number of rules and, at
+every position, the same atom sequence. The supporting lemmas are:
 
 - `lemma_quoted_prefix_free` — the six names are prefix-free, by an exhaustive
   case analysis over the closed enum;
@@ -1354,49 +1362,39 @@ names fails a test.
 - `lemma_window_is_prefix`, `lemma_window_step`, `lemma_window_front` — the
   encoder's back-peeling window equals `prefix_atoms`, and decomposes from the
   front;
-- `lemma_seq_assoc`, `lemma_subrange_push`;
-- `lemma_parse_atoms_self` — `parse_atoms` inverts the window for a known count;
-- `lemma_parse_body_self` — a bracketed body parses back to its atoms.
+- `lemma_parse_atoms_self`, `lemma_parse_body_self` — the count-driven parsers
+  invert a window and a bracketed body;
+- `lemma_parse_atoms_free_self`, `lemma_parse_body_free_self` — the
+  self-delimiting parsers invert the same, given a tail that cannot continue
+  the list;
+- `lemma_rule_body_shape` — bridges the kernel's `prefix_atoms`-based `body` to
+  the window the parser reads;
+- `window_rules` with its step, front, prefix and first-byte lemmas;
+- `lemma_parse_rule_list_prefix_self` — the rule-list parser inverts a rule
+  window plus an unconsumed tail;
+- `lemma_bodies_of_len`, `lemma_bodies_of_index` — the recovered list has one
+  entry per rule, in order;
+- `lemma_parse_render_self` — the whole-document parser inverts `render`;
+- `lemma_render_injective` — the theorem itself.
 
-Two self-delimiting parser specifications, `parse_atoms_free` and
-`parse_body_free`, are also in place and verify. **L-CANON-INJECTIVE itself is
-not yet proved.** What remains, in the order the proof needs it:
+**The non-emptiness hypothesis.** The rule-list inversion needs each rule body
+to hold at least one atom, and Verus will not derive that from a `&Rule`
+parameter: an isolated probe showed that `#[verifier::type_invariant]` does not
+deliver its fact to a proof function. Rather than change the kernel's
+representation, the theorem takes the profile's minimum body size as an
+explicit precondition, and `Rule::new` — the only constructor — establishes it
+for every rule it builds. The hypothesis therefore narrows the theorem to
+exactly the policies the profile admits.
 
-1. ~~`quoted` contains no comma and no bracket.~~ Done: six cheap cases each.
-2. ~~`parse_atoms_free` inverts the window when the following byte cannot
-   continue the list.~~ Done, stated over a window start so the induction keeps
-   one atom sequence.
-3. ~~`parse_body_free` inverts a bracketed body.~~ Done.
-4. ~~A rule-level window and its front decomposition.~~ Done, with
-   `window_rules`, its step and front lemmas, and agreement with `prefix_rules`.
-   `lemma_rule_body_shape` bridges the kernel's `prefix_atoms`-based `body` to
-   the window the parser reads.
-5. ~~The rule-list parser needs a fuel parameter rather than a length
-   measure.~~ Done: `parse_rule_list(bytes, fuel)`. The first attempt with
-   `decreases bytes.len()` was rejected exactly as predicted.
-6. **Blocked.** The rule-list inversion lemma needs every `Rule` known
-   non-empty, and Verus will not supply that fact:
-   - a `#[verifier::type_invariant]` on `Rule` was tried and withdrawn, because
-     an isolated probe shows a type invariant does not deliver its fact to a
-     `&Rule` parameter in a proof function;
-   - a `pub open` specification cannot read the private `atoms` field, and a
-     `pub closed` one is opaque to the lemma without a `reveal` that the type
-     invariant would have to justify.
+**A limit worth recording.** Verus does not make `Vec`'s view injective, so
+`atoms_spec` equality does not yield `Rule` equality in spec code. The theorem
+is stated over the atom sequences instead. That is the same information: `Rule`
+holds one `Vec` of atoms and nothing else, so a policy is determined by its
+rules' atom sequences.
 
-   Two routes remain, both kernel changes that require the encoder's refinement
-   proof to be re-run: give `Rule` an encoding whose non-emptiness Verus can
-   see in specifications (for example a non-empty-vector newtype), or carry an
-   explicit non-emptiness precondition through `Policy` and discharge it at
-   construction. This is the first point where the obstruction is a
-   representation choice rather than sequence arithmetic.
-7. The envelope and the injectivity theorem follow from (6): strip the fixed
-   header and footer by prefix and cancellation, parse the rule list, and read
-   back the rule sequences.
-
-The obstruction is engineering effort in Verus's sequence arithmetic, not a
-forbidden construct and not a weaker theorem. Recording it here as the
-Verification tolerance directs: the statement to be proved is unchanged, and
-steps (1) and (2) are already shown tractable.
+**Negative controls.** `make verus-controls` mutates two encoder bodies, the
+`header` specification, and the rule-list separator handling. Each is rejected
+at its named obligation.
 
 ### Formal verification decision
 

@@ -2,8 +2,8 @@
 
 ## Status
 
-Proposed. The refinement half is proved; the injectivity half is an open
-verification condition recorded in the 2.1.1 ExecPlan.
+Accepted. Both halves are proved: the encoder refines `render`, and `render`
+is injective over the profile's well-formed policies.
 
 ## Date
 
@@ -42,16 +42,25 @@ the shipped code either keeps the proof true or breaks it. `verus!` erases
 ghost items under plain `rustc`, so the binary carries none of the proof.
 
 **Proved.** `L-CANON-REFINES`: for every `Policy`, the encoder's result is
-exactly `render`, the specification. `make verus` reports 52 verified with 0
-errors for this entry point, and two body controls and one specification
-control are rejected at their named obligations.
+exactly `render`, the specification.
 
-**Not proved.** `L-CANON-INJECTIVE`: distinct policies have distinct canonical
-bytes. The atom-level argument is complete — the six names are prefix-free, the
-atom parser inverts the encoder, and a body's atoms are recoverable — and the
-rule-list level is characterised in the ExecPlan's open verification condition.
-Until it is proved, the uniqueness claim rests on tests, and this record must
-not be read as discharging it.
+**Proved.** `L-CANON-INJECTIVE`: distinct policies have distinct canonical
+bytes. A parser for the whole document inverts `render`, so two policies with
+the same canonical bytes have the same number of rules and, at every position,
+the same atom sequence. That is the whole policy: `Rule` holds one `Vec` of
+atoms and nothing else.
+
+One hypothesis is explicit rather than enforced by the kernel type. Verus will
+not derive that a `Rule` holds at least one atom from the value alone, and a
+`#[verifier::type_invariant]` does not deliver that fact to a proof function
+taking `&Rule`. The injectivity theorem therefore takes the profile's minimum
+body size as a precondition, and `Rule::new` — the only constructor — satisfies
+it for every rule it builds. Nothing in the profile can produce an empty body,
+so the hypothesis narrows the theorem to exactly the policies that exist.
+
+`make verus` reports 74 verified with 0 errors for this entry point, and two
+body controls and two specification controls are rejected at their named
+obligations.
 
 ### Production dependencies
 
@@ -125,10 +134,11 @@ authenticate request attributes.
 
 - The canonical form is the identity roadmap 4.1 hashes. The strict reader is
   the only decoder an evidence path may use.
-- Until `L-CANON-INJECTIVE` is proved, uniqueness is a tested property. The
-  tests compare the encoder against an independent `serde_json` rendering of
-  the same fields, so a proof of the wrong specification would still fail, but
-  they do not quantify over every policy.
+- `L-CANON-INJECTIVE` quantifies over every well-formed policy. The property
+  tests still compare the encoder against an independent `serde_json`
+  rendering of the same fields, so a proof of the wrong specification would
+  still fail; they are now a check on the specification rather than the only
+  evidence for uniqueness.
 - Every change to `src/ir/model/` re-runs the proof in CI through the path
   filters of `.github/workflows/proofs.yml`.
 - The production dependency graph carries the Verus support crates from 2.1.1

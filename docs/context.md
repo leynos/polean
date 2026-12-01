@@ -4,8 +4,9 @@ Status: draft v0.1. Date: 2026-10-04. Companions:
 [terms of reference](terms-of-reference.md) and
 [technical design](technical-design.md).
 
-This glossary defines the proposed first slice. It does not describe an
-implemented or already verified product.
+This glossary defines the proposed first slice. Roadmap 2.1.1 has since
+implemented bounded ingestion and the policy IR, and verified the canonical
+encoder; the other terms still describe intended behaviour.
 
 | Term                   | Meaning                                                                                                                                                                                                     |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,6 +16,8 @@ implemented or already verified product.
 | Profile                | An immutable, versioned contract defining admitted syntax, input domain, semantics, entry point, claims, and operational limits.                                                                            |
 | Admitted policy        | A source policy that passes parsing, legality checks, and the profile's closed allowlist. Admission does not establish a security property.                                                                 |
 | Policy IR              | Polean-owned intermediate representation: an ordered list of non-empty conjunctions of allowed atoms. No arbitrary code or Regorus-private types form part of this contract.                                |
+| Policy source          | See _source policy_: the exact bytes of the single Rego module submitted for checking.                                                                                                                       |
+| Canonical IR bytes     | The one encoding of a policy IR: fixed profile and key order, compact JSON, preserved array order, and one final line feed. The strict reader accepts only this form, and roadmap 4.1 hashes it.            |
 | Atom                   | One of six comparisons admitted by `polean.tenant-write.v0`.                                                                                                                                                |
 | Request                | The seven-field, strictly typed authorization context defined by the request schema.                                                                                                                        |
 | Fact vector            | Five Booleans derived from a request: same tenant, write action, administrator role, ownership, and locked state.                                                                                           |

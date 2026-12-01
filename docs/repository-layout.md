@@ -2,14 +2,21 @@
 
 Polean adopts the small Rust repository shape used by Combobulate pull request
 1, then adds first-class directories for the Lean boundary, policy contracts,
-example source, and design validation. The current crate remains a scaffold.
-The module split proposed by the technical design is not yet implemented.
+example source, and design validation. Roadmap 2.1.1 delivered the first
+production modules — bounded ingestion and the closed policy IR — and later
+roadmap items add the frontend, model, evidence, and oracle modules the
+technical design proposes.
 
 ## Paths and responsibilities
 
 | Path                              | Responsibility                                                                                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/lib.rs`                      | Current Rust crate root and disposable scaffold identity.                                                                                              |
+| `src/lib.rs`                      | Rust crate root: the module declarations and the crate identity.                                                                                       |
+| `src/profile.rs`                  | Profile constants: identifier, source and document budgets, and rule and atom bounds.                                                                  |
+| `src/bounded/`                    | `read_bounded`, the size-capped reader that ingestion and later request decoding share.                                                                |
+| `src/source/`                     | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.                                                             |
+| `src/ir/model/`                   | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`.                                                      |
+| `src/ir/decode/`                  | The general and strict JSON decoders and their one-fault-per-input classification.                                                                     |
 | `tests/`                          | Rust integration tests for implemented public behaviour, including the test-only 1.2.2 admission spike.                                                |
 | `tests/toolchain/`                | Observations of the pinned Rust, Regorus, Lean, and OPA tuple, including the audit wire adapter, settlement, and end-to-end corpus.                    |
 | `tests/toolchain/boundary/`       | The test-only 1.2.4 execution-boundary probe: capture kernel, supervisor, scope, launcher, platform check, and the hostile behaviours and probes.      |
@@ -17,11 +24,11 @@ The module split proposed by the technical design is not yet implemented.
 | `tests/admission/`                | The 1.2.2 admission spike: closed decoder, profile walk, recognizer, properties, feature scenarios, and a compile-fail guard for the exhaustive walks. |
 | `examples/admission/`             | Admission corpus fixtures and their JSON Lines manifest; separate from the tenant-write example.                                                       |
 | `examples/audit/`                 | Audit corpus: Lean fixtures, their JSON Lines manifest, and sample request and report documents.                                                       |
-| `verus/`                          | Verification of the recognizer kernel and the audit settlement: specifications, lemmas, witnesses, and proof entry points.                             |
+| `verus/`                          | Verification of the recognizer kernel, the audit settlement, the boundary capture, and the canonical encoding: specifications, lemmas, and entry points. |
 | `tools/`                          | Pins for the Verus release, the Z3 solver, and the prover launcher; development-only.                                                                  |
 | `lean/`                           | Pinned Lean package: toolchain selection, Lake configuration, the smoke library, and the audit worker.                                                 |
 | `contracts/`                      | Versioned profile, profile schema, request, policy, claims, result, CLI, and audit request and report contracts.                                       |
-| `examples/tenant-write/`          | Baseline Rego source, canonical IR, claims, requests, and mutations.                                                                                   |
+| `examples/tenant-write/`          | Baseline Rego source, policy IR fixtures (pretty-printed JSON, not canonical bytes), claims, requests, and mutations.                                  |
 | `validation/`                     | Design-fixture checks, property checks, and witnesses; not the production checker.                                                                     |
 | `scripts/`                        | Digest-checked toolchain provisioning, with its pytest suite in `scripts/tests/`.                                                                      |
 | `toolchain-pins.json`             | The authoritative upstream URL, digest, size, and version of each pinned artefact.                                                                     |

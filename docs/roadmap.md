@@ -5,8 +5,10 @@ This roadmap translates the [terms of reference](terms-of-reference.md) and
 source-first `polean.tenant-write.v0` workflow. The goal is to let a policy
 author and reviewer check independently stated access requirements against an
 exact source revision, obtain a checked counterexample, and replay the
-evidence. Polean currently contains a scaffold and design fixtures; every task
-below is pending implementation or a new acceptance decision.
+evidence. Polean currently contains bounded ingestion, the closed policy IR
+with its verified canonical encoder, and the design fixtures; the tasks below
+record what each delivered or leave it pending implementation or a new
+acceptance decision.
 
 The GIST structure maps that goal to testable phase ideas, steps that validate
 or falsify each idea, and review-sized tasks with dependencies and observable
@@ -131,13 +133,23 @@ Can the production ingress retain every policy distinction and reject data
 outside the declared domain? The result supplies trustworthy inputs for the
 first source-bound demonstration. See technical-design.md §§4–6.
 
-- [ ] 2.1.1. Implement bounded source ingestion and closed policy IR types.
+- [x] 2.1.1. Implement bounded source ingestion and closed policy IR types.
   - Requires 1.2.1 and 1.2.2.
   - See technical-design.md §§4.1, 5, and 7;
-    ../contracts/policy.schema.json; repository-layout.md.
+    ../contracts/policy.schema.json; repository-layout.md; [ADR 0008][adr-0008].
   - Success: UTF-8 and the 64 KiB source cap are enforced; canonical bytes use
     the specified key order and final LF, preserve rule/atom order, allow zero
     rules, and reject empty bodies, duplicate keys, and unknown fields.
+  - Recorded: `polean::source` enforces the 64 KiB cap, valid UTF-8, and the
+    NUL refusal, and keeps every other byte, including a BOM and bare carriage
+    returns. `polean::ir` holds the closed `Atom`, `Rule`, and `Policy` types
+    with the profile's rule and atom bounds. The encoder is verified where it
+    ships: `make verus` reports 74 obligations for the canonical entry point,
+    covering both refinement and injectivity, with four negative controls. The
+    general decoder accepts any JSON layout; the strict reader accepts only the
+    canonical bytes and is the only decoder an evidence path may use. There is
+    no Rego admission, model theorem, translation, or runtime correspondence in
+    this item.
 - [ ] 2.1.2. Implement complete Regorus admission with diagnostic source maps.
   - Requires 2.1.1.
   - See technical-design.md §§4.1 and 6.1; ../contracts/profile.json.
@@ -492,3 +504,4 @@ See technical-design.md §§7, 11, and 13; terms-of-reference.md §6.2.
 [adr-0003]: adrs/adr-0003-pin-the-e0-toolchain-tuple.md
 [adr-0005]: adrs/adr-0005-admit-by-ast-mapping-and-canonical-token-recognition.md
 [adr-0006]: adrs/adr-0006-separate-proof-integrity-from-operational-integrity.md
+[adr-0008]: adrs/adr-0008-verify-the-canonical-ir-encoding.md
