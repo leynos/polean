@@ -28,7 +28,7 @@ fn profile_contract() -> Value {
 ///
 /// A missing field is a failure rather than a default: the comparison would
 /// otherwise pass against a value the contract does not state.
-fn required<'a>(value: Option<&'a Value>, field: &str) -> &'a Value {
+fn required<T>(value: Option<T>, field: &str) -> T {
     // `let ... else` keeps the panic out of a combinator closure, which is the
     // shape Whitaker's `no_unwrap_or_else_panic` targets, while still naming
     // the missing field.
@@ -36,6 +36,16 @@ fn required<'a>(value: Option<&'a Value>, field: &str) -> &'a Value {
         panic!("contracts/profile.json has no `{field}`");
     };
     found
+}
+
+/// A string member that must be present.
+fn required_text(value: &Value) -> &str {
+    // As with `required`, `let ... else` keeps the panic out of a combinator
+    // closure, which is the shape Whitaker targets.
+    let Some(text) = value.as_str() else {
+        panic!("a schema enum member is not a string");
+    };
+    text
 }
 
 /// A JSON number that a `usize` constant is compared against.
@@ -130,10 +140,7 @@ fn the_atom_names_agree_with_the_profile() {
     // is the contract; the order is fixed by the schema's `enum`, which the
     // next test compares as a sequence.
     let contract = profile_contract();
-    let atoms = contract
-        .get("atoms")
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| panic!("contracts/profile.json has no `atoms` object"));
+    let atoms = required(contract.get("atoms").and_then(Value::as_object), "atoms");
     let mut names: Vec<&str> = atoms.keys().map(String::as_str).collect();
     let mut expected = polean::ir::ATOM_NAMES.to_vec();
     names.sort_unstable();
@@ -151,13 +158,9 @@ fn the_schema_restates_the_atom_names_in_the_same_order() {
     let names: Vec<&str> = schema
         .pointer("/properties/rules/items/items/enum")
         .and_then(Value::as_array)
-        .unwrap_or_else(|| panic!("the schema has no rule atom `enum`"))
+        .expect("the schema has a rule atom `enum`")
         .iter()
-        .map(|value| {
-            value
-                .as_str()
-                .unwrap_or_else(|| panic!("an enum member is not a string"))
-        })
+        .map(required_text)
         .collect();
 
     assert_eq!(

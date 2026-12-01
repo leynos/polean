@@ -30,6 +30,7 @@
 //! reports a wrong type where it meets it; the syntax is therefore settled in a
 //! first pass and classified in a second.
 
+mod document;
 mod wire;
 
 #[cfg(test)]
@@ -39,7 +40,7 @@ use std::{error::Error, fmt};
 
 use serde_json::{error::Category, from_str};
 
-use self::wire::PolicyWire;
+use self::document::PolicyWire;
 use super::{IR_DOCUMENT_BYTES_MAX, Policy, Rule};
 use crate::profile::{BODY_ATOMS_MAX, RULES_MAX};
 
