@@ -49,6 +49,7 @@ Runner = Callable[[Path, Path, Path, Path], subprocess.CompletedProcess[str]]
 ROOT = Path(__file__).resolve().parents[1]
 KERNEL_DIR = Path("tests/admission/recognizer/kernel")
 SETTLEMENT_DIR = Path("tests/toolchain/audit/settlement/decision")
+MODEL_DIR = Path("src/ir/model")
 CAPTURE_DIR = Path("tests/toolchain/boundary/capture")
 PROOF_DIR = Path("verus")
 VERSION_FILE = Path("tools/verus/VERSION")
@@ -89,7 +90,12 @@ CAPTURE = ProofTree(
     entry=PROOF_DIR / "boundary_capture.rs",
     sources=(PROOF_DIR, CAPTURE_DIR),
 )
-TREES: tuple[ProofTree, ...] = (ADMISSION, SETTLEMENT, CAPTURE)
+POLICY_CANONICAL = ProofTree(
+    name="policy-canonical",
+    entry=PROOF_DIR / "policy_canonical.rs",
+    sources=(PROOF_DIR, MODEL_DIR),
+)
+TREES: tuple[ProofTree, ...] = (ADMISSION, SETTLEMENT, CAPTURE, POLICY_CANONICAL)
 
 
 @dataclass(frozen=True)
@@ -460,6 +466,53 @@ CONTROLS: tuple[Control, ...] = (
     kept.len() <= cap && tripped == (s.len() as int > cap as int)
 """,
         expects=("assertion failed", "kept == prefix", "boundary_capture_witnesses.rs"),
+    ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="body",
+        name="atom-separator-dropped",
+        path=MODEL_DIR / "mod.rs",
+        anchor="""        if index > 0 {
+            push_bytes(out, &COMMA);
+        }
+        encode_atom(out, *vstd::slice::slice_index_get(&rule.atoms, index));
+""",
+        replacement="""        // NEGATIVE CONTROL: the atom separator is dropped.
+        encode_atom(out, *vstd::slice::slice_index_get(&rule.atoms, index));
+""",
+        expects=("invariant not satisfied", "model/mod.rs"),
+    ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="body",
+        name="final-line-feed-dropped",
+        path=MODEL_DIR / "mod.rs",
+        anchor="""    push_bytes(out, &RBRACKET);
+    push_bytes(out, &RBRACE);
+    push_bytes(out, &LF);
+""",
+        replacement="""    push_bytes(out, &RBRACKET);
+    push_bytes(out, &RBRACE);
+    // NEGATIVE CONTROL: the final line feed is dropped.
+""",
+        expects=("postcondition not satisfied", "model/mod.rs"),
+    ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="spec",
+        name="header-opening-brace-dropped",
+        path=MODEL_DIR / "bytes.rs",
+        anchor="""pub open spec fn header() -> Seq<u8> {
+    LBRACE@ + PROFILE_KEY@ + QUOTE@ + PROFILE@ + QUOTE@ + COMMA@ + RULES_KEY@ + LBRACKET@
+}
+""",
+        replacement="""pub open spec fn header() -> Seq<u8> {
+    // NEGATIVE CONTROL: the object's opening brace is dropped from the
+    // specification, while the encoder still writes it.
+    PROFILE_KEY@ + QUOTE@ + PROFILE@ + QUOTE@ + COMMA@ + RULES_KEY@ + LBRACKET@
+}
+""",
+        expects=("postcondition not satisfied", "model/"),
     ),
 )
 

@@ -104,4 +104,49 @@ pub open spec fn parse_body(bytes: Seq<u8>, count: int) -> Option<(Seq<Atom>, Se
     }
 }
 
+
+/// Quoted atoms separated by commas, ending where the input stops being a
+/// comma-separated list.
+///
+/// Unlike [`parse_atoms`], this parser is not told how many atoms to expect.
+/// It stops at the first byte that cannot continue the list, so a caller that
+/// knows what follows the list — a closing bracket, or another separator — can
+/// use it without knowing the atom count in advance. That is what the rule-list
+/// level needs, because the canonical form does not encode any count.
+pub open spec fn parse_atoms_free(bytes: Seq<u8>) -> Option<(Seq<Atom>, Seq<u8>)>
+    decreases bytes.len(),
+{
+    match parse_quoted(bytes) {
+        None => None,
+        Some((atom, rest)) => {
+            if rest.len() > 0 && rest[0] == COMMA@[0] {
+                match parse_atoms_free(rest.subrange(1, rest.len() as int)) {
+                    None => None,
+                    Some((atoms, tail)) => Some((seq![atom] + atoms, tail)),
+                }
+            } else {
+                Some((seq![atom], rest))
+            }
+        },
+    }
+}
+
+/// A bracketed body, with as many atoms as it holds.
+pub open spec fn parse_body_free(bytes: Seq<u8>) -> Option<(Seq<Atom>, Seq<u8>)> {
+    if begins_with(bytes, LBRACKET@) {
+        match parse_atoms_free(after(bytes, LBRACKET@)) {
+            None => None,
+            Some((atoms, rest)) => {
+                if begins_with(rest, RBRACKET@) {
+                    Some((atoms, after(rest, RBRACKET@)))
+                } else {
+                    None
+                }
+            },
+        }
+    } else {
+        None
+    }
+}
+
 } // verus!

@@ -18,7 +18,9 @@ name: Proofs
       - 'verus/**'
       # The proofs verify these production bodies through `#[path]`.
       - 'tests/admission/recognizer/kernel/**'
+      - 'src/ir/model/**'
       - 'tests/toolchain/audit/settlement/decision/**'
+      - 'src/ir/model/**'
       - 'tools/verus/**'
       - 'tools/rust-prover-tools/**'
       - 'scripts/check_verus_controls.py'
@@ -31,7 +33,9 @@ name: Proofs
       - 'verus/**'
       # The proofs verify these production bodies through `#[path]`.
       - 'tests/admission/recognizer/kernel/**'
+      - 'src/ir/model/**'
       - 'tests/toolchain/audit/settlement/decision/**'
+      - 'src/ir/model/**'
       - 'tools/verus/**'
       - 'tools/rust-prover-tools/**'
       - 'scripts/check_verus_controls.py'

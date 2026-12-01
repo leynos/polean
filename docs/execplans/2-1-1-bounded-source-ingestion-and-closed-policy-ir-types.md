@@ -1343,6 +1343,51 @@ names fails a test.
     `SourceError`, `RuleError`, `PolicyError`, and `DecodeError` variant.
   - Rationale: the snapshot shows no message echoes input text.
 
+### Open verification condition (EP-M3)
+
+`make verus` reports 52 verified with 0 errors. Proved so far:
+
+- `lemma_quoted_prefix_free` — the six names are prefix-free, by an exhaustive
+  case analysis over the closed enum;
+- `lemma_parse_quoted_self` — the atom parser inverts `quoted(a) ++ rest`;
+- `lemma_window_is_prefix`, `lemma_window_step`, `lemma_window_front` — the
+  encoder's back-peeling window equals `prefix_atoms`, and decomposes from the
+  front;
+- `lemma_seq_assoc`, `lemma_subrange_push`;
+- `lemma_parse_atoms_self` — `parse_atoms` inverts the window for a known count;
+- `lemma_parse_body_self` — a bracketed body parses back to its atoms.
+
+Two self-delimiting parser specifications, `parse_atoms_free` and
+`parse_body_free`, are also in place and verify. **L-CANON-INJECTIVE itself is
+not yet proved.** What remains, in the order the proof needs it:
+
+1. `quoted` contains no comma and no bracket. A probe shows Verus discharges
+   each atom's case automatically, so this is six cheap cases rather than a
+   difficulty.
+2. `parse_atoms_free` inverts the window when the following byte cannot
+   continue the list. This is an induction on the atom count, using (1) to know
+   that the next byte after a quoted name is the separator or the caller's
+   byte, not part of a name.
+3. `parse_body_free` inverts a bracketed body, from (2) with a closing bracket
+   following.
+4. A rule-level window and its front decomposition, mirroring
+   `lemma_window_front` but over rule bodies; (1) supplies the fact that a body
+   ends at its first closing bracket, which is what makes the rule list
+   uniquely decodable.
+5. The rule-list parser needs a fuel parameter rather than a length measure:
+   the recursive call consumes bytes through two helper functions, and Verus
+   cannot see that the remainder is shorter. `parse_rule_list(bytes, fuel)` with
+   `decreases fuel` and a caller passing a sufficient bound is the settled
+   approach; the first attempt used `decreases bytes.len()` and was rejected.
+6. The envelope and the injectivity theorem follow: strip the fixed header and
+   footer by prefix and suffix cancellation, parse the rule list, and read back
+   the rule sequences.
+
+The obstruction is engineering effort in Verus's sequence arithmetic, not a
+forbidden construct and not a weaker theorem. Recording it here as the
+Verification tolerance directs: the statement to be proved is unchanged, and
+steps (1) and (2) are already shown tractable.
+
 ### Formal verification decision
 
 Verus is warranted for the canonical encoding and nowhere else in this item.
