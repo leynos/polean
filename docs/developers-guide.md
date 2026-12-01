@@ -314,13 +314,13 @@ The crate now holds the trusted frontend that roadmap 2.1.1 delivered, not a
 scaffold. `src/lib.rs` still exports `STATUS` and `project_name()` so the
 crate's identity survives, but no part of the library is a placeholder:
 
-| Module | What it owns |
-| --- | --- |
-| `src/profile.rs` | The profile's constants: identifier, size caps, rule and atom bounds. |
-| `src/bounded/` | `read_bounded`, a size-capped reader over any `io::Read`. |
-| `src/source/` | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte. |
-| `src/ir/model/` | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`. |
-| `src/ir/decode/` | The general and strict JSON decoders and their one-fault-per-input classification. |
+| Module           | What it owns                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `src/profile.rs` | The profile's constants: identifier, size caps, rule and atom bounds.                             |
+| `src/bounded/`   | `read_bounded`, a size-capped reader over any `io::Read`.                                         |
+| `src/source/`    | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.        |
+| `src/ir/model/`  | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`. |
+| `src/ir/decode/` | The general and strict JSON decoders and their one-fault-per-input classification.                |
 
 `source` is a deliberate departure from the design's `frontend` name: ingestion
 is not the frontend, which is the Regorus adapter roadmap 2.1.2 owns.
@@ -329,18 +329,18 @@ is not the frontend, which is the Regorus adapter roadmap 2.1.2 owns.
 
 Any new reader of untrusted bytes must go through `bounded::read_bounded`
 rather than reading to end and then checking a length. It reads at most one
-byte past the allowance, so an over-size input is reported without buffering
-it first. Roadmap 2.1.3's request decoder must use it, not write a second
-reader; a second reader is a second place for the cap to be wrong.
+byte past the allowance, so an over-size input is reported without buffering it
+first. Roadmap 2.1.3's request decoder must use it, not write a second reader;
+a second reader is a second place for the cap to be wrong.
 
 ### The `verus!` kernel pattern
 
 `src/ir/model/` is ordinary production Rust that happens to sit inside
 `verus!`. The same files are verified through `#[path]` from
 `verus/policy_canonical.rs`, so there is no second copy of the encoder: a
-change to the shipped code either keeps the proof true or breaks it. Under
-plain `rustc`, `verus!` erases the ghost items, so the binary carries none of
-the proof.
+change to the shipped code either keeps the proof true or breaks it. Under plain
+`rustc`, `verus!` erases the ghost items, so the binary carries none of the
+proof.
 
 Three rules follow from that arrangement:
 
@@ -355,13 +355,13 @@ Three rules follow from that arrangement:
 - A `pub open` specification cannot read a private field. Where a lemma needs
   one, provide a `pub closed` accessor and `reveal` it in the proof.
 
-### Tests
+### Test placement
 
 Unit tests live beside their module in `*_tests.rs` or a `tests` submodule;
 integration tests live under `tests/`. `tests/ingestion/` is the roadmap 2.1.1
 suite: contracts, fixtures, an error snapshot, property tests, and BDD
-scenarios. Assertions that need structure use `googletest` matchers;
-equality assertions use `pretty_assertions`; snapshots use `insta`.
+scenarios. Assertions that need structure use `googletest` matchers; equality
+assertions use `pretty_assertions`; snapshots use `insta`.
 
 Add a regression test at the boundary where a fault could recur. A new policy
 atom or input distinction needs model semantics, abstraction analysis,

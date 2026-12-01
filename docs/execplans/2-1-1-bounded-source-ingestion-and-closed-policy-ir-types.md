@@ -291,6 +291,16 @@ The estimate behind these limits is in `Context and orientation`.
   the contract checks, and the error-display snapshot. 39 decoder unit tests, 6
   fixture tests, 4 properties, and 29 ingestion tests pass; the canonical form
   is checked against an independent `serde_json` rendering.
+- [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
+  are both proved. `make verus` reports 74 verified with 0 errors for the
+  canonical entry point, and `make verus-controls` rejects 22 mutations across
+  the four proofs, including the new rule-separator control.
+- [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
+  the technical design, developer and user guides, repository layout,
+  vocabulary, documentation index, roadmap, and `tools/verus/README.md` all
+  describe the delivered library. The proofs workflow gains the canonical
+  proof's path filters and the missing boundary-capture filter; `SHA256SUMS` is
+  refreshed for the covered files.
 - [~] (2026-12-01) `EP-M3` partial and blocked on one theorem. Proved:
   prefix-freeness, the atom-level inversion, the window bridging lemmas, the
   atom-list inversion, and the body inversion, at 52 verified with 0 errors.
@@ -1346,8 +1356,8 @@ names fails a test.
 
 ### Canonical-encoding verification (EP-M3)
 
-`make verus` reports 74 verified with 0 errors for the policy entry point.
-Both halves of the encoding claim are proved.
+`make verus` reports 74 verified with 0 errors for the policy entry point. Both
+halves of the encoding claim are proved.
 
 **Refinement.** `L-CANON-REFINES`: for every `Policy`, the encoder's result is
 exactly `render`, the specification.

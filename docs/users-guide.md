@@ -107,10 +107,10 @@ As a Rust library, Polean ingests a policy source and represents a policy as a
 closed, canonically encoded IR. `polean::source::PolicySource` reads at most
 the profile's source budget from any reader, rejects invalid UTF-8 and NUL
 bytes, and hands on exactly the bytes it read. `polean::ir::Policy` holds up to
-sixteen rules of one to sixteen atoms, and `polean::ir::Policy::to_canonical_bytes`
-writes the canonical form. `Policy::from_json_slice` reads any JSON layout;
-`Policy::from_canonical_bytes` accepts only the canonical bytes and is the
-reader an evidence path must use.
+sixteen rules of one to sixteen atoms, and
+`polean::ir::Policy::to_canonical_bytes` writes the canonical form.
+`Policy::from_json_slice` reads any JSON layout; `Policy::from_canonical_bytes`
+accepts only the canonical bytes and is the reader an evidence path must use.
 
 The library does not decide whether a Rego source belongs to the profile. It
 does not model claims, prove a model theorem, translate Rego, or compare a

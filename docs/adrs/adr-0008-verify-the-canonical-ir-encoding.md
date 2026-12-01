@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted. Both halves are proved: the encoder refines `render`, and `render`
-is injective over the profile's well-formed policies.
+Accepted. Both halves are proved: the encoder refines `render`, and `render` is
+injective over the profile's well-formed policies.
 
 ## Date
 
@@ -135,10 +135,10 @@ authenticate request attributes.
 - The canonical form is the identity roadmap 4.1 hashes. The strict reader is
   the only decoder an evidence path may use.
 - `L-CANON-INJECTIVE` quantifies over every well-formed policy. The property
-  tests still compare the encoder against an independent `serde_json`
-  rendering of the same fields, so a proof of the wrong specification would
-  still fail; they are now a check on the specification rather than the only
-  evidence for uniqueness.
+  tests still compare the encoder against an independent `serde_json` rendering
+  of the same fields, so a proof of the wrong specification would still fail;
+  they are now a check on the specification rather than the only evidence for
+  uniqueness.
 - Every change to `src/ir/model/` re-runs the proof in CI through the path
   filters of `.github/workflows/proofs.yml`.
 - The production dependency graph carries the Verus support crates from 2.1.1

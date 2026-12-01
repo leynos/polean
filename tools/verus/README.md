@@ -17,8 +17,7 @@ its sensitivity to defects are produced by one command.
 
 ## What the proofs cover
 
-There are four proof roots, and `make verus` runs all four before the
-controls.
+There are four proof roots, and `make verus` runs all four before the controls.
 
 `verus/admission_recognizer.rs` is the admission root. It pulls in
 `tests/admission/recognizer/kernel/mod.rs` with `#[path]`, so the same source
@@ -81,12 +80,12 @@ kernel; the kernel's `feed` is checked against one model step.
 `src/ir/model/` — the production kernel, not a copy — with `#[path]`. It proves
 two properties. The encoder returns exactly `render`, the specification
 (`L-CANON-REFINES`), and the encoding is injective: two policies with the same
-canonical bytes have the same rules and the same atoms
-(`L-CANON-INJECTIVE`). Injectivity is stated over atom sequences because Verus
-does not make `Vec`'s view injective, so `Rule` equality is not available in
-spec code; a rule holds one `Vec` and nothing else, so this is the same
-information. Both properties carry the profile's minimum body size as an
-explicit hypothesis, which `Rule::new` establishes for every rule it builds.
+canonical bytes have the same rules and the same atoms (`L-CANON-INJECTIVE`).
+Injectivity is stated over atom sequences because Verus does not make `Vec`'s
+view injective, so `Rule` equality is not available in spec code; a rule holds
+one `Vec` and nothing else, so this is the same information. Both properties
+carry the profile's minimum body size as an explicit hypothesis, which
+`Rule::new` establishes for every rule it builds.
 
 The canonical-encoding proof says nothing about Rego, about admission, about
 translation, or about any runtime. It is a claim about the bytes of the IR and
@@ -131,25 +130,27 @@ _Table 2: The ten settlement negative controls and the failure each must cause._
 
 The four boundary-capture controls are:
 
-| Kind          | Change                                        | Required failure                |
-| :------------ | :-------------------------------------------- | :------------------------------ |
-| body          | keep the whole chunk rather than the room left | the keep-loop invariant         |
-| body          | drop the crossing-chunk count                  | the kept-count invariant        |
-| body          | trip on reaching the cap, rather than passing it | the capture postcondition     |
-| specification | drop the prefix clause from the model          | the witness assertion           |
+| Kind          | Change                                           | Required failure          |
+| :------------ | :----------------------------------------------- | :------------------------ |
+| body          | keep the whole chunk rather than the room left   | the keep-loop invariant   |
+| body          | drop the crossing-chunk count                    | the kept-count invariant  |
+| body          | trip on reaching the cap, rather than passing it | the capture postcondition |
+| specification | drop the prefix clause from the model            | the witness assertion     |
 
-_Table 3: The four boundary-capture negative controls and the failure each must cause._
+_Table 3: The four boundary-capture negative controls and the failure each must
+cause._
 
 The four canonical-encoding controls are:
 
-| Kind          | Change                                      | Required failure               |
-| :------------ | :------------------------------------------ | :----------------------------- |
-| body          | drop the atom separator                     | the encoder loop invariant     |
-| body          | drop the final line feed                    | the encoder postcondition      |
-| specification | drop the opening brace from `header`        | the encoder postcondition      |
-| specification | stop consuming the rule-list separator      | the document-inversion lemma   |
+| Kind          | Change                                 | Required failure             |
+| :------------ | :------------------------------------- | :--------------------------- |
+| body          | drop the atom separator                | the encoder loop invariant   |
+| body          | drop the final line feed               | the encoder postcondition    |
+| specification | drop the opening brace from `header`   | the encoder postcondition    |
+| specification | stop consuming the rule-list separator | the document-inversion lemma |
 
-_Table 4: The four canonical-encoding negative controls and the failure each must cause._
+_Table 4: The four canonical-encoding negative controls and the failure each
+must cause._
 
 The body controls mutate executable decision code and leave the specification
 unchanged; the specification controls mutate a definition and leave the code
@@ -158,8 +159,8 @@ closed when the source it describes has drifted rather than silently replacing
 nothing. The script writes only to a temporary directory and runs no Cargo or
 repository gate.
 
-These controls do not replace any proof and do not widen its foundations:
-the results still rest on Verus, its encoding, `vstd`, Z3, and the compilation
+These controls do not replace any proof and do not widen its foundations: the
+results still rest on Verus, its encoding, `vstd`, Z3, and the compilation
 machinery, and the controls exercise only the stated contracts.
 
 ## Bumping the pin

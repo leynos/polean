@@ -9,47 +9,47 @@ technical design proposes.
 
 ## Paths and responsibilities
 
-| Path                              | Responsibility                                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/lib.rs`                      | Rust crate root: the module declarations and the crate identity.                                                                                       |
-| `src/profile.rs`                  | Profile constants: identifier, source and document budgets, and rule and atom bounds.                                                                  |
-| `src/bounded/`                    | `read_bounded`, the size-capped reader that ingestion and later request decoding share.                                                                |
-| `src/source/`                     | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.                                                             |
-| `src/ir/model/`                   | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`.                                                      |
-| `src/ir/decode/`                  | The general and strict JSON decoders and their one-fault-per-input classification.                                                                     |
-| `tests/`                          | Rust integration tests for implemented public behaviour, including the test-only 1.2.2 admission spike.                                                |
-| `tests/toolchain/`                | Observations of the pinned Rust, Regorus, Lean, and OPA tuple, including the audit wire adapter, settlement, and end-to-end corpus.                    |
-| `tests/toolchain/boundary/`       | The test-only 1.2.4 execution-boundary probe: capture kernel, supervisor, scope, launcher, platform check, and the hostile behaviours and probes.      |
-| `tests/features/`                 | Behaviour specifications bound by `rstest-bdd`, including the execution boundary's.                                                                    |
-| `tests/admission/`                | The 1.2.2 admission spike: closed decoder, profile walk, recognizer, properties, feature scenarios, and a compile-fail guard for the exhaustive walks. |
-| `examples/admission/`             | Admission corpus fixtures and their JSON Lines manifest; separate from the tenant-write example.                                                       |
-| `examples/audit/`                 | Audit corpus: Lean fixtures, their JSON Lines manifest, and sample request and report documents.                                                       |
+| Path                              | Responsibility                                                                                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib.rs`                      | Rust crate root: the module declarations and the crate identity.                                                                                         |
+| `src/profile.rs`                  | Profile constants: identifier, source and document budgets, and rule and atom bounds.                                                                    |
+| `src/bounded/`                    | `read_bounded`, the size-capped reader that ingestion and later request decoding share.                                                                  |
+| `src/source/`                     | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.                                                               |
+| `src/ir/model/`                   | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`.                                                        |
+| `src/ir/decode/`                  | The general and strict JSON decoders and their one-fault-per-input classification.                                                                       |
+| `tests/`                          | Rust integration tests for implemented public behaviour, including the test-only 1.2.2 admission spike.                                                  |
+| `tests/toolchain/`                | Observations of the pinned Rust, Regorus, Lean, and OPA tuple, including the audit wire adapter, settlement, and end-to-end corpus.                      |
+| `tests/toolchain/boundary/`       | The test-only 1.2.4 execution-boundary probe: capture kernel, supervisor, scope, launcher, platform check, and the hostile behaviours and probes.        |
+| `tests/features/`                 | Behaviour specifications bound by `rstest-bdd`, including the execution boundary's.                                                                      |
+| `tests/admission/`                | The 1.2.2 admission spike: closed decoder, profile walk, recognizer, properties, feature scenarios, and a compile-fail guard for the exhaustive walks.   |
+| `examples/admission/`             | Admission corpus fixtures and their JSON Lines manifest; separate from the tenant-write example.                                                         |
+| `examples/audit/`                 | Audit corpus: Lean fixtures, their JSON Lines manifest, and sample request and report documents.                                                         |
 | `verus/`                          | Verification of the recognizer kernel, the audit settlement, the boundary capture, and the canonical encoding: specifications, lemmas, and entry points. |
-| `tools/`                          | Pins for the Verus release, the Z3 solver, and the prover launcher; development-only.                                                                  |
-| `lean/`                           | Pinned Lean package: toolchain selection, Lake configuration, the smoke library, and the audit worker.                                                 |
-| `contracts/`                      | Versioned profile, profile schema, request, policy, claims, result, CLI, and audit request and report contracts.                                       |
-| `examples/tenant-write/`          | Baseline Rego source, policy IR fixtures (pretty-printed JSON, not canonical bytes), claims, requests, and mutations.                                  |
-| `validation/`                     | Design-fixture checks, property checks, and witnesses; not the production checker.                                                                     |
-| `scripts/`                        | Digest-checked toolchain provisioning, with its pytest suite in `scripts/tests/`.                                                                      |
-| `toolchain-pins.json`             | The authoritative upstream URL, digest, size, and version of each pinned artefact.                                                                     |
-| `.polean/tools/`                  | Untracked, digest-named install root for the provisioned OPA binary and Lean archive.                                                                  |
-| `.verus/`                         | Untracked install root for the pinned Verus release and Z3 solver.                                                                                     |
-| `docs/`                           | Terms of reference, technical design, guides, vocabulary, and decisions.                                                                               |
-| `docs/contents.md`                | Canonical documentation index.                                                                                                                         |
-| `docs/adrs/`                      | Accepted architecture decision records, named `adr-nnnn-title-slug.md`.                                                                                |
-| `docs/rfcs/`                      | Reserved for proposed changes, named `rfc-nnnn-title-slug.md`; none are committed yet.                                                                 |
-| `.github/workflows/ci.yml`        | Hosted Rust, Markdown, and basic repository gate.                                                                                                      |
-| `.github/workflows/design.yml`    | Independent design-contract validation lane.                                                                                                           |
-| `.github/workflows/toolchain.yml` | Path-filtered provisioning and smoke run for the pinned tuple, its example policy, and the audit corpus.                                               |
-| `.github/workflows/proofs.yml`    | Verus proofs and negative controls (`make verus`), path-filtered, plus a weekly run.                                                                   |
-| `.github/dependabot.yml`          | Cargo and GitHub Actions dependency updates.                                                                                                           |
-| `Cargo.toml`, `Cargo.lock`        | Package metadata, lint policy, and dependency lockfile.                                                                                                |
-| `rust-toolchain.toml`             | Pinned Rust toolchain and required components.                                                                                                         |
-| `Makefile`                        | Public contributor entry points.                                                                                                                       |
-| `AGENTS.md`                       | Contributor and coding-agent instructions.                                                                                                             |
-| `.markdownlint-cli2.jsonc`        | Markdown lint policy.                                                                                                                                  |
-| `.rustfmt.toml`, `clippy.toml`    | Rust formatting and lint policy.                                                                                                                       |
-| `README.md`, `LICENSE`            | Project introduction and ISC licence.                                                                                                                  |
+| `tools/`                          | Pins for the Verus release, the Z3 solver, and the prover launcher; development-only.                                                                    |
+| `lean/`                           | Pinned Lean package: toolchain selection, Lake configuration, the smoke library, and the audit worker.                                                   |
+| `contracts/`                      | Versioned profile, profile schema, request, policy, claims, result, CLI, and audit request and report contracts.                                         |
+| `examples/tenant-write/`          | Baseline Rego source, policy IR fixtures (pretty-printed JSON, not canonical bytes), claims, requests, and mutations.                                    |
+| `validation/`                     | Design-fixture checks, property checks, and witnesses; not the production checker.                                                                       |
+| `scripts/`                        | Digest-checked toolchain provisioning, with its pytest suite in `scripts/tests/`.                                                                        |
+| `toolchain-pins.json`             | The authoritative upstream URL, digest, size, and version of each pinned artefact.                                                                       |
+| `.polean/tools/`                  | Untracked, digest-named install root for the provisioned OPA binary and Lean archive.                                                                    |
+| `.verus/`                         | Untracked install root for the pinned Verus release and Z3 solver.                                                                                       |
+| `docs/`                           | Terms of reference, technical design, guides, vocabulary, and decisions.                                                                                 |
+| `docs/contents.md`                | Canonical documentation index.                                                                                                                           |
+| `docs/adrs/`                      | Accepted architecture decision records, named `adr-nnnn-title-slug.md`.                                                                                  |
+| `docs/rfcs/`                      | Reserved for proposed changes, named `rfc-nnnn-title-slug.md`; none are committed yet.                                                                   |
+| `.github/workflows/ci.yml`        | Hosted Rust, Markdown, and basic repository gate.                                                                                                        |
+| `.github/workflows/design.yml`    | Independent design-contract validation lane.                                                                                                             |
+| `.github/workflows/toolchain.yml` | Path-filtered provisioning and smoke run for the pinned tuple, its example policy, and the audit corpus.                                                 |
+| `.github/workflows/proofs.yml`    | Verus proofs and negative controls (`make verus`), path-filtered, plus a weekly run.                                                                     |
+| `.github/dependabot.yml`          | Cargo and GitHub Actions dependency updates.                                                                                                             |
+| `Cargo.toml`, `Cargo.lock`        | Package metadata, lint policy, and dependency lockfile.                                                                                                  |
+| `rust-toolchain.toml`             | Pinned Rust toolchain and required components.                                                                                                           |
+| `Makefile`                        | Public contributor entry points.                                                                                                                         |
+| `AGENTS.md`                       | Contributor and coding-agent instructions.                                                                                                               |
+| `.markdownlint-cli2.jsonc`        | Markdown lint policy.                                                                                                                                    |
+| `.rustfmt.toml`, `clippy.toml`    | Rust formatting and lint policy.                                                                                                                         |
+| `README.md`, `LICENSE`            | Project introduction and ISC licence.                                                                                                                    |
 
 _Table 1: Repository paths and their responsibilities._
 
