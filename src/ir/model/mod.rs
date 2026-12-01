@@ -57,6 +57,10 @@ mod witnesses;
 mod shape;
 
 #[cfg(verus_keep_ghost)]
+#[path = "../../../verus/policy_canonical_bodies.rs"]
+mod bodies;
+
+#[cfg(verus_keep_ghost)]
 pub use self::injective::*;
 #[cfg(verus_keep_ghost)]
 pub use self::spec::*;
@@ -64,6 +68,8 @@ pub use self::spec::*;
 pub use self::witnesses::*;
 #[cfg(verus_keep_ghost)]
 pub use self::shape::*;
+#[cfg(verus_keep_ghost)]
+pub use self::bodies::*;
 
 verus! {
 

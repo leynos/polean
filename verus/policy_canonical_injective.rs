@@ -374,7 +374,7 @@ pub proof fn lemma_seq_assoc<A>(a: Seq<A>, b: Seq<A>, c: Seq<A>)
 /// `parse_atoms` rebuilds the atom sequence one element at a time, so this is
 /// the identity that connects what it builds to the subrange the decoder
 /// promises.
-pub proof fn lemma_subrange_push(atoms: Seq<Atom>, lo: int, count: int)
+pub proof fn lemma_subrange_push<A>(atoms: Seq<A>, lo: int, count: int)
     requires
         0 <= lo,
         count >= 1,
@@ -542,6 +542,7 @@ pub proof fn lemma_window_starts_with_quote(atoms: Seq<Atom>, lo: int, count: in
 /// Stated over a window start so the induction's recursive call keeps the same
 /// atom sequence; shifting into a subrange would need a separate agreement
 /// lemma that the parser's own structure does not require.
+#[verifier::rlimit(400)]
 pub proof fn lemma_parse_atoms_free_self(
     atoms: Seq<Atom>,
     lo: int,
@@ -593,6 +594,7 @@ pub proof fn lemma_parse_atoms_free_self(
 ///
 /// A body is self-delimiting because no atom name contains a bracket, so the
 /// closing bracket the parser finds is the one that ends the body.
+#[verifier::rlimit(400)]
 pub proof fn lemma_parse_body_free_self(atoms: Seq<Atom>, rest: Seq<u8>)
     requires atoms.len() >= 1,
     ensures
@@ -845,6 +847,7 @@ pub proof fn lemma_window_rules_starts_with_bracket(
 ///
 /// The tail must not begin with a comma, which is what tells the parser the
 /// list has ended. The document's footer satisfies that.
+#[verifier::rlimit(400)]
 pub proof fn lemma_parse_rule_list_prefix_self(
     rules: Seq<Rule>,
     lo: int,
@@ -956,6 +959,7 @@ pub proof fn lemma_bodies_of_index(rules: Seq<Rule>, lo: int, count: int, i: int
 ///
 /// The document is the fixed header, the rule list, and the fixed footer. Each
 /// part is recovered exactly, so the rule bodies are recovered exactly.
+#[verifier::rlimit(400)]
 pub proof fn lemma_parse_render_self(policy: Policy, fuel: nat)
     requires
         fuel >= policy.rules_spec().len(),
@@ -998,26 +1002,27 @@ pub proof fn lemma_parse_render_self(policy: Policy, fuel: nat)
 
 /// The canonical bytes determine the policy's rules.
 ///
-/// This is the injectivity half of the encoding claim: two policies with the
-/// same canonical bytes have the same number of rules and, at each position,
-/// the same atom sequence. That is the whole policy: `Rule` holds one `Vec` of
-/// atoms and nothing else, and `atoms_spec` is that `Vec`'s view. Equality of
-/// `Rule` values themselves is not available in spec code — Verus does not
-/// make `Vec`'s view injective — so the conclusion is stated over the atoms,
-/// which is the same information.
+/// This is the injectivity half of the encoding claim, over *every* sequence of
+/// atom sequences: two policies with the same canonical bytes have the same
+/// number of rules and, at each position, the same atom sequence. An empty
+/// body would be a body the profile forbids, and the body-level grammar in
+/// `policy_canonical_bodies.rs` covers it too, so no non-emptiness hypothesis
+/// is needed.
 ///
-/// The non-emptiness hypotheses are the profile's minimum body size, which the
-/// kernel's `Rule` does not carry in its type. `Rule::new` establishes it for
-/// every rule it builds.
+/// Equality of `Rule` values themselves is not available in spec code — Verus
+/// does not make `Vec`'s view injective — so the conclusion is stated over the
+/// atoms, which is the same information: a `Rule` holds one `Vec` and nothing
+/// else.
+///
+/// `fuel` bounds the parser's recursion. It is not a restriction on policies:
+/// every policy is finite, so a sufficient fuel always exists.
 pub proof fn lemma_render_injective(p: Policy, q: Policy, fuel: nat)
     requires
         render(p) == render(q),
-        fuel >= p.rules_spec().len(),
-        fuel >= q.rules_spec().len(),
-        forall|i: int| 0 <= i < p.rules_spec().len()
-            ==> p.rules_spec()[i].atoms_spec().len() >= 1,
-        forall|i: int| 0 <= i < q.rules_spec().len()
-            ==> q.rules_spec()[i].atoms_spec().len() >= 1,
+        forall|j: int| 0 <= j < p.rules_spec().len()
+            ==> p.rules_spec()[j].atoms_spec().len() + 1 + j <= fuel,
+        forall|j: int| 0 <= j < q.rules_spec().len()
+            ==> q.rules_spec()[j].atoms_spec().len() + 1 + j <= fuel,
     ensures
         p.rules_spec().len() == q.rules_spec().len(),
         forall|i: int| 0 <= i < p.rules_spec().len()
@@ -1025,17 +1030,25 @@ pub proof fn lemma_render_injective(p: Policy, q: Policy, fuel: nat)
 {
     let np = p.rules_spec().len() as int;
     let nq = q.rules_spec().len() as int;
-    lemma_parse_render_self(p, fuel);
-    lemma_parse_render_self(q, fuel);
-    assert(parse_render(render(p), fuel) == parse_render(render(q), fuel));
-    assert(bodies_of(p.rules_spec(), 0, np) == bodies_of(q.rules_spec(), 0, nq));
-    lemma_bodies_of_len(p.rules_spec(), 0, np);
-    lemma_bodies_of_len(q.rules_spec(), 0, nq);
+    lemma_render_is_render_bodies(p);
+    lemma_render_is_render_bodies(q);
+    let left = p.rules_spec().map(|_index: int, rule: Rule| rule.atoms_spec());
+    let right = q.rules_spec().map(|_index: int, rule: Rule| rule.atoms_spec());
+    assert forall|j: int| 0 <= j < left.len()
+        implies left[j].len() + 1 + j <= fuel by {
+        assert(left[j] == p.rules_spec()[j].atoms_spec());
+    }
+    assert forall|j: int| 0 <= j < right.len()
+        implies right[j].len() + 1 + j <= fuel by {
+        assert(right[j] == q.rules_spec()[j].atoms_spec());
+    }
+    lemma_render_bodies_injective(left, right, fuel);
     assert(np == nq);
     assert forall|i: int| 0 <= i < np
         implies p.rules_spec()[i].atoms_spec() == q.rules_spec()[i].atoms_spec() by {
-        lemma_bodies_of_index(p.rules_spec(), 0, np, i);
-        lemma_bodies_of_index(q.rules_spec(), 0, nq, i);
+        assert(left[i] == p.rules_spec()[i].atoms_spec());
+        assert(right[i] == q.rules_spec()[i].atoms_spec());
+        assert(left[i] == right[i]);
     }
 }
 
