@@ -1,21 +1,69 @@
 # cargo-nextest configuration.
 #
 # Policy: no blanket retries; an intermittent failure is a defect to diagnose.
+#
+# The timeouts form a hierarchy, each strictly above the one it contains:
+#
+#   per-test, ordinary                   5 min   (5 x 60 s)
+#   per-test, nested build (timed pass) 30 min  (30 x 60 s)
+#   per-test, nested build (warm-up)    40 min  (40 x 60 s)
+#   whole run (`global-timeout`)        45 min
+#   CI job (`timeout-minutes`)          60 min
+#
+# Each level must exceed the level below it, so a failure is always reported by
+# the narrowest bound that applies rather than by an outer job being cancelled
+# with no diagnostic. They are upper bounds, not expected durations: a passing
+# run finishes in whatever it takes and pays nothing for the headroom.
 
 [profile.default]
 # Warn after 60 s and terminate a test that has run for five warning periods
-# (300 s). This governs every test no override matches.
+# (300 s). This governs every test no override matches. These run in process
+# and are not exposed to the compiler queue, so the allowance stays tight: a
+# test that reaches it is slow or hung on its own account.
 slow-timeout = { period = "60s", terminate-after = 5 }
-# The whole run, strictly above the largest per-test allowance (600 s, below).
-global-timeout = "30m"
+# The whole run. Above every per-test allowance, including the warm-up
+# profile's 40 minutes, so a run on a contended host is not failed for
+# queueing alone.
+global-timeout = "45m"
 
 [test-groups.nested-cargo-builds]
-# Tests that start a child cargo or rustc contend for the package-cache lock
-# and for build parallelism, and a cold build looks like a hang. One at a time,
-# each is bounded by its own allowance.
+# A test that starts a child cargo contends for the package-cache lock and for
+# the shared compile-admission pool, where other agents' builds can leave
+# hundreds of compiler requests ahead of it. A cold build behind such a queue
+# is slow, not hung. Only the tests selected by the override below run in this
+# group, so its serialisation costs the rest of the suite nothing.
 max-threads = 1
 
 [[profile.default.overrides]]
-filter = 'binary(=admission)'
+# `tests/admission/compile_fail/tests.rs` is the only test that starts a child
+# cargo; it compiles the workspace three times through the compile-admission
+# pool. Selecting it by name keeps the other 75 tests in the `admission` binary
+# on the ordinary allowance and out of the serial group.
+#
+# `make test` runs the guard once as `make test-warmup` before this timed pass,
+# so the timed pass reuses the copy's compiled dependency graph instead of
+# paying a cold build. This allowance remains the bound for a direct or
+# filtered `cargo nextest run`, which skips the warm-up.
+filter = 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
 test-group = "nested-cargo-builds"
-slow-timeout = { period = "60s", terminate-after = 10 }
+# Warn every minute and terminate at 30 min. A build waiting behind a deep
+# compiler queue keeps reporting progress, so it does not look like a hang, and
+# a genuinely stuck build still fails within the bound.
+slow-timeout = { period = "60s", terminate-after = 30 }
+
+[profile.warmup]
+# `make test-warmup` runs the guard under this profile, immediately before the
+# timed pass. The warm-up is the pass that pays the cold nested build on a
+# contended host, so its per-test allowance is longer than the timed pass's 30
+# minutes: a queue deep enough to outlast 40 would have failed the timed pass
+# long before. The whole-run bound is the same as `default`'s and stays above
+# this allowance.
+global-timeout = "45m"
+
+[[profile.warmup.overrides]]
+# The same test and group as the `default` override above. The filter is
+# spelled separately because a profile's overrides are its own; the contract
+# test `scripts/tests/test_nextest_warmup.py` holds the two spellings equal.
+filter = 'test(=compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled)'
+test-group = "nested-cargo-builds"
+slow-timeout = { period = "60s", terminate-after = 40 }

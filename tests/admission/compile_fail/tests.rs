@@ -14,9 +14,11 @@ use cap_std::fs::Dir;
 
 use super::{
     PROTECTED,
+    SCRATCH,
     Scratch,
     WILDCARD,
     compile,
+    discard_previous,
     e0004_sites,
     excerpt,
     restore,
@@ -174,4 +176,146 @@ fn compiled(root: &Path, target: &Path, phase: &str) -> Output {
         Ok(output) => output,
         Err(error) => panic!("cannot build {phase}: {error}"),
     }
+}
+
+/// A scratch parent directory, removed when it is dropped.
+///
+/// The guard's real parent is the build's target directory. These tests must
+/// not touch it: a copy created there would be removed by the same `Drop`, but
+/// a test that failed midway could leave it for the next run, and a concurrent
+/// nextest run would then share the path the guard requires to itself.
+struct TempParent {
+    /// The directory's absolute path, which `Scratch::create` takes.
+    path: PathBuf,
+    /// The system temporary root, held open so teardown needs no second
+    /// ambient lookup.
+    root: Dir,
+    /// The directory's name beneath `root`.
+    name: String,
+    /// The directory, held open for creating the source tree and stale copies.
+    dir: Dir,
+}
+
+impl TempParent {
+    /// Create a uniquely named directory beneath the system temporary root.
+    fn new(label: &str) -> Self {
+        let base = std::env::temp_dir();
+        let root = Dir::open_ambient_dir("/", cap_std::ambient_authority())
+            .expect("the filesystem root is readable");
+        let relative = base.strip_prefix("/").unwrap_or(&base);
+        let holding = root
+            .open_dir(relative)
+            .expect("the temporary root is readable");
+        let name = format!("polean-compile-fail-{label}-{}", std::process::id());
+        drop(holding.remove_dir_all(&name));
+        holding
+            .create_dir(&name)
+            .expect("the temporary directory is creatable");
+        let dir = holding
+            .open_dir(&name)
+            .expect("the temporary directory is readable");
+        Self {
+            path: base.join(&name),
+            root: holding,
+            name,
+            dir,
+        }
+    }
+}
+
+impl Drop for TempParent {
+    fn drop(&mut self) {
+        // Remove the whole parent, not just the copy's path beneath it. The
+        // tests create `source/` beside `compile-fail/`, so removing only
+        // `workspace` would leave the temporary root accumulating a directory
+        // per run. Both handles may still be open here; unlinking an open
+        // directory is well defined on the platforms these tests run on.
+        drop(self.root.remove_dir_all(&self.name));
+    }
+}
+
+/// A source tree holding a single file, to copy from.
+fn source_tree(parent: &TempParent, contents: &[u8]) -> Dir {
+    parent
+        .dir
+        .create_dir("source")
+        .expect("the source directory is creatable");
+    let source = parent
+        .dir
+        .open_dir("source")
+        .expect("the source directory is readable");
+    source
+        .write("policy.rego", contents)
+        .expect("the source file is writable");
+    source
+}
+
+#[test]
+fn a_missing_workspace_is_created() {
+    let parent = TempParent::new("missing");
+    let source = source_tree(&parent, b"package authz\n");
+
+    let scratch = Scratch::create(&source, &parent.path).expect("the first run creates the copy");
+
+    assert!(
+        scratch.root().is_dir(),
+        "the copy's root must exist after the first run"
+    );
+    assert_eq!(
+        scratch
+            .dir()
+            .read("policy.rego")
+            .expect("the copy holds the source file"),
+        b"package authz\n",
+        "the copy must hold the source's contents"
+    );
+}
+
+#[test]
+fn a_stale_workspace_is_discarded_before_the_copy() {
+    let parent = TempParent::new("stale");
+    let source = source_tree(&parent, b"package authz\n");
+
+    // Seed a previous run's directory with a file the source does not hold.
+    parent
+        .dir
+        .create_dir_all("compile-fail/workspace")
+        .expect("the stale copy is creatable");
+    let stale = parent
+        .dir
+        .open_dir("compile-fail/workspace")
+        .expect("the stale copy is readable");
+    stale
+        .write("from-an-interrupted-run", b"stale\n")
+        .expect("the stale file is writable");
+    drop(stale);
+
+    let scratch = Scratch::create(&source, &parent.path).expect("the stale copy is replaced");
+
+    assert!(
+        scratch.dir().metadata("from-an-interrupted-run").is_err(),
+        "a file from an interrupted run must not survive into the copy"
+    );
+    assert_eq!(
+        scratch
+            .dir()
+            .read("policy.rego")
+            .expect("the copy holds the source file"),
+        b"package authz\n",
+        "the copy must hold the source's contents, not the stale ones"
+    );
+}
+
+#[test]
+fn discarding_a_missing_directory_is_not_an_error() {
+    let parent = TempParent::new("discard");
+    let holding = Dir::open_ambient_dir(&parent.path, cap_std::ambient_authority())
+        .expect("the parent is readable");
+
+    let result = discard_previous(&holding, Path::new("compile-fail").join(SCRATCH).as_path());
+
+    assert!(
+        result.is_ok(),
+        "the first run has no directory to discard, which is ordinary: {result:?}"
+    );
 }

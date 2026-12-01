@@ -11,7 +11,8 @@ technical design rather than racing ahead to a broad Rego interpreter.
   `rustc-codegen-cranelift-preview` component;
 - the `mold` linker on Linux (`.cargo/config.toml` selects it);
 - `cargo-nextest`, which `make test` runs (`.config/nextest.toml` serialises
-  the tests that start a child cargo and bounds each test's run time);
+  the test that starts a child cargo and bounds each test's run time; see "Test
+  timeouts and a contended host" below);
 - Python 3.11 or later for the design harness;
 - `jsonschema` and `hypothesis` from `validation/requirements.txt` for design
   checks;
@@ -58,6 +59,7 @@ targets are:
 | `make lint-whitaker`     | Run the Whitaker Dylint suite through its wrapper, warnings denied. |
 | `make markdownlint`      | Lint Markdown with the repository configuration.                    |
 | `make test`              | Run Rust unit, integration, and documentation tests.                |
+| `make test-warmup`       | Compile the admission guard's copy before a timed suite run.        |
 | `make test-scripts`      | Test the provisioning script with pytest.                           |
 | `make tools`             | Provision the digest-checked OPA and Lean artefacts.                |
 | `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.  |
@@ -185,6 +187,77 @@ installer-managed toolchain builds without repository development flags.
 CI installs `mold` through `install-mold` on `setup-rust`, and the Cranelift
 component for the Whitaker toolchain through `cranelift: 'true'` on
 `install-whitaker`, the CI equivalent of `whitaker-installer --cranelift`.
+
+## Test timeouts and a contended host
+
+`make test` runs `cargo nextest`, whose bounds live in `.config/nextest.toml`.
+They form a hierarchy, each level strictly above the one it contains:
+
+| Level                                      | Bound  |
+| ------------------------------------------ | ------ |
+| Per test, ordinary                         | 5 min  |
+| Per test, nested build (timed pass)        | 30 min |
+| Per test, nested build (`warmup`)          | 40 min |
+| Whole run (`global-timeout`), each profile | 45 min |
+| CI job (`timeout-minutes`)                 | 60 min |
+
+Each level exceeds the level below it so a failure is reported by the narrowest
+bound that applies, rather than by an outer job being cancelled with no
+diagnostic. They are upper bounds, not expected durations: a passing run
+finishes in whatever it takes and pays nothing for the headroom.
+
+The wide allowance exists for one case. Exactly one test starts a child cargo,
+`compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled`,
+and it compiles the workspace three times through the same compile-admission
+pool every other process on a shared host uses. When other agents' builds have
+queued hundreds of compiler requests ahead of it, a cold build waits rather
+than hangs; the test logs a `SLOW` line each minute so the wait is visible. The
+ordinary allowance would fail such a run for queueing alone, which is why the
+bound is generous.
+
+That test is selected by name rather than by binary. Selecting
+`binary(=admission)` would put all 76 tests in that binary into the serial
+`nested-cargo-builds` group and onto the wide allowance, which slows the suite
+and hides a genuinely slow ordinary test. If a second test starts a child
+cargo, add it to the filter rather than widening the selection.
+
+On a dedicated CI runner there is no compile-admission queue, so the bounds are
+never approached; the job timeout stays above the suite's so nextest reports
+first.
+
+## Warming the nested build before the timed suite
+
+An allowance only decides how long a queued build may take; it does not stop
+the build queueing. `make test` therefore depends on `make test-warmup`, which
+runs the one nested-build test once, immediately before the timed pass, under a
+separate `warmup` nextest profile with a longer allowance:
+
+```sh
+make test-warmup   # or: make test, which runs it first
+```
+
+The guard copies the repository into the build's target directory and compiles
+the copy three times. It makes that copy at a stable path,
+`target/compile-fail/workspace`, because Cargo keys a package's artefacts by
+its source path: a copy at a new path would recompile every dependency, and a
+copy at the same path reuses the dependency graph the warm-up compiled, leaving
+only the guard's own test crate to rebuild for each phase. This holds on a
+contended host, where a cold build would otherwise wait in the
+compile-admission queue inside the test's allowance, and in CI, where
+`setup-rust` enables `sccache`, which also keys entries by source path.
+
+The sources are recopied from the repository on every run, so a directory left
+by an interrupted run cannot be mistaken for the current tree. One limit
+follows from the stable path: the guard cannot run concurrently with itself in
+one target directory. Nextest runs it once, in the serial `nested-cargo-builds`
+group, and the Makefile runs the warm-up before the timed pass, so both
+supported routes are sequential. A stress run
+(`cargo nextest run --stress-count`) that repeats the test in parallel needs
+`-j 1`.
+
+A filtered `cargo nextest run` does not run the `test-warmup` prerequisite, so
+run `make test-warmup` first when selecting that test alone; the 30-minute
+per-test allowance remains the bound for a run that does not.
 
 ## Fetching dependencies before tests
 

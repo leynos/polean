@@ -20,9 +20,19 @@
 //! compile, so the guard fails for exactly the weakening it exists to prevent.
 //!
 //! The copy shares the build's target directory, so the nested build reuses the
-//! dependency artefacts the surrounding test run has already produced. This is
-//! a compile-time alarm about a completeness contract: it establishes no
+//! dependency artefacts the surrounding test run has already produced. It is
+//! also made at a stable path, because Cargo keys a package's artefacts by its
+//! source path: `make test` runs the guard once as `make test-warmup` before
+//! nextest's timed pass, so the timed pass recompiles only what the guard's own
+//! mutations change even on a host whose compiler queue is deep. This is a
+//! compile-time alarm about a completeness contract: it establishes no
 //! admission decision and no proof evidence.
+//!
+//! The stable path has one limit: the guard cannot run concurrently with
+//! itself in one target directory. Nextest runs it once, in a serial group, and
+//! the Makefile runs the warm-up before the timed pass, so both supported
+//! routes are sequential. A stress run (`--stress-count`) that runs the test
+//! repeatedly in parallel needs `-j 1`.
 //!
 //! Every filesystem operation goes through a [`Dir`] capability handle rather
 //! than ambient `std::fs` calls, which the `no_std_fs_operations` lint denies.
@@ -37,7 +47,6 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
     str::Chars,
-    sync::atomic::{AtomicU32, Ordering},
 };
 
 use cap_std::{ambient_authority, fs::Dir};
@@ -69,6 +78,16 @@ const PROTECTED: [(&str, &str); 2] = [
 /// The catch-all a weakened match would use in place of the removed arm.
 const WILDCARD: &str = "        _ => {}\n";
 
+/// The copy's fixed name beneath the target directory's `compile-fail` parent.
+///
+/// Cargo keys a package's compiled artefacts by its source path, so only a copy
+/// at the same path reuses an earlier compile of that copy. A stable name lets
+/// `make test-warmup` compile the guard's copy under the longer `warmup`
+/// profile allowance, so the timed pass finds it already built. The contents
+/// are recopied from the repository on every run, so a directory left by an
+/// interrupted run cannot be mistaken for the current sources.
+const SCRATCH: &str = "workspace";
+
 /// The build's target directory, so a nested build reuses its artefacts.
 ///
 /// Cargo marks the root of its target directory with `CACHEDIR.TAG`, and the
@@ -97,12 +116,16 @@ fn target_dir() -> io::Result<PathBuf> {
         })
 }
 
-/// A name no other run of the guard in this process uses.
-fn unique_name() -> String {
-    /// How many scratch directories this process has created.
-    static CREATED: AtomicU32 = AtomicU32::new(0);
-    let ordinal = CREATED.fetch_add(1, Ordering::Relaxed);
-    format!("scratch-{}-{ordinal}", std::process::id())
+/// Remove a copy left behind by an interrupted earlier run.
+///
+/// The sources are recopied either way, so a missing directory is the ordinary
+/// first run rather than an error.
+fn discard_previous(holding: &Dir, relative: &Path) -> io::Result<()> {
+    match holding.remove_dir_all(relative) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// A scratch copy of the repository, removed when it is dropped.
@@ -121,10 +144,15 @@ struct Scratch {
 
 impl Scratch {
     /// Copy the tree at `source` into a fresh directory under `parent`.
+    ///
+    /// The directory has a stable path so an earlier compile of the copy is
+    /// reused, and it is emptied first so no file from an interrupted run
+    /// survives into the copy the guard mutates.
     fn create(source: &Dir, parent: &Path) -> io::Result<Self> {
         let holding = Dir::open_ambient_dir(parent, ambient_authority())?;
         holding.create_dir_all("compile-fail")?;
-        let relative = Path::new("compile-fail").join(unique_name());
+        let relative = Path::new("compile-fail").join(SCRATCH);
+        discard_previous(&holding, &relative)?;
         holding.create_dir(&relative)?;
         let copy = holding.open_dir(&relative)?;
         copy_tree(source, &copy)?;
