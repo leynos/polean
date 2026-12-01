@@ -43,3 +43,15 @@ attributes. A theorem about supplied tenant identifiers does not authenticate
 those identifiers.
 [ADR 0002](adrs/adr-0002-first-profile-assurance-boundary.md) states the full
 assurance boundary.
+
+**Policy source.** The exact bytes of one policy file, checked by ingestion for
+the profile's size bound, well-formed UTF-8, and the absence of NUL. Ingestion
+preserves those bytes unchanged, so a hash of them is a hash of what was read.
+A policy source is not yet an admitted policy: nothing in the source type says
+the bytes belong to the profile.
+
+**Canonical IR bytes.** The single byte encoding of a well-formed policy IR
+value: `{"profile":"<id>","rules":[...]}` with no incidental whitespace and one
+final line feed, preserving rule and atom order. Roadmap 4.1 binds these bytes
+into an evidence bundle and re-derives them to compare a bundle with a policy,
+so the encoding is an identity rather than a formatting choice.

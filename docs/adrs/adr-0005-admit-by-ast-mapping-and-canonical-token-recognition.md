@@ -5,6 +5,10 @@
 Accepted. Admission is the conjunction of a closed AST decode, a profile walk,
 and a canonical-token recognizer whose kernel is verified in Verus.
 
+**Amended by ADR-0008 (2026-12-01).** Two consequences below are replaced: that
+the Verus tooling stays dev-only, and that `make verus` stays outside CI. See
+[Amendments](#amendments).
+
 ## Date
 
 2026-10-31.
@@ -157,3 +161,26 @@ Consequences for later work:
 - [Technical design](../technical-design.md) §§4.1, 6.1, and 6.3.
 - [ExecPlan](../execplans/1-2-2-complete-module-admission-feasibility-record.md)
   decisions D4, D8–D11, D13, and D14.
+
+## Amendments
+
+### Amended by ADR-0008 (2026-12-01)
+
+ADR 0008 verifies the canonical IR encoder where it ships and replaces two
+consequences recorded above. The decision itself — admission as a closed AST
+decode, a profile walk, and a canonical-token recognizer — is unchanged.
+
+**The Verus tooling is no longer dev-only.** The original consequence said the
+recognizer kernel and its Verus support stay in `[dev-dependencies]` until a
+later item promotes them. `vstd` is now a production dependency, because the
+canonical encoder in `src/ir/model/` is verified where it ships. The recognizer
+kernel's own promotion remains roadmap 2.1.2's work; what changed is that the
+dependency arrives with 2.1.1 rather than with 2.1.2, so the decision is taken
+once. ADR 0008 records the cost.
+
+**`make verus` no longer stays outside CI.** The original consequence said the
+proof runs on demand only. `.github/workflows/proofs.yml` now runs
+`make verus`, including every negative control, on any pull request or push
+that touches a proof input, and weekly. ADR 0008 registers the
+canonical-encoding proof and `src/ir/model/` with that job's path filters
+rather than creating a job.

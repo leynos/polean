@@ -343,6 +343,14 @@ examples/tenant-write/
 contracts/
 ```
 
+Implemented so far, in roadmap 2.1.1: `src/profile.rs`, `src/bounded/`,
+`src/source/`, and `src/ir/`. `source` is a deliberate departure from the
+`frontend` name above: ingestion is not the frontend, which is the Regorus
+adapter roadmap 2.1.2 owns, and naming it `frontend` would blur the boundary
+between reading bytes and deciding that they belong to the profile. `bounded`
+holds the size-capped reader that `source` uses now and that request decoding
+will use.
+
 The Rust package owns process supervision, bounded ingestion, Regorus
 adaptation, source maps, serialization, OPA invocation, and evidence packaging.
 The Lean package owns semantic definitions, claims, abstraction lemmas, finite
@@ -480,6 +488,22 @@ Canonical IR bytes use the fixed key order `profile`, then `rules`, compact
 JSON, no incidental whitespace, preserved array order, and one final LF.
 Identifiers are fixed ASCII strings. Duplicate keys and unknown fields fail.
 This deliberately avoids needing a general-purpose canonicalization standard.
+
+Two decoders read the IR. The general one accepts any JSON layout, including
+either key order and any whitespace, and so reads the committed pretty-printed
+fixtures. The strict one additionally requires the input to be exactly the
+canonical bytes, and refuses any other valid encoding as non-canonical.
+Evidence paths must use the strict reader: a lenient decoder at a binding
+boundary would let one policy have many bundle digests. Both cap the document
+at the input budget, validate the whole document as UTF-8 before parsing, and
+refuse escaped spellings rather than unescaping them.
+
+The canonical encoder is written inside `verus!` in `src/ir/model/` and is
+verified where it ships. The proof establishes that the encoder returns exactly
+the specified bytes. Uniqueness — that distinct policies never share canonical
+bytes — is specified and partly proved; the ExecPlan records the remaining
+obligation. Neither half says anything about Rego, admission, translation, or a
+runtime.
 
 Bind an evidence bundle to exact source bytes, canonical IR bytes, the
 normalized claim set, the profile, input schema, proof package, toolchain
