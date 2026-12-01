@@ -63,6 +63,17 @@ def _period_seconds(override: dict) -> int:
     return int(match.group(1))
 
 
+def _allowance_seconds(override: dict) -> int:
+    """Return the override's whole per-test allowance, in seconds.
+
+    The allowance is the warning period times the number of periods before
+    termination, not the period count alone. Two profiles can share a count and
+    still differ in duration if their periods differ, so the comparison below
+    must be over seconds.
+    """
+    return _period_seconds(override) * _terminate_after(override)
+
+
 def test_both_profiles_bound_the_same_guard() -> None:
     """The timed pass and the warm-up select the guard by the identical filter."""
     profiles = _profiles()
@@ -89,9 +100,10 @@ def test_the_warmup_allowance_exceeds_the_timed_one() -> None:
     profiles = _profiles()
     default = _guard_override(profiles["profile"]["default"])
     warmup = _guard_override(profiles["profile"]["warmup"])
-    assert _terminate_after(warmup) > _terminate_after(default), (
+    assert _allowance_seconds(warmup) > _allowance_seconds(default), (
         "the warm-up must outlast the timed pass, or a cold build is killed "
-        "during the pass meant to absorb it"
+        "during the pass meant to absorb it; compare seconds, not period "
+        "counts, since the periods may differ"
     )
 
 
@@ -104,7 +116,7 @@ def test_every_global_bound_exceeds_every_per_test_bound() -> None:
         assert match, f"{name}'s global-timeout must be whole minutes"
         global_seconds = int(match.group(1)) * 60
         for override in profile.get("overrides", []):
-            allowance = _period_seconds(override) * _terminate_after(override)
+            allowance = _allowance_seconds(override)
             assert global_seconds > allowance, (
                 f"{name}'s global-timeout of {global_timeout} must exceed the "
                 f"{allowance}s per-test allowance of {override['filter']}"

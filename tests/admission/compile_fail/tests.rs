@@ -187,7 +187,12 @@ fn compiled(root: &Path, target: &Path, phase: &str) -> Output {
 struct TempParent {
     /// The directory's absolute path, which `Scratch::create` takes.
     path: PathBuf,
-    /// The directory, held open so removal needs no second ambient lookup.
+    /// The system temporary root, held open so teardown needs no second
+    /// ambient lookup.
+    root: Dir,
+    /// The directory's name beneath `root`.
+    name: String,
+    /// The directory, held open for creating the source tree and stale copies.
     dir: Dir,
 }
 
@@ -211,13 +216,22 @@ impl TempParent {
             .expect("the temporary directory is readable");
         Self {
             path: base.join(&name),
+            root: holding,
+            name,
             dir,
         }
     }
 }
 
 impl Drop for TempParent {
-    fn drop(&mut self) { drop(self.dir.remove_dir_all(SCRATCH)); }
+    fn drop(&mut self) {
+        // Remove the whole parent, not just the copy's path beneath it. The
+        // tests create `source/` beside `compile-fail/`, so removing only
+        // `workspace` would leave the temporary root accumulating a directory
+        // per run. Both handles may still be open here; unlinking an open
+        // directory is well defined on the platforms these tests run on.
+        drop(self.root.remove_dir_all(&self.name));
+    }
 }
 
 /// A source tree holding a single file, to copy from.
