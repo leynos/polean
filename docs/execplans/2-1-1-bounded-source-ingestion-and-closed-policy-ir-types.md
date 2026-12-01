@@ -292,9 +292,9 @@ The estimate behind these limits is in `Context and orientation`.
   fixture tests, 4 properties, and 29 ingestion tests pass; the canonical form
   is checked against an independent `serde_json` rendering.
 - [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
-  are both proved. `make verus` reports 74 verified with 0 errors for the
-  canonical entry point, and `make verus-controls` rejects 25 mutations across
-  the four proofs, including the new rule-separator control.
+  and `L-CANON-SHAPE` are proved. `make verus` reports 103 verified with 0
+  errors for the canonical entry point, and `make verus-controls` rejects 25
+  mutations across the four proofs, including the new rule-separator control.
 - [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
   the technical design, developer and user guides, repository layout,
   vocabulary, documentation index, roadmap, and `tools/verus/README.md` all
@@ -693,18 +693,16 @@ The estimate behind these limits is in `Context and orientation`.
   either way, while the split added no claim. The two files stay under the
   module-length bound and read as one argument. Date/Author: 2026-12-01,
   implementation agent.
-- D25. Decision: `lemma_render_injective` takes the profile's minimum body
-  size as an explicit `requires`, and states its conclusion over atom sequences
-  rather than `Rule` equality. Rationale: Verus does not deliver a
-  `#[verifier::type_invariant]` fact to a proof function taking `&Rule`, so
-  non-emptiness cannot be read off the value; `Rule::new` establishes it for
-  every rule it builds, so the hypothesis narrows the theorem to exactly the
-  policies the profile admits. Verus also does not make `Vec`'s view injective —
-  `Vec::ext_eq` does not exist at the pinned vstd and `a =~= b` is unprovable
-  — so `atoms_spec` equality cannot yield `Rule ==` in spec code. A `Rule`
-  holds one `Vec` of atoms and nothing else, so equal atom sequences are the
-  same information as equal rules. Date/Author: 2026-12-01, implementation
-  agent.
+- D25. Superseded on 2026-12-01. Decision at the time: `lemma_render_injective`
+  took the profile's minimum body size as an explicit `requires` and stated its
+  conclusion over atom sequences, because Verus does not deliver a
+  `#[verifier::type_invariant]` fact to a proof function taking `&Rule`, and
+  because it does not make `Vec`'s view injective. The atom-sequence conclusion
+  stands, and is the same information: a `Rule` holds one `Vec` and nothing
+  else. The non-emptiness hypothesis was removed by the body-level grammar
+  described under `Canonical-encoding verification (EP-M3)`, so the theorem now
+  quantifies over every `Seq<Seq<Atom>>` as the plan requires. Date/Author:
+  2026-12-01, implementation agent.
 - D26. Decision: EP-M1's 1,477 net code lines are accepted as a recorded
   overrun of its 1,400-line budget. Rationale: the tolerance says to stop and
   escalate rather than continue silently, and this entry is that escalation and
@@ -1439,7 +1437,7 @@ names fails a test.
 
 ### Canonical-encoding verification (EP-M3)
 
-`make verus` reports 74 verified with 0 errors for the policy entry point. Both
+`make verus` reports 103 verified with 0 errors for the policy entry point.
 halves of the encoding claim are proved.
 
 **Refinement.** `L-CANON-REFINES`: for every `Policy`, the encoder's result is
@@ -1470,14 +1468,14 @@ every position, the same atom sequence. The supporting lemmas are:
 - `lemma_parse_render_self` — the whole-document parser inverts `render`;
 - `lemma_render_injective` — the theorem itself.
 
-**The non-emptiness hypothesis.** The rule-list inversion needs each rule body
-to hold at least one atom, and Verus will not derive that from a `&Rule`
-parameter: an isolated probe showed that `#[verifier::type_invariant]` does not
-deliver its fact to a proof function. Rather than change the kernel's
-representation, the theorem takes the profile's minimum body size as an
-explicit precondition, and `Rule::new` — the only constructor — establishes it
-for every rule it builds. The hypothesis therefore narrows the theorem to
-exactly the policies the profile admits.
+**No non-emptiness hypothesis.** An earlier revision of the theorem carried the
+profile's minimum body size as an explicit precondition, because a
+`#[verifier::type_invariant]` does not deliver that fact to a proof function
+taking `&Rule`. The plan states the theorem over every `Seq<Seq<Atom>>`, so the
+final proof supplies a body-level grammar (`render_bodies`, in
+`verus/policy_canonical_bodies.rs`) whose parser inverts every body, empty or
+not. `lemma_render_injective` therefore carries only a fuel bound, which is not
+a restriction: every policy is finite.
 
 **A limit worth recording.** Verus does not make `Vec`'s view injective, so
 `atoms_spec` equality does not yield `Rule` equality in spec code. The theorem

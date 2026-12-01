@@ -36,7 +36,7 @@
 //! parser's recursion limit is refused as it descends. Neither can be
 //! classified by a typed pass, because no typed value is ever produced, and the
 //! recursion limit is the guard that keeps a hostile document from exhausting
-//! the stack. Both fail closed. D29 in the 2.1.1 ExecPlan records the
+//! the stack. Both fail closed. D29 in the 2.1.1 `ExecPlan` records the
 //! precedence refinement.
 
 mod document;

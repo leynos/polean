@@ -61,15 +61,15 @@ mod shape;
 mod bodies;
 
 #[cfg(verus_keep_ghost)]
+pub use self::bodies::*;
+#[cfg(verus_keep_ghost)]
 pub use self::injective::*;
+#[cfg(verus_keep_ghost)]
+pub use self::shape::*;
 #[cfg(verus_keep_ghost)]
 pub use self::spec::*;
 #[cfg(verus_keep_ghost)]
 pub use self::witnesses::*;
-#[cfg(verus_keep_ghost)]
-pub use self::shape::*;
-#[cfg(verus_keep_ghost)]
-pub use self::bodies::*;
 
 verus! {
 

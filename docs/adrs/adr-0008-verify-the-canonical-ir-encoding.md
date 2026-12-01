@@ -48,17 +48,22 @@ exactly `render`, the specification.
 bytes. A parser for the whole document inverts `render`, so two policies with
 the same canonical bytes have the same number of rules and, at every position,
 the same atom sequence. That is the whole policy: `Rule` holds one `Vec` of
-atoms and nothing else.
+atoms and nothing else. The theorem quantifies over every sequence of atom
+sequences, including the empty bodies the profile forbids, so it carries no
+non-emptiness hypothesis. Its only parameter is a fuel bound on the parser's
+recursion, which is not a restriction: every policy is finite, so a sufficient
+fuel always exists.
 
-One hypothesis is explicit rather than enforced by the kernel type. Verus will
-not derive that a `Rule` holds at least one atom from the value alone, and a
-`#[verifier::type_invariant]` does not deliver that fact to a proof function
-taking `&Rule`. The injectivity theorem therefore takes the profile's minimum
-body size as a precondition, and `Rule::new` — the only constructor — satisfies
-it for every rule it builds. Nothing in the profile can produce an empty body,
-so the hypothesis narrows the theorem to exactly the policies that exist.
+**Proved.** `L-CANON-SHAPE`: the canonical document begins with the fixed
+header, ends with the fixed footer, contains only bytes below `0x80` and no
+space, tab, or carriage return, and its one line feed is the last byte.
 
-`make verus` reports 74 verified with 0 errors for this entry point, and two
+Two concrete witnesses pin the specification to the intended bytes: `render` of
+the empty policy and of the baseline policy each equal a literal byte sequence,
+so a specification that described the wrong bytes could not satisfy the
+universal theorems.
+
+`make verus` reports 103 verified with 0 errors for this entry point, and two
 body controls and four specification controls are rejected at their named
 obligations.
 

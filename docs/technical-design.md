@@ -504,9 +504,9 @@ the specified bytes, and the encoding is injective: two policies with the same
 canonical bytes have the same rules and the same atoms. Injectivity is stated
 over atom sequences, because Verus does not make `Vec`'s view injective and so
 `Rule` equality is not available in spec code; a rule holds one `Vec` and
-nothing else, so this is the same information. Both properties carry the
-profile's minimum body size as an explicit hypothesis, which `Rule::new`
-establishes for every rule it builds. Neither property says anything about
+nothing else, so this is the same information. A third property fixes the
+document's bytes: the fixed header and footer, ASCII only, no space, tab, or
+carriage return, and one final line feed. None of the three says anything about
 Rego, admission, translation, or a runtime.
 
 Bind an evidence bundle to exact source bytes, canonical IR bytes, the

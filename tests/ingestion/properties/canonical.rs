@@ -71,8 +71,9 @@ proptest! {
     #[test]
     fn canonical_bytes_round_trip(policy in policy()) {
         let canonical = policy.to_canonical_bytes();
+        let expected = compact(&policy);
 
-        prop_assert_eq!(canonical.as_bytes(), compact(&policy).as_slice());
+        prop_assert_eq!(canonical.as_bytes(), expected.as_slice());
         let decoded = Policy::from_json_slice(canonical.as_bytes());
 
         prop_assert_eq!(decoded, Ok(policy));

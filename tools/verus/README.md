@@ -78,14 +78,17 @@ kernel; the kernel's `feed` is checked against one model step.
 
 `verus/policy_canonical.rs` is the canonical-encoding root. It pulls in
 `src/ir/model/` — the production kernel, not a copy — with `#[path]`. It proves
-two properties. The encoder returns exactly `render`, the specification
-(`L-CANON-REFINES`), and the encoding is injective: two policies with the same
-canonical bytes have the same rules and the same atoms (`L-CANON-INJECTIVE`).
+three properties. The encoder returns exactly `render`, the specification
+(`L-CANON-REFINES`); the encoding is injective, so two policies with the same
+canonical bytes have the same rules and the same atoms (`L-CANON-INJECTIVE`);
+and the document's byte vocabulary is fixed: the header and footer, ASCII only,
+no space, tab, or carriage return, and one final line feed (`L-CANON-SHAPE`).
 Injectivity is stated over atom sequences because Verus does not make `Vec`'s
 view injective, so `Rule` equality is not available in spec code; a rule holds
-one `Vec` and nothing else, so this is the same information. Both properties
-carry the profile's minimum body size as an explicit hypothesis, which
-`Rule::new` establishes for every rule it builds.
+one `Vec` and nothing else, so this is the same information. It quantifies over
+every sequence of atom sequences, including empty bodies, so it needs no
+non-emptiness hypothesis. Two witnesses prove `render` of the empty and
+baseline policies equal literal byte sequences.
 
 The canonical-encoding proof says nothing about Rego, about admission, about
 translation, or about any runtime. It is a claim about the bytes of the IR and

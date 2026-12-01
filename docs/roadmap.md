@@ -144,8 +144,10 @@ first source-bound demonstration. See technical-design.md §§4–6.
     NUL refusal, and keeps every other byte, including a BOM and bare carriage
     returns. `polean::ir` holds the closed `Atom`, `Rule`, and `Policy` types
     with the profile's rule and atom bounds. The encoder is verified where it
-    ships: `make verus` reports 74 obligations for the canonical entry point,
-    covering both refinement and injectivity, with four negative controls. The
+    ships: `make verus` reports 103 obligations for the canonical entry point,
+    covering refinement, injectivity over every atom sequence, and the
+    document's byte shape, with six negative controls and two concrete
+    witnesses. The
     general decoder accepts any JSON layout; the strict reader accepts only the
     canonical bytes and is the only decoder an evidence path may use. There is
     no Rego admission, model theorem, translation, or runtime correspondence in
