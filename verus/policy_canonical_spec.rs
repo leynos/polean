@@ -180,4 +180,54 @@ pub open spec fn parse_rule_list(bytes: Seq<u8>, fuel: nat) -> Option<Seq<Seq<At
     }
 }
 
+/// A rule list, with whatever follows it still unconsumed.
+///
+/// The list ends at the first byte that neither closes a body nor begins
+/// another, so the caller can check for the document's footer itself. A body
+/// begins with `[` and the footer with `]`, so the two cases do not overlap.
+pub open spec fn parse_rule_list_prefix(
+    bytes: Seq<u8>,
+    fuel: nat,
+) -> Option<(Seq<Seq<Atom>>, Seq<u8>)>
+    decreases fuel,
+{
+    if fuel == 0 {
+        None
+    } else {
+        match parse_body_free(bytes) {
+            None => None,
+            Some((atoms, rest)) => {
+                if rest.len() > 0 && rest[0] == COMMA@[0] {
+                    match parse_rule_list_prefix(rest.subrange(1, rest.len() as int), (fuel - 1) as nat) {
+                        None => None,
+                        Some((lists, tail)) => Some((seq![atoms] + lists, tail)),
+                    }
+                } else {
+                    Some((seq![atoms], rest))
+                }
+            },
+        }
+    }
+}
+
+/// A whole canonical document, read back to its rule bodies.
+///
+/// The document is the fixed header, then the rule list, then the fixed
+/// footer. Nothing else is accepted.
+pub open spec fn parse_render(bytes: Seq<u8>, fuel: nat) -> Option<Seq<Seq<Atom>>> {
+    if !begins_with(bytes, header()) {
+        None
+    } else {
+        let body = after(bytes, header());
+        if body == footer() {
+            Some(seq![])
+        } else {
+            match parse_rule_list_prefix(body, fuel) {
+                None => None,
+                Some((lists, rest)) => if rest == footer() { Some(lists) } else { None },
+            }
+        }
+    }
+}
+
 } // verus!

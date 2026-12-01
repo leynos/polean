@@ -815,4 +815,228 @@ pub proof fn lemma_parse_rule_list_self(
     }
 }
 
+/// A rule window begins with the opening bracket of its first body.
+pub proof fn lemma_window_rules_starts_with_bracket(
+    rules: Seq<Rule>,
+    lo: int,
+    count: int,
+)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= rules.len(),
+    ensures window_rules(rules, lo, count)[0] == LBRACKET@[0],
+    decreases count,
+{
+    if count == 1 {
+        lemma_rule_body_shape(rules[lo]);
+        assert(rules[lo].body()[0] == LBRACKET@[0]);
+    } else {
+        lemma_window_rules_starts_with_bracket(rules, lo, count - 1);
+        assert(window_rules(rules, lo, count)
+            == window_rules(rules, lo, count - 1) + COMMA@ + rules[lo + count - 1].body());
+        assert((window_rules(rules, lo, count - 1) + COMMA@
+            + rules[lo + count - 1].body())[0]
+            == window_rules(rules, lo, count - 1)[0]);
+    }
+}
+
+/// The rule-list prefix parser inverts a rule window plus an unconsumed tail.
+///
+/// The tail must not begin with a comma, which is what tells the parser the
+/// list has ended. The document's footer satisfies that.
+pub proof fn lemma_parse_rule_list_prefix_self(
+    rules: Seq<Rule>,
+    lo: int,
+    count: int,
+    fuel: nat,
+    rest: Seq<u8>,
+)
+    requires
+        0 <= lo,
+        count >= 1,
+        lo + count <= rules.len(),
+        fuel >= count,
+        forall|i: int| lo <= i < lo + count ==> rules[i].atoms_spec().len() >= 1,
+        rest.len() == 0 || rest[0] != COMMA@[0],
+    ensures
+        parse_rule_list_prefix(window_rules(rules, lo, count) + rest, fuel)
+            == Some((bodies_of(rules, lo, count), rest)),
+    decreases count,
+{
+    if count == 1 {
+        let atoms = rules[lo].atoms_spec();
+        lemma_rule_body_shape(rules[lo]);
+        lemma_parse_body_free_self(atoms, rest);
+        lemma_seq_assoc(LBRACKET@, window(atoms, 0, atoms.len() as int) + RBRACKET@, rest);
+        lemma_seq_assoc(window(atoms, 0, atoms.len() as int), RBRACKET@, rest);
+        assert(window_rules(rules, lo, 1) + rest
+            == LBRACKET@ + (window(atoms, 0, atoms.len() as int)
+                + (RBRACKET@ + rest)));
+        assert(parse_body_free(window_rules(rules, lo, 1) + rest)
+            == Some((atoms, rest)));
+        assert(bodies_of(rules, lo, 1) == seq![atoms] + bodies_of(rules, lo + 1, 0));
+        assert(seq![atoms] + bodies_of(rules, lo + 1, 0) == seq![atoms]);
+    } else {
+        let atoms = rules[lo].atoms_spec();
+        let wr = window_rules(rules, lo + 1, count - 1);
+        let mid = COMMA@ + wr;
+        lemma_window_rules_front(rules, lo, count);
+        lemma_rule_body_shape(rules[lo]);
+        lemma_parse_body_free_self(atoms, mid + rest);
+        lemma_seq_assoc(rules[lo].body(), COMMA@, wr);
+        lemma_seq_assoc(rules[lo].body(), mid, rest);
+        lemma_seq_assoc(LBRACKET@, window(atoms, 0, atoms.len() as int) + RBRACKET@, mid + rest);
+        lemma_seq_assoc(window(atoms, 0, atoms.len() as int), RBRACKET@, mid + rest);
+        assert(rules[lo].body() + (mid + rest)
+            == LBRACKET@ + (window(atoms, 0, atoms.len() as int)
+                + (RBRACKET@ + (mid + rest))));
+        assert(window_rules(rules, lo, count) + rest == rules[lo].body() + (mid + rest));
+        assert(parse_body_free(window_rules(rules, lo, count) + rest)
+            == Some((atoms, mid + rest)));
+        // The comma is consumed, leaving the rest of the window with the tail.
+        assert(mid.len() > 0);
+        assert(mid[0] == COMMA@[0]);
+        lemma_seq_assoc(COMMA@, wr, rest);
+        lemma_after_self(COMMA@, wr + rest);
+        assert((mid + rest).subrange(1, (mid + rest).len() as int) == wr + rest);
+        assert forall|i: int| lo + 1 <= i < lo + count
+            implies rules[i].atoms_spec().len() >= 1 by {
+        }
+        lemma_parse_rule_list_prefix_self(rules, lo + 1, count - 1, (fuel - 1) as nat, rest);
+        assert(bodies_of(rules, lo, count)
+            == seq![atoms] + bodies_of(rules, lo + 1, count - 1));
+    }
+}
+
+/// `bodies_of` holds one entry per rule.
+pub proof fn lemma_bodies_of_len(rules: Seq<Rule>, lo: int, count: int)
+    requires
+        0 <= lo,
+        count >= 0,
+        lo + count <= rules.len(),
+    ensures bodies_of(rules, lo, count).len() == count,
+    decreases count,
+{
+    if count >= 1 {
+        lemma_bodies_of_len(rules, lo + 1, count - 1);
+    }
+}
+
+/// Each entry of `bodies_of` is the atom sequence of the rule it came from.
+pub proof fn lemma_bodies_of_index(rules: Seq<Rule>, lo: int, count: int, i: int)
+    requires
+        0 <= lo,
+        0 <= i < count,
+        lo + count <= rules.len(),
+    ensures bodies_of(rules, lo, count)[i] == rules[lo + i].atoms_spec(),
+    decreases count,
+{
+    if i == 0 {
+        assert(bodies_of(rules, lo, count)
+            == seq![rules[lo].atoms_spec()] + bodies_of(rules, lo + 1, count - 1));
+        lemma_bodies_of_len(rules, lo + 1, count - 1);
+        assert(rules[lo + 0] == rules[lo]);
+        assert((seq![rules[lo].atoms_spec()] + bodies_of(rules, lo + 1, count - 1))[0]
+            == rules[lo].atoms_spec());
+        assert(bodies_of(rules, lo, count)[0] == rules[lo].atoms_spec());
+        assert(bodies_of(rules, lo, count)[0] == rules[lo + 0].atoms_spec());
+    } else {
+        assert(bodies_of(rules, lo, count)
+            == seq![rules[lo].atoms_spec()] + bodies_of(rules, lo + 1, count - 1));
+        lemma_bodies_of_len(rules, lo + 1, count - 1);
+        lemma_bodies_of_index(rules, lo + 1, count - 1, i - 1);
+        assert((seq![rules[lo].atoms_spec()] + bodies_of(rules, lo + 1, count - 1))[i]
+            == bodies_of(rules, lo + 1, count - 1)[i - 1]);
+        assert(rules[(lo + 1) + (i - 1)] == rules[lo + i]);
+    }
+}
+
+/// The canonical document parser inverts `render`.
+///
+/// The document is the fixed header, the rule list, and the fixed footer. Each
+/// part is recovered exactly, so the rule bodies are recovered exactly.
+pub proof fn lemma_parse_render_self(policy: Policy, fuel: nat)
+    requires
+        fuel >= policy.rules_spec().len(),
+        forall|i: int| 0 <= i < policy.rules_spec().len()
+            ==> policy.rules_spec()[i].atoms_spec().len() >= 1,
+    ensures
+        parse_render(render(policy), fuel)
+            == Some(bodies_of(policy.rules_spec(), 0, policy.rules_spec().len() as int)),
+{
+    let rules = policy.rules_spec();
+    let n = rules.len() as int;
+    let pr = prefix_rules(rules, n);
+    let inner = pr + footer();
+    lemma_seq_assoc(header(), pr, footer());
+    assert(render(policy) == header() + inner);
+    lemma_begins_self(header() + inner, header(), inner);
+    lemma_after_self(header(), inner);
+    assert(after(render(policy), header()) == inner);
+    if n == 0 {
+        assert(pr == seq![]);
+        assert(inner == footer());
+        assert(bodies_of(rules, 0, 0) == seq![]);
+        assert(parse_render(render(policy), fuel) == Some(seq![]));
+    } else {
+        lemma_window_rules_is_prefix(rules, n);
+        assert(window_rules(rules, 0, n) == pr);
+        lemma_parse_rule_list_prefix_self(rules, 0, n, fuel, footer());
+        assert(parse_rule_list_prefix(inner, fuel)
+            == Some((bodies_of(rules, 0, n), footer())));
+        lemma_window_rules_starts_with_bracket(rules, 0, n);
+        assert(pr[0] == LBRACKET@[0]);
+        assert(footer()[0] == RBRACKET@[0]);
+        assert(LBRACKET@[0] != RBRACKET@[0]);
+        assert(inner[0] == pr[0]);
+        assert(inner != footer());
+        assert(parse_render(render(policy), fuel)
+            == Some(bodies_of(rules, 0, n)));
+    }
+}
+
+/// The canonical bytes determine the policy's rules.
+///
+/// This is the injectivity half of the encoding claim: two policies with the
+/// same canonical bytes have the same number of rules and, at each position,
+/// the same atom sequence. That is the whole policy: `Rule` holds one `Vec` of
+/// atoms and nothing else, and `atoms_spec` is that `Vec`'s view. Equality of
+/// `Rule` values themselves is not available in spec code — Verus does not
+/// make `Vec`'s view injective — so the conclusion is stated over the atoms,
+/// which is the same information.
+///
+/// The non-emptiness hypotheses are the profile's minimum body size, which the
+/// kernel's `Rule` does not carry in its type. `Rule::new` establishes it for
+/// every rule it builds.
+pub proof fn lemma_render_injective(p: Policy, q: Policy, fuel: nat)
+    requires
+        render(p) == render(q),
+        fuel >= p.rules_spec().len(),
+        fuel >= q.rules_spec().len(),
+        forall|i: int| 0 <= i < p.rules_spec().len()
+            ==> p.rules_spec()[i].atoms_spec().len() >= 1,
+        forall|i: int| 0 <= i < q.rules_spec().len()
+            ==> q.rules_spec()[i].atoms_spec().len() >= 1,
+    ensures
+        p.rules_spec().len() == q.rules_spec().len(),
+        forall|i: int| 0 <= i < p.rules_spec().len()
+            ==> p.rules_spec()[i].atoms_spec() == q.rules_spec()[i].atoms_spec(),
+{
+    let np = p.rules_spec().len() as int;
+    let nq = q.rules_spec().len() as int;
+    lemma_parse_render_self(p, fuel);
+    lemma_parse_render_self(q, fuel);
+    assert(parse_render(render(p), fuel) == parse_render(render(q), fuel));
+    assert(bodies_of(p.rules_spec(), 0, np) == bodies_of(q.rules_spec(), 0, nq));
+    lemma_bodies_of_len(p.rules_spec(), 0, np);
+    lemma_bodies_of_len(q.rules_spec(), 0, nq);
+    assert(np == nq);
+    assert forall|i: int| 0 <= i < np
+        implies p.rules_spec()[i].atoms_spec() == q.rules_spec()[i].atoms_spec() by {
+        lemma_bodies_of_index(p.rules_spec(), 0, np, i);
+        lemma_bodies_of_index(q.rules_spec(), 0, nq, i);
+    }
+}
+
 } // verus!
