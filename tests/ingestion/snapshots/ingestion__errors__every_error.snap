@@ -1,0 +1,34 @@
+---
+source: tests/ingestion/errors.rs
+expression: every_error()
+---
+[
+    "the policy source exceeds the 65536-byte limit",
+    "the policy source is not valid UTF-8: the first invalid byte is at offset 10",
+    "the policy source holds a NUL byte at offset 20",
+    "the policy source could not be read",
+    "a rule body must hold at least 1 atom",
+    "a rule body holds 17 atoms, over the 16 the profile allows",
+    "the policy holds 17 rules, over the 16 the profile allows",
+    "the policy document exceeds the 65536-byte limit",
+    "the policy document is not valid UTF-8: the first invalid byte is at offset 3",
+    "the policy document is malformed JSON at line 1, column 4",
+    "the policy document is truncated JSON at line 2, column 5",
+    "the policy document is not a JSON object",
+    "a key, the profile, or an atom was written with a JSON escape",
+    "the `profile` field appears more than once",
+    "the `rules` field appears more than once",
+    "the policy document has a field the profile does not define",
+    "the `profile` field is required",
+    "the `rules` field is required",
+    "the `profile` field is not a string",
+    "the `profile` field names another profile",
+    "the `rules` field is not an array",
+    "the policy holds 17 rules, over the 16 the profile allows",
+    "rule 2 is not an array",
+    "rule 3 has an empty body",
+    "rule 4 holds 17 atoms, over the 16 the profile allows",
+    "the atom at rule 5, position 6 is not a string",
+    "the atom at rule 7, position 8 is not one of the profile's six",
+    "the policy document is not in canonical form",
+]

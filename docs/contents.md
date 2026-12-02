@@ -1,9 +1,8 @@
 # Documentation contents
 
-This index covers Polean's current development scaffold and proposed first
-verification slice. Design documents describe intended behaviour. They do not
-establish that the checker, translator, Lean proofs, or runtime correspondence
-already exist.
+This index covers Polean's current library and its proposed first verification
+slice. Design documents describe intended behaviour. They do not establish that
+the checker, translator, Lean proofs, or runtime correspondence already exist.
 
 ## Product direction and design
 
@@ -39,11 +38,17 @@ already exist.
 - [Execution-boundary decision][adr-0007]: a systemd user scope around
   bubblewrap, the probe that showed it enforceable, the alternatives, and the
   residual trust (proposed, 2026-11-22).
+- [Canonical-encoding decision][adr-0008]: verifying the IR encoder where it
+  ships, the four claims it separates, the two decoders, and the proof's
+  boundaries.
 - [Integrity boundary decision][adr-0006]: separating proof integrity from
   operational integrity, and what each milestone may claim.
 - [Audit ExecPlan](execplans/1-2-3-demonstrate-type-and-axiom-auditing.md): the
   approved plan for demonstrating declaration-type and transitive-axiom
   auditing.
+- [Ingestion and IR ExecPlan](execplans/2-1-1-bounded-source-ingestion-and-closed-policy-ir-types.md):
+  the approved plan for bounded ingestion, the closed policy IR, and the
+  canonical-encoding proof.
 - [Lean environment integrity findings](lean-environment-integrity-findings.md):
   adversarial research and regression candidates for roadmap 4.3.2.
 - [Draft-pack validation](../validation/README.md): checks that ran, results,
@@ -92,6 +97,7 @@ already exist.
 [adr-0005]: adrs/adr-0005-admit-by-ast-mapping-and-canonical-token-recognition.md
 [adr-0006]: adrs/adr-0006-separate-proof-integrity-from-operational-integrity.md
 [adr-0007]: adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md
+[adr-0008]: adrs/adr-0008-verify-the-canonical-ir-encoding.md
 [admission-plan]: execplans/1-2-2-complete-module-admission-feasibility-record.md
 
 ## Machine-readable design

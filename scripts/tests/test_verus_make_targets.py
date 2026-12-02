@@ -178,7 +178,7 @@ def test_verus_proof_forwards_the_binary_and_solver(layout: Layout) -> None:
     result = layout.make("verus-proof", VERUS_FLAGS='-q --triggers "--cfg a b"')
 
     assert result.returncode == 0, result.stderr
-    assert [call["program"] for call in layout.calls()] == ["uv", "uv", "uv"], (
+    assert [call["program"] for call in layout.calls()] == ["uv", "uv", "uv", "uv"], (
         "the pinned tool is the runner, once per proof entry point"
     )
     assert [call["argv"] for call in layout.calls()] == [
@@ -201,6 +201,7 @@ def test_verus_proof_forwards_the_binary_and_solver(layout: Layout) -> None:
             "verus/admission_recognizer.rs",
             "verus/audit_settlement.rs",
             "verus/boundary_capture.rs",
+            "verus/policy_canonical.rs",
         )
     ], "every proof file reaches the installed verifier, each Verus flag as an extra argument"
     assert all(call["z3"] == str(layout.root / Z3_BIN) for call in layout.calls()), (
@@ -316,8 +317,8 @@ def test_verus_runs_the_proof_before_the_controls(layout: Layout) -> None:
 
     assert result.returncode == 0, result.stderr
     programs = [call["program"] for call in layout.calls()]
-    assert programs == ["uv", "uv", "uv", "fake-python"], (
-        "both proofs run through the pinned tool, before the controls"
+    assert programs == ["uv", "uv", "uv", "uv", "fake-python"], (
+        "every proof runs through the pinned tool, before the controls"
     )
     assert layout.calls()[-1]["argv"][0] == "scripts/check_verus_controls.py", (
         "the controls script runs last"

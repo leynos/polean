@@ -1,7 +1,8 @@
 # Pinned Verus prover
 
 `VERSION` and `SHA256SUMS` pin the Verus release used to verify the admission
-recognizer kernel and the audit settlement decision. `make install-verus`
+recognizer kernel, the audit settlement decision, the execution-boundary
+capture kernel, and the canonical policy encoding. `make install-verus`
 downloads the release through `rust-prover-tools`, checks it against
 `SHA256SUMS`, unpacks it to `.verus/<version>/verus`, and then runs
 `prover-tools z3 install`, which installs the Z3 solver that revision pins to
@@ -16,7 +17,7 @@ its sensitivity to defects are produced by one command.
 
 ## What the proofs cover
 
-There are two proof roots, and `make verus` runs both before the controls.
+There are four proof roots, and `make verus` runs all four before the controls.
 
 `verus/admission_recognizer.rs` is the admission root. It pulls in
 `tests/admission/recognizer/kernel/mod.rs` with `#[path]`, so the same source
@@ -67,6 +68,32 @@ given. It does not establish that the Lean worker told the truth, that the wire
 decoder admitted the report faithfully, or that a report corresponds to any
 source policy. Those are separate claims, and none of them is inside the proof.
 
+`verus/boundary_capture.rs` is the capture root. It pulls in
+`tests/toolchain/boundary/capture/` with `#[path]`, so the same source is
+compiled by Cargo as test code and verified by Verus. It proves that a capture
+state built by repeated `feed` calls keeps at most the cap, keeps exactly the
+stream's first bytes, and reports `tripped` exactly when the stream is longer
+than the cap. The model is a fold over chunks, stated independently of the
+kernel; the kernel's `feed` is checked against one model step.
+
+`verus/policy_canonical.rs` is the canonical-encoding root. It pulls in
+`src/ir/model/` — the production kernel, not a copy — with `#[path]`. It proves
+three properties. The encoder returns exactly `render`, the specification
+(`L-CANON-REFINES`); the encoding is injective, so two policies with the same
+canonical bytes have the same rules and the same atoms (`L-CANON-INJECTIVE`);
+and the document's byte vocabulary is fixed: the header and footer, ASCII only,
+no space, tab, or carriage return, and one final line feed (`L-CANON-SHAPE`).
+Injectivity is stated over atom sequences because Verus does not make `Vec`'s
+view injective, so `Rule` equality is not available in spec code; a rule holds
+one `Vec` and nothing else, so this is the same information. It quantifies over
+every sequence of atom sequences, including empty bodies, so it needs no
+non-emptiness hypothesis. Two witnesses prove `render` of the empty and
+baseline policies equal literal byte sequences.
+
+The canonical-encoding proof says nothing about Rego, about admission, about
+translation, or about any runtime. It is a claim about the bytes of the IR and
+nothing beyond them.
+
 ## Negative controls
 
 A passing run is evidence about the obligations the proof states, not about its
@@ -104,6 +131,30 @@ The ten settlement controls are:
 
 _Table 2: The ten settlement negative controls and the failure each must cause._
 
+The four boundary-capture controls are:
+
+| Kind          | Change                                           | Required failure          |
+| :------------ | :----------------------------------------------- | :------------------------ |
+| body          | keep the whole chunk rather than the room left   | the keep-loop invariant   |
+| body          | drop the crossing-chunk count                    | the kept-count invariant  |
+| body          | trip on reaching the cap, rather than passing it | the capture postcondition |
+| specification | drop the prefix clause from the model            | the witness assertion     |
+
+_Table 3: The four boundary-capture negative controls and the failure each must
+cause._
+
+The four canonical-encoding controls are:
+
+| Kind          | Change                                 | Required failure             |
+| :------------ | :------------------------------------- | :--------------------------- |
+| body          | drop the atom separator                | the encoder loop invariant   |
+| body          | drop the final line feed               | the encoder postcondition    |
+| specification | drop the opening brace from `header`   | the encoder postcondition    |
+| specification | stop consuming the rule-list separator | the document-inversion lemma |
+
+_Table 4: The four canonical-encoding negative controls and the failure each
+must cause._
+
 The body controls mutate executable decision code and leave the specification
 unchanged; the specification controls mutate a definition and leave the code
 unchanged. Every edit's anchor must occur exactly once, so a control fails
@@ -111,8 +162,8 @@ closed when the source it describes has drifted rather than silently replacing
 nothing. The script writes only to a temporary directory and runs no Cargo or
 repository gate.
 
-These controls do not replace either proof and do not widen its foundations:
-the results still rest on Verus, its encoding, `vstd`, Z3, and the compilation
+These controls do not replace any proof and do not widen its foundations: the
+results still rest on Verus, its encoding, `vstd`, Z3, and the compilation
 machinery, and the controls exercise only the stated contracts.
 
 ## Bumping the pin

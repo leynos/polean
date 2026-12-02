@@ -343,6 +343,14 @@ examples/tenant-write/
 contracts/
 ```
 
+Implemented so far, in roadmap 2.1.1: `src/profile.rs`, `src/bounded/`,
+`src/source/`, and `src/ir/`. `source` is a deliberate departure from the
+`frontend` name above: ingestion is not the frontend, which is the Regorus
+adapter roadmap 2.1.2 owns, and naming it `frontend` would blur the boundary
+between reading bytes and deciding that they belong to the profile. `bounded`
+holds the size-capped reader that `source` uses now and that request decoding
+will use.
+
 The Rust package owns process supervision, bounded ingestion, Regorus
 adaptation, source maps, serialization, OPA invocation, and evidence packaging.
 The Lean package owns semantic definitions, claims, abstraction lemmas, finite
@@ -480,6 +488,26 @@ Canonical IR bytes use the fixed key order `profile`, then `rules`, compact
 JSON, no incidental whitespace, preserved array order, and one final LF.
 Identifiers are fixed ASCII strings. Duplicate keys and unknown fields fail.
 This deliberately avoids needing a general-purpose canonicalization standard.
+
+Two decoders read the IR. The general one accepts any JSON layout, including
+either key order and any whitespace, and so reads the committed pretty-printed
+fixtures. The strict one additionally requires the input to be exactly the
+canonical bytes, and refuses any other valid encoding as non-canonical.
+Evidence paths must use the strict reader: a lenient decoder at a binding
+boundary would let one policy have many bundle digests. Both cap the document
+at the input budget, validate the whole document as UTF-8 before parsing, and
+refuse escaped spellings rather than unescaping them.
+
+The canonical encoder is written inside `verus!` in `src/ir/model/` and is
+verified where it ships. Two properties are proved. The encoder returns exactly
+the specified bytes, and the encoding is injective: two policies with the same
+canonical bytes have the same rules and the same atoms. Injectivity is stated
+over atom sequences, because Verus does not make `Vec`'s view injective and so
+`Rule` equality is not available in spec code; a rule holds one `Vec` and
+nothing else, so this is the same information. A third property fixes the
+document's bytes: the fixed header and footer, ASCII only, no space, tab, or
+carriage return, and one final line feed. None of the three says anything about
+Rego, admission, translation, or a runtime.
 
 Bind an evidence bundle to exact source bytes, canonical IR bytes, the
 normalized claim set, the profile, input schema, proof package, toolchain
@@ -657,6 +685,17 @@ These are release obligations, not accomplished results.
 | V11 | Acceptance implies kernel replay, the exact statement, exact root coverage, and only approved axioms.                                 | Verus proof of settlement; corpus at the real worker.                                        | The report's truthfulness; environment integrity (V12).      |
 | V12 | The answering Lean environment is the one the evidence names: no shadowed module, forged privileged name, or altered trusted package. | Regression fixtures from the findings record; identity comparison against the 4.1.1 binding. | Crafted `.olean` files, host compromise, and kernel defects. |
 
+Beside V7 and V9, the canonical-encoding proof establishes a property neither
+row states: the map from a Polean policy to canonical IR bytes is injective. V7
+binds evidence to those bytes; V9 concerns the Rego printer and its re-import.
+The proof says that two policies with the same canonical bytes are the same
+policy, so one byte sequence cannot silently encode a policy that was never
+checked. A digest of those bytes names one policy only if the hash does not
+collide; collision-freedom is a property of the hash, and V7's binding is what
+ties the digest to the policy actually checked. It says nothing about whether
+either policy belongs to the profile, whether the Rego printer round-trips, or
+whether a runtime agrees.
+
 The trust ledger must describe these boundaries even when every test passes.
 Test success never upgrades `trusted_frontend` to `proved_translation`.
 
@@ -819,11 +858,12 @@ orchestrator, Lean proof package, parser, or a certified translator. The
 [validation record](../validation/README.md) states which checks ran and which
 proof/runtime checks did not.
 
-This document now lives in the initial `leynos/polean` repository scaffold. The
-scaffold supplies the documented paths, contracts, examples, and design
-validation fixtures, but it does not implement the proposed Rust orchestrator,
-Lean package, frontend, sandbox, or evidence verifier. Repository presence must
-not be reported as proof completion.
+This document now lives in the `leynos/polean` repository. The repository
+supplies the documented paths, contracts, examples, and design validation
+fixtures, and roadmap 2.1.1 added bounded ingestion and the closed policy IR
+with its verified canonical encoder. It does not implement the proposed Rust
+orchestrator, Lean package, frontend, sandbox, or evidence verifier. Repository
+presence must not be reported as proof completion.
 
 The technical-design structure follows the df12 security-oriented pattern:
 threats and trust boundaries before components, named verification obligations,

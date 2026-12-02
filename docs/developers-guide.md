@@ -1,8 +1,9 @@
 # Developer guide
 
-Polean currently consists of a Rust scaffold and an executable design pack. The
-first implementation milestone must preserve the assurance distinctions in the
-technical design rather than racing ahead to a broad Rego interpreter.
+Polean currently consists of the first production Rust modules — bounded
+ingestion and the closed policy IR — plus an executable design pack. Each
+milestone must preserve the assurance distinctions in the technical design
+rather than racing ahead to a broad Rego interpreter.
 
 ## Prerequisites
 
@@ -65,7 +66,7 @@ targets are:
 | `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.  |
 | `make boundary-probe`    | Provision, then run the execution-boundary probes on one thread.    |
 | `make install-verus`     | Install the pinned Verus release and Z3 solver locally.             |
-| `make verus`             | Run all three Verus proof entry points and their controls.          |
+| `make verus`             | Run all four Verus proof entry points and their controls.           |
 | `make design-check`      | Validate schemas, policy fixtures, abstractions, and witnesses.     |
 | `make design-properties` | Search the admitted input domain for model-side counterexamples.    |
 | `make design-boundary`   | Test the harness's orchestration and storage boundaries.            |
@@ -112,11 +113,13 @@ iterating, so a failure is attributable to one gate. Do not run these
 concurrently: the build cache serializes better sequentially, and concurrent
 gate runs interleave their output. `make verus` is a proof check, not part of
 that loop or of `make all`; run it when the recognizer kernel, the settlement
-decision, or either proof's specification or lemmas change. It runs all three
-entry points and then replays the nineteen negative controls. CI runs it through
-`.github/workflows/proofs.yml` on GitHub-hosted runners, installing Verus and
-Z3 only through the shared `install-prover-tools` action, on pull requests and
-pushes that touch the proofs and weekly.
+decision, the capture kernel, the canonical encoder, or any proof's
+specification or lemmas change. It scans every proof tree for forbidden
+constructs, runs all four entry points, and then replays the twenty-seven
+negative controls. CI runs it through `.github/workflows/proofs.yml` on
+GitHub-hosted runners, installing Verus and Z3 only through the shared
+`install-prover-tools` action, on pull requests and pushes that touch the
+proofs and weekly.
 
 `make toolchain-smoke` depends on `make tools`, so one command covers
 provisioning. The first run downloads 628 MiB; later runs verify whatever is
@@ -307,24 +310,78 @@ Never edit an installed file under `.polean/tools/` to make an observation
 pass: the directory is digest-named and disposable, and the next run replaces
 it.
 
-## The Rust scaffold
+## The production modules
 
-`src/lib.rs` is disposable. It exports `STATUS`, a human-readable string
-describing the current crate, and `project_name()`, a `const fn` returning the
-project name. Both exist, so the crate builds, documents, and tests before any
-policy machinery exists, and both are `const`, so a caller may use them where a
-constant expression is required.
+The crate now holds the trusted frontend that roadmap 2.1.1 delivered, not a
+scaffold. `src/lib.rs` still exports `STATUS` and `project_name()` so the
+crate's identity survives, but no part of the library is a placeholder:
 
-`tests/stub.rs` checks both values at runtime and also assigns them to `const`
-items, so a change that made either unavailable at compile time would fail the
-build. No part of the scaffold is an assurance claim: it is a placeholder for
-the orchestration described in the [technical design](technical-design.md).
+| Module           | What it owns                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `src/profile.rs` | The profile's constants: identifier, size caps, rule and atom bounds.                             |
+| `src/bounded/`   | `read_bounded`, a size-capped reader over any `io::Read`.                                         |
+| `src/source/`    | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.        |
+| `src/ir/model/`  | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`. |
+| `src/ir/decode/` | The general and strict JSON decoders and their one-fault-per-input classification.                |
 
-The seven source fixtures are generated from their rule-list IR plus a reviewed
-module header held in `validate_design.py`, and the design check fails on any
-byte difference between the rendered text and the committed file. Edit the rule
-list or the header and regenerate; do not hand-edit a `.rego` fixture, because
-the check will reject the result.
+`source` is a deliberate departure from the design's `frontend` name: ingestion
+is not the frontend, which is the Regorus adapter roadmap 2.1.2 owns.
+
+### Re-use `bounded::read_bounded`
+
+Any new reader of untrusted bytes must go through `bounded::read_bounded`
+rather than reading to end and then checking a length. It reads at most one
+byte past the allowance, so an over-size input is reported without buffering it
+first. Roadmap 2.1.3's request decoder must use it, not write a second reader;
+a second reader is a second place for the cap to be wrong.
+
+### The `verus!` kernel pattern
+
+`src/ir/model/` is ordinary production Rust that happens to sit inside
+`verus!`. The same files are verified through `#[path]` from
+`verus/policy_canonical.rs`, so there is no second copy of the encoder: a
+change to the shipped code either keeps the proof true or breaks it. Under plain
+`rustc`, `verus!` erases the ghost items, so the binary carries none of the
+proof.
+
+Three rules follow from that arrangement:
+
+- Keep the model's modules as file modules (`mod.rs`, `tokens.rs`, `bytes.rs`,
+  `interface.rs`), not inline `mod` blocks. Whitaker's
+  `module_must_have_inner_docs` fires for an inline module inside `verus!` no
+  matter how its `//!` is written, and an `#[expect]` cannot be hoisted out.
+- Write byte constants in element form (`[b'[', b']']`). Clippy's
+  `byte_char_slices` prefers `*b"[]"`, but Verus needs the element form to
+  relate the array to a `Seq<u8>`; a scoped `#[expect]` with a reason is the
+  resolution.
+- A `pub open` specification cannot read a private field. Where a lemma needs
+  one, provide a `pub closed` accessor and `reveal` it in the proof.
+
+### Test placement
+
+Unit tests live beside their module in `*_tests.rs` or a `tests` submodule;
+integration tests live under `tests/`. `tests/ingestion/` is the roadmap 2.1.1
+suite: contracts, fixtures, an error snapshot, property tests, and BDD
+scenarios. Assertions that need structure use `googletest` matchers; equality
+assertions use `pretty_assertions`; snapshots use `insta`.
+
+Add a regression test at the boundary where a fault could recur. A new policy
+atom or input distinction needs model semantics, abstraction analysis,
+fixtures, claims or proof updates, and source-runtime conformance coverage.
+
+### Registering a Verus proof
+
+A new proof entry point needs all of:
+
+1. a file under `verus/` whose `#[path]` reaches the production sources;
+2. the file listed in `VERUS_PROOF_FILES` in the `Makefile`;
+3. a `ProofTree` and at least one `Control` in
+   `scripts/check_verus_controls.py`, so `make verus-controls` shows the proof
+   rejects a mutated body or a weakened specification;
+4. the verified paths added to the `pull_request` and `push` path filters in
+   `.github/workflows/proofs.yml`, or the job will not run when they change.
+
+`make verus` runs the proofs and the controls. It is not part of `make all`.
 
 ## Admission spike
 
@@ -355,13 +412,16 @@ fixture pass: the profile is the specification, and the design check and the
 record both depend on it staying fixed.
 
 `make install-verus` installs the Verus release and Z3 solver pinned in
-`tools/verus/`, digest-checked. `make verus` runs three proof entry points:
+`tools/verus/`, digest-checked. `make verus` runs four proof entry points:
 `verus/admission_recognizer.rs`, which compiles the recognizer kernel through
 `#[path]`, `verus/audit_settlement.rs`, which compiles the settlement decision
-through `#[path]`, and `verus/boundary_capture.rs`, which compiles the
-execution boundary's stream-capture kernel through `#[path]`. It then replays
-the negative controls that `scripts/check_verus_controls.py` holds. Each
-control requires a non-zero Verus exit, an error, and the expected output
+through `#[path]`, `verus/boundary_capture.rs`, which compiles the execution
+boundary's stream-capture kernel through `#[path]`, and
+`verus/policy_canonical.rs`, which compiles the canonical IR encoder in
+`src/ir/model/` through `#[path]`. Before running them it scans every proof
+tree's Rust sources for forbidden constructs, and afterwards it replays the
+twenty-seven negative controls that `scripts/check_verus_controls.py` holds.
+Each control requires a non-zero Verus exit, an error, and the expected output
 substrings, and each substring is searched for independently over the combined
 output. A passing control shows that its edit was detected and that the
 expected failure kind and source path appear somewhere; it does not show that
@@ -369,14 +429,21 @@ the intended obligation rejected the defect. `make verus` is on-demand:
 `make all` needs no solver, network connection, or several gigabytes of disk
 for Verus, while the separate proofs workflow runs the same target in CI. The
 recognizer proof establishes the kernel's byte-level soundness for sources of
-any length. Its completeness result is stated only for a canonical-token
-predicate, which is a sufficient condition for a successful recognition rather
-than a characterization of every input it accepts. The settlement proof
-establishes what acceptance means for a report settlement is given; it does not
-establish that the worker told the truth. Neither proof establishes that the
-AST walk maps Regorus faithfully, that the renderer chooses the right tokens,
-or that Rego means what the model means. Those remain tested or open as the
-record describes.
+any length; its completeness result is stated only for a canonical-token
+predicate, a sufficient condition rather than a characterization of every
+accepted input. The settlement proof establishes what acceptance means for a
+report settlement is given; it does not establish that the worker told the
+truth. The capture proof establishes that the stream capture keeps at most the
+cap, keeps the stream's first bytes, and trips exactly when the stream is
+longer. The canonical-encoding proof establishes that `src/ir/model/`'s encoder
+returns exactly `render`, that the encoding is injective over every atom
+sequence, and that the document's byte vocabulary is fixed.
+
+None of the four establishes that the AST walk maps Regorus faithfully, that
+the renderer chooses the right tokens, or that Rego means what the model means.
+The canonical-encoding proof in particular concerns canonical IR bytes only: it
+does not establish Rego admission, translation, or runtime agreement. Those
+remain tested or open as the record describes.
 
 ## The execution-boundary probe (1.2.4)
 

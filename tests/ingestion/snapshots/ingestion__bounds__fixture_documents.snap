@@ -1,0 +1,34 @@
+---
+source: tests/ingestion/bounds.rs
+expression: fixture_documents()
+---
+[
+    (
+        "examples/tenant-write/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"write_action\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"owns_resource\",\"unlocked\"]]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/admin-only/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"write_action\",\"admin_role\"]]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/cross-tenant-admin/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"write_action\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"owns_resource\",\"unlocked\"]]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/deny-all/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/locked-owner/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"write_action\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"owns_resource\"]]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/non-write-admin/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"owns_resource\",\"unlocked\"]]}\n",
+    ),
+    (
+        "examples/tenant-write/mutations/unowned-unlocked/policy.json",
+        "{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"write_action\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"unlocked\"]]}\n",
+    ),
+]

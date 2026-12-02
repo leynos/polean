@@ -13,8 +13,9 @@ merely because it grants nothing dangerous.
 
 ## Current reality
 
-This repository contains a Rust development scaffold and the revision 0.1
-design pack. It does **not** yet contain:
+This repository contains the start of the trusted frontend — bounded ingestion
+and the closed policy IR — and the revision 0.1 design pack. It does **not**
+yet contain:
 
 - a Polean command-line implementation;
 - a Regorus frontend;
@@ -24,7 +25,9 @@ design pack. It does **not** yet contain:
 - verified Rego-to-model translation; or
 - evidence that a production authorization path refines the model.
 
-The crate exports only a disposable scaffold identity. Commands and theorem
+The library ingests a policy source and represents a policy as a closed,
+canonically encoded IR, whose encoder is verified where it ships. It does not
+decide whether a Rego source belongs to the profile. Commands and theorem
 interfaces shown in the design documents are proposals rather than functioning
 APIs.
 
@@ -116,7 +119,7 @@ proofs: Regorus agreeing with OPA on four requests is not conformance evidence.
 The [developer guide](docs/developers-guide.md) describes what each target
 observes and what a contributor needs to run it.
 
-The Rust scaffold gates are:
+The Rust gates are:
 
 <!-- tested-example: readme-rust-gates -->
 ```bash

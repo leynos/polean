@@ -103,8 +103,23 @@ exactly what a passing run proves, trusts, and leaves outside the theorem.
 
 ## Available today
 
-The repository supplies the baseline policy, mutations, schemas, and a Python
-design check:
+As a Rust library, Polean ingests a policy source and represents a policy as a
+closed, canonically encoded IR. `polean::source::PolicySource` reads at most
+the profile's source budget from any reader, rejects invalid UTF-8 and NUL
+bytes, and hands on exactly the bytes it read. Overflow detection reads one
+byte past the budget before rejecting, so a reader shared with the caller may
+advance by that byte even when ingestion fails. `polean::ir::Policy` holds up
+to sixteen rules of one to sixteen atoms, and
+`polean::ir::Policy::to_canonical_bytes` writes the canonical form.
+`Policy::from_json_slice` reads any JSON layout; `Policy::from_canonical_bytes`
+accepts only the canonical bytes and is the reader an evidence path must use.
+
+The library does not decide whether a Rego source belongs to the profile. It
+does not model claims, prove a model theorem, translate Rego, or compare a
+runtime. A caller that needs those must wait for later roadmap items.
+
+The repository also supplies the baseline policy, mutations, schemas, and a
+Python design check:
 
 <!-- tested-example: guide-design-check -->
 ```bash
