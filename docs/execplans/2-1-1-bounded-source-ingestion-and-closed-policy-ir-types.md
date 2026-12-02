@@ -731,9 +731,23 @@ The estimate behind these limits is in `Context and orientation`.
   such as `1e999` is refused while the parser converts it, and a deeply nested
   typed value exceeds the parser's recursion limit; in both cases no value
   reaches classification. An unknown field's value is skipped lexically
-  instead, so a key fault there still wins (D28). Both paths fail closed. This
+  instead, so a key fault there still wins (D28). Both paths fail closed. The
+  alternative — `serde_json`'s `arbitrary_precision` feature — was implemented
+  and measured: it restores D8's `ProfileNotString`, but it also changes
+  `Value`'s model for every consumer, and the admission corpus's
+  `number-overflow` fixture then reported `atom.unknown` instead of
+  `parse.number`. Reverting the feature is why this decision stands. This
   refines D8's order only for documents the parser cannot represent, and the
-  decoder's module documentation states it. Date/Author: 2026-12-01,
+  decoder's module documentation states it. Date/Author: 2026-12-01, revised
+  2026-12-02, implementation agent.
+- D31. Decision: the plan's test-evidence list is delivered in
+  `tests/ingestion/bounds.rs`, `tests/ingestion/properties/canonical.rs`, and
+  `tests/ingestion/properties/source.rs`: constructor boundary tables, the
+  maximum canonical length (4,175 bytes, and it round-trips), a reviewed
+  canonical-bytes snapshot for every committed fixture, random whitespace and
+  swapped key order, a single-byte mutation property, and a chunking property
+  at every length up to the source cap. The `Policy` serde refusal is a
+  `compile_fail` doctest in `src/ir/mod.rs`. Date/Author: 2026-12-02,
   implementation agent.
 - D30. Decision: the two shared-token controls are rejected by the first
   obligation that reads the mutated constants, which is now the shape proof's

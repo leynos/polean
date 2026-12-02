@@ -12,6 +12,7 @@
 //! claim they establish is about the library functions they call.
 
 mod bdd;
+mod bounds;
 mod contracts;
 mod errors;
 mod fixtures;

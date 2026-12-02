@@ -63,6 +63,29 @@ fn pretty(policy: &Policy) -> Vec<u8> {
     serde_json::to_vec_pretty(&document).expect("the document renders")
 }
 
+/// The policy as compact JSON with `whitespace` after every structural byte.
+fn laid_out(policy: &Policy, whitespace: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for byte in compact(policy) {
+        bytes.push(byte);
+        if matches!(byte, b'{' | b'}' | b'[' | b']' | b',' | b':') {
+            bytes.extend_from_slice(whitespace);
+        }
+    }
+    bytes
+}
+
+/// The policy with `rules` before `profile`.
+fn rules_first(policy: &Policy) -> Vec<u8> {
+    let rules: Vec<Vec<&str>> = policy
+        .rules()
+        .iter()
+        .map(|rule| rule.atoms().iter().map(|atom| atom.name_str()).collect())
+        .collect();
+    let rendered = serde_json::to_string(&rules).expect("the rules render");
+    format!(r#"{{"rules":{rendered},"profile":"polean.tenant-write.v0"}}"#).into_bytes()
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
 
@@ -98,6 +121,49 @@ proptest! {
     #[test]
     fn a_pretty_layout_decodes_leniently(policy in policy()) {
         prop_assert_eq!(Policy::from_json_slice(&pretty(&policy)), Ok(policy));
+    }
+
+    /// Any whitespace between tokens, and either key order, decodes leniently
+    /// and is refused by the strict reader.
+    #[test]
+    fn any_layout_decodes_leniently(
+        policy in policy(),
+        whitespace in proptest::collection::vec(
+            proptest::sample::select(vec![b' ', b'\n', b'\t', b'\r']),
+            0..4,
+        ),
+    ) {
+        let canonical = policy.to_canonical_bytes();
+        for document in [laid_out(&policy, &whitespace), rules_first(&policy)] {
+            prop_assert_eq!(Policy::from_json_slice(&document), Ok(policy.clone()));
+            let strict = Policy::from_canonical_bytes(&document);
+            if document == canonical.as_bytes() {
+                prop_assert_eq!(strict, Ok(policy.clone()));
+            } else {
+                prop_assert_eq!(strict, Err(polean::ir::DecodeError::NonCanonical));
+            }
+        }
+    }
+
+    /// A single-byte mutation either decodes or fails closed, and the strict
+    /// reader accepts only bytes it would re-encode to.
+    #[test]
+    fn a_mutated_document_fails_closed(
+        policy in policy(),
+        index in any::<prop::sample::Index>(),
+        replacement in any::<u8>(),
+    ) {
+        let mut bytes = policy.to_canonical_bytes().into_bytes();
+        let position = index.index(bytes.len());
+        let Some(slot) = bytes.get_mut(position) else {
+            return Ok(());
+        };
+        *slot = replacement;
+
+        if let Ok(decoded) = Policy::from_canonical_bytes(&bytes) {
+            let again = decoded.to_canonical_bytes();
+            prop_assert_eq!(again.as_bytes(), bytes.as_slice());
+        }
     }
 
     /// Trailing whitespace keeps a document valid but leaves canonical form.

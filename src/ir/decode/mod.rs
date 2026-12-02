@@ -43,6 +43,9 @@ mod document;
 mod wire;
 
 #[cfg(test)]
+mod edge_tests;
+
+#[cfg(test)]
 mod tests;
 
 use std::{error::Error, fmt};

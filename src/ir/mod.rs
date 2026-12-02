@@ -13,6 +13,19 @@
 //! binding hashes, and the encoder that produces them is verified; see
 //! [`model`].
 //!
+//! # The IR is not serializable
+//!
+//! No IR type implements `serde`'s traits, so a derive cannot construct a value
+//! that breaks the bounds:
+//!
+//! ```compile_fail
+//! use polean::ir::{Atom, Policy, Rule};
+//!
+//! let rule = Rule::new(vec![Atom::Locked]).expect("one atom fits");
+//! let policy = Policy::new(vec![rule]).expect("one rule fits");
+//! let _ = serde_json::to_string(&policy);
+//! ```
+//!
 //! # Examples
 //!
 //! ```

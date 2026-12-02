@@ -76,6 +76,7 @@ obligations.
 - `serde` and `serde_json` decode the IR. The IR types themselves implement
   neither trait: the decoders classify every fault in repository code, so
   `serde` is a tool the decoder uses, not a way to construct a `Policy`.
+
 - `vstd` is a production dependency because the encoder is verified where it
   ships. It brings `verus_builtin`, `verus_builtin_macros`,
   `verus_state_machines_macros`, `verus_syn`, `verus_prettyplease`,

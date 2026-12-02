@@ -20,8 +20,32 @@ use crate::support::ChunkedInterrupting;
 /// A short valid UTF-8 document.
 fn text() -> impl Strategy<Value = String> { "[ -~\n]{0,64}" }
 
+/// A valid UTF-8 source of up to the profile's cap.
+fn capped() -> impl Strategy<Value = Vec<u8>> {
+    proptest::collection::vec(
+        proptest::sample::select(vec![b'a', b'\n', b' ']),
+        0..=SOURCE_BYTES_MAX,
+    )
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
+
+    /// The chunking property holds at every length up to the cap, not only
+    /// for short documents.
+    #[test]
+    fn chunking_holds_up_to_the_cap(
+        bytes in capped(),
+        chunk in 1_usize..4096,
+    ) {
+        let expected = PolicySource::from_bytes(bytes.clone())
+            .expect("the source is within the cap");
+
+        let reader = ChunkedInterrupting::new(bytes, chunk);
+        let source = PolicySource::read_from(reader).expect("the source fits");
+
+        prop_assert_eq!(source.as_bytes(), expected.as_bytes());
+    }
 
     /// A source read in arbitrary chunks, with an interruption before every
     /// read, is the source read whole.
