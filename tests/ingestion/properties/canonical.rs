@@ -153,7 +153,7 @@ proptest! {
     #[test]
     fn a_typed_mutation_produces_its_expected_fault(
         policy in policy(),
-        choice in 0_usize..5,
+        choice in 0_usize..7,
     ) {
         let canonical = policy.to_canonical_bytes();
         let text = String::from_utf8(canonical.as_bytes().to_vec())
@@ -177,8 +177,19 @@ proptest! {
                     1,
                 )
                 .into_bytes(),
-            _ => text.replacen('{', "{\"extra\":1,", 1).into_bytes(),
+            4 => text.replacen('{', "{\"extra\":1,", 1).into_bytes(),
+            5 => text
+                .replacen("\"profile\"", "\"pro\\u0066ile\"", 1)
+                .into_bytes(),
+            _ => text
+                .replacen("\"rules\":", "\"rules\":[],\"rules\":", 1)
+                .into_bytes(),
         };
+        prop_assert_eq!(
+            Policy::from_json_slice(canonical.as_bytes()),
+            Ok(policy.clone()),
+            "the unmutated document decodes"
+        );
         let outcome = Policy::from_json_slice(&bytes);
         match choice {
             0 => {
@@ -195,9 +206,19 @@ proptest! {
                 outcome,
                 Err(polean::ir::DecodeError::UnknownField)
             ),
-            _ => prop_assert_eq!(
+            3 => prop_assert_eq!(
                 outcome,
                 Err(polean::ir::DecodeError::WrongProfile)
+            ),
+            5 => prop_assert_eq!(
+                outcome,
+                Err(polean::ir::DecodeError::EscapedText)
+            ),
+            _ => prop_assert_eq!(
+                outcome,
+                Err(polean::ir::DecodeError::DuplicateField(
+                    polean::ir::Field::Rules
+                ))
             ),
         }
     }
@@ -262,4 +283,34 @@ fn every_committed_fixture_round_trips() {
             "{fixture} round-trips through its canonical bytes"
         );
     }
+}
+
+#[test]
+fn the_generator_covers_every_atom_repetition_and_length_bound() {
+    // Every atom, each twice in one body, and that body twice as a rule. The
+    // generated policy therefore exercises repeated atoms, repeated rules, and
+    // every atom name, which a run of random samples need not.
+    let all: Vec<polean::ir::Atom> = polean::ir::Atom::ALL
+        .iter()
+        .chain(polean::ir::Atom::ALL.iter())
+        .copied()
+        .collect();
+    let rule = Rule::new(all).expect("twelve atoms fit");
+    let full = Policy::new(vec![rule.clone(), rule]).expect("two rules fit");
+
+    let canonical = full.to_canonical_bytes();
+    assert!(
+        canonical.as_bytes().len() <= 4_175,
+        "every generated policy fits the documented maximum"
+    );
+    assert_eq!(
+        Policy::from_json_slice(canonical.as_bytes()),
+        Ok(full.clone()),
+        "the repeated shape round-trips"
+    );
+    assert_eq!(
+        Policy::from_canonical_bytes(&pretty(&full)),
+        Err(polean::ir::DecodeError::NonCanonical),
+        "a non-canonical layout is refused"
+    );
 }

@@ -568,7 +568,8 @@ CONTROLS: tuple[Control, ...] = (
 """,
         replacement="""    // NEGATIVE CONTROL: `locked` and `unlocked` now encode identically. One
     // edit, read by both the encoder and the specification, so refinement
-    // still holds and only injectivity can fail.
+    // still holds; the first obligation to fail is whichever proof reads the
+    // constant first (D30).
     pub const LOCKED: [u8; 8] = [b'u', b'n', b'l', b'o', b'c', b'k', b'e', b'd'];
 """,
         expects=("assertion failed", "policy_canonical_shape.rs"),

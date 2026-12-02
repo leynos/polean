@@ -833,18 +833,21 @@ milestone's headline is the proof; the plan's own checklist should be read as a
 checklist. And a line budget is only a budget if the measurement is taken at
 the milestone boundary — EP-M1's overrun surfaced at EP-M4.
 
-**Measurements at delivery.** Against the merge base `7439725`: 2,737 net lines
-under `src/` (EP-M1 and EP-M2), 1,426 under `tests/ingestion/`, 2,236 under
-`verus/` (EP-M3), and 2,640 added and 79 removed under `docs/` (EP-M4). The
-overall 8,000-line code limit is exceeded once the proof files are counted with
-the production code; D33 records the decision.
+**Measurements at delivery.** Against the merge base `7439725`: EP-M1 is 803
+lines (`src/profile.rs`, `src/bounded/`, `src/source/`), EP-M2 is 1,916
+(`src/ir/`), EP-M3 is 2,236 (`verus/`), and EP-M4 is 2,640 added and 79 removed
+(`docs/`). `tests/ingestion/` is 1,426 lines. Each milestone's own budget is
+met; the overall 8,000-line code limit is exceeded once the proof files are
+counted with the production code, which D33 records.
 
 **Seeded-fault evidence.** Each check was disabled during development and the
 corresponding test failed, then the check was restored: the NUL refusal, the
 UTF-8 check, the size cap, the duplicate-key scan, the unknown-field scan, the
 empty-body refusal, the atom bound, the rule bound, the strict reader's byte
-comparison, and the canonical encoder's final line feed. The proof's
-sensitivity is carried by the 27 negative controls rather than by seeding.
+comparison, and the canonical encoder's final line feed. A dropped-chunk fault
+in the reader stand-in was run separately: with one byte withheld, both
+chunking properties failed and named the missing byte. The proof's sensitivity
+is carried by the 27 negative controls rather than by seeding.
 
 **Residual gaps, recorded rather than closed.** D24 and D25 record the proof
 layout and the theorem's hypotheses. D26 to D28 record the budget overrun, the
@@ -1428,11 +1431,14 @@ names fails a test.
       specification. `[[a],[b]]` and `[[a,b]]` then collide, and injectivity
       must fail in `injective.rs`.
 
-    Controls (c) and (d) show that the injectivity proof depends on distinct
-    names and on the brackets, not on a vacuous premise. They must not be
-    satisfiable by a refinement failure. The script requires the
-    `injective.rs` path in their expected output, and the plan records
-    whether any other obligation was also rejected.
+    Controls (c) and (d) show that the encoder and specification share the
+    token constants, so refinement alone cannot catch a wrong constant. They
+    are rejected by the first obligation that reads the constant, which is now
+    the shape proof and the empty-document witness rather than the injectivity
+    proof alone (D30). The body parser control, which no other proof reads,
+    supplies the injectivity-chain evidence. D32 records that the executable
+    encoder is exercised by a test rather than by a call inside the proof,
+    because Verus proof code cannot call an executable function.
 - INV-CANON-LENGTH.
   - Method: unit test of the maximal policy, and a property that
     `to_canonical_bytes().len() ≤ 4,175` for generated well-formed policies.
