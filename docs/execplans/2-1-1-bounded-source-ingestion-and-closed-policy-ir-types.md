@@ -293,7 +293,7 @@ The estimate behind these limits is in `Context and orientation`.
   is checked against an independent `serde_json` rendering.
 - [x] (2026-12-01) `EP-M3` complete: `L-CANON-REFINES` and `L-CANON-INJECTIVE`
   and `L-CANON-SHAPE` are proved. `make verus` reports 106 verified with 0
-  errors for the canonical entry point, and `make verus-controls` rejects 26
+  errors for the canonical entry point, and `make verus-controls` rejects 27
   mutations across the four proofs, including the new rule-separator control.
 - [x] (2026-12-01) `EP-M4` complete: ADR 0008 accepted, ADR 0005 amended, and
   the technical design, developer and user guides, repository layout,
@@ -740,6 +740,15 @@ The estimate behind these limits is in `Context and orientation`.
   refines D8's order only for documents the parser cannot represent, and the
   decoder's module documentation states it. Date/Author: 2026-12-01, revised
   2026-12-02, implementation agent.
+- D32. Decision: the executable counterpart of the baseline witness is a
+  test,
+  `tests/ingestion/bounds.rs::the_encoder_writes_the_witnessed_baseline_bytes`,
+  not a call from inside the proof. Rationale: Verus proof code cannot call an
+  executable function, so "the executable encoder on the baseline inside a
+  proof" is not expressible; the test runs the shipped encoder on the committed
+  rules and compares its bytes with the same literal the witness proves.
+  Together they pin the specification and the implementation to one document.
+  Date/Author: 2026-12-02, implementation agent.
 - D31. Decision: the plan's test-evidence list is delivered in
   `tests/ingestion/bounds.rs`, `tests/ingestion/properties/canonical.rs`, and
   `tests/ingestion/properties/source.rs`: constructor boundary tables, the

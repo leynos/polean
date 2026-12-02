@@ -80,6 +80,31 @@ fn the_maximum_policy_is_within_the_document_cap() {
     );
 }
 
+/// The executable encoder writes the witness's literal baseline bytes.
+///
+/// `verus/policy_canonical_witnesses.rs` proves the same bytes from the
+/// specification. This is the executable counterpart: the shipped encoder,
+/// given the committed fixture's rules, must produce them.
+#[test]
+fn the_encoder_writes_the_witnessed_baseline_bytes() {
+    let first = Rule::new(vec![Atom::SameTenant, Atom::WriteAction, Atom::AdminRole])
+        .expect("three atoms fit");
+    let second = Rule::new(vec![
+        Atom::SameTenant,
+        Atom::WriteAction,
+        Atom::OwnsResource,
+        Atom::Unlocked,
+    ])
+    .expect("four atoms fit");
+    let policy = Policy::new(vec![first, second]).expect("two rules fit");
+
+    assert_eq!(
+        policy.to_canonical_bytes().as_bytes(),
+        b"{\"profile\":\"polean.tenant-write.v0\",\"rules\":[[\"same_tenant\",\"write_action\",\"admin_role\"],[\"same_tenant\",\"write_action\",\"owns_resource\",\"unlocked\"]]}\n",
+        "the encoder writes the witnessed bytes"
+    );
+}
+
 /// The canonical bytes of every committed IR fixture.
 fn fixture_documents() -> Vec<(String, String)> {
     crate::support::IR_FIXTURES

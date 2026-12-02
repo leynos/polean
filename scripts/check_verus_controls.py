@@ -584,7 +584,8 @@ CONTROLS: tuple[Control, ...] = (
 """,
         replacement="""    // NEGATIVE CONTROL: the body brackets become empty. `[[a],[b]]` and
     // `[[a,b]]` then collide. Both the encoder and the specification read
-    // these constants, so refinement still holds.
+    // these constants, so refinement still holds; the first obligation to
+    // fail is whichever proof reads the constant first.
     pub const LBRACKET: [u8; 0] = [];
     /// The closing bracket of the rule list and of a rule body.
     pub const RBRACKET: [u8; 0] = [];
@@ -604,6 +605,21 @@ CONTROLS: tuple[Control, ...] = (
                     match parse_bodies_prefix(rest, (fuel - 1) as nat) {
 """,
         expects=("postcondition not satisfied", "policy_canonical_bodies.rs"),
+    ),
+    Control(
+        tree=POLICY_CANONICAL,
+        kind="spec",
+        name="body-parser-drops-atoms",
+        path=PROOF_DIR / "policy_canonical_bodies.rs",
+        anchor="""                        Some((atoms, tail)) => Some((seq![atom] + atoms, tail)),
+""",
+        replacement="""                        // NEGATIVE CONTROL: the parser drops the atom it read.
+                        // Only the inversion lemmas read this parser, so this
+                        // isolates the injectivity chain from the shape and
+                        // witness proofs.
+                        Some((atoms, tail)) => Some((atoms, tail)),
+""",
+        expects=("assertion failed", "policy_canonical_bodies.rs"),
     ),
 )
 
