@@ -145,24 +145,60 @@ proptest! {
         }
     }
 
-    /// A single-byte mutation either decodes or fails closed, and the strict
-    /// reader accepts only bytes it would re-encode to.
+    /// A typed mutation of a valid document produces its expected fault.
+    ///
+    /// Each arm is a mutation whose class is known from the document alone, so
+    /// a decoder that rejected every input, or accepted every input, would
+    /// fail rather than pass vacuously.
     #[test]
-    fn a_mutated_document_fails_closed(
+    fn a_typed_mutation_produces_its_expected_fault(
         policy in policy(),
-        index in any::<prop::sample::Index>(),
-        replacement in any::<u8>(),
+        choice in 0_usize..5,
     ) {
-        let mut bytes = policy.to_canonical_bytes().into_bytes();
-        let position = index.index(bytes.len());
-        let Some(slot) = bytes.get_mut(position) else {
-            return Ok(());
+        let canonical = policy.to_canonical_bytes();
+        let text = String::from_utf8(canonical.as_bytes().to_vec())
+            .expect("canonical bytes are UTF-8");
+        let profile = "\"profile\":\"polean.tenant-write.v0\"";
+        let bytes = match choice {
+            0 => {
+                // Dropping the footer leaves the rule list unterminated.
+                let mut bytes = canonical.as_bytes().to_vec();
+                let _ = bytes.pop();
+                let _ = bytes.pop();
+                let _ = bytes.pop();
+                bytes
+            }
+            1 => text.replacen(profile, &format!("{profile},{profile}"), 1).into_bytes(),
+            2 => text.replacen('}', ",\"extra\":1}", 1).into_bytes(),
+            3 => text
+                .replacen(
+                    "\"profile\":\"polean.tenant-write.v0\"",
+                    "\"profile\":\"polean.other.v0\"",
+                    1,
+                )
+                .into_bytes(),
+            _ => text.replacen('{', "{\"extra\":1,", 1).into_bytes(),
         };
-        *slot = replacement;
-
-        if let Ok(decoded) = Policy::from_canonical_bytes(&bytes) {
-            let again = decoded.to_canonical_bytes();
-            prop_assert_eq!(again.as_bytes(), bytes.as_slice());
+        let outcome = Policy::from_json_slice(&bytes);
+        match choice {
+            0 => {
+                let is_json = matches!(outcome, Err(polean::ir::DecodeError::Json { .. }));
+                prop_assert!(is_json, "a truncated document is a JSON fault");
+            },
+            1 => prop_assert_eq!(
+                outcome,
+                Err(polean::ir::DecodeError::DuplicateField(
+                    polean::ir::Field::Profile
+                ))
+            ),
+            2 | 4 => prop_assert_eq!(
+                outcome,
+                Err(polean::ir::DecodeError::UnknownField)
+            ),
+            _ => prop_assert_eq!(
+                outcome,
+                Err(polean::ir::DecodeError::WrongProfile)
+            ),
         }
     }
 
@@ -189,6 +225,8 @@ fn the_generator_reaches_both_bounds() {
     let mut runner = TestRunner::deterministic();
     let mut saw_empty = false;
     let mut saw_full = false;
+    let mut saw_one_atom = false;
+    let mut saw_sixteen_atoms = false;
     for _ in 0..512 {
         let policy = policy()
             .new_tree(&mut runner)
@@ -196,10 +234,19 @@ fn the_generator_reaches_both_bounds() {
             .current();
         saw_empty |= policy.rules().is_empty();
         saw_full |= policy.rules().len() == 16;
+        for rule in policy.rules() {
+            saw_one_atom |= rule.atoms().len() == 1;
+            saw_sixteen_atoms |= rule.atoms().len() == 16;
+        }
     }
 
     assert!(saw_empty, "the generator must reach the zero-rule policy");
     assert!(saw_full, "the generator must reach the sixteen-rule policy");
+    assert!(saw_one_atom, "the generator must reach a one-atom body");
+    assert!(
+        saw_sixteen_atoms,
+        "the generator must reach a sixteen-atom body"
+    );
 }
 
 #[test]

@@ -58,7 +58,7 @@ proptest! {
         let expected = PolicySource::from_bytes(bytes.clone())
             .expect("a short UTF-8 source fits the profile");
 
-        for chunk in chunks {
+        for chunk in std::iter::once(1).chain(chunks) {
             let reader = ChunkedInterrupting::new(bytes.clone(), chunk);
             let source = PolicySource::read_from(reader).expect("the source fits");
             prop_assert_eq!(source.as_bytes(), expected.as_bytes());

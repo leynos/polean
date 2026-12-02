@@ -26,3 +26,18 @@ Feature: Policy sources and IR are ingested without losing their meaning
     Given a policy source with a NUL byte at offset 20
     When the source is ingested from bytes
     Then ingestion fails with a NUL byte at offset 20
+
+  Scenario: The committed baseline document decodes to its two rules
+    Given the canonical document of the committed baseline policy
+    When the document is decoded
+    Then the policy holds two rules
+
+  Scenario: A document with no rules decodes to the zero-rule policy
+    Given a canonical document with an empty rules array
+    When the document is decoded
+    Then the policy holds no rules
+
+  Scenario: A document with an empty rule body is rejected
+    Given a document whose first rule body is empty
+    When the document is decoded
+    Then decoding fails because a rule body is empty

@@ -32,7 +32,10 @@ mod fixture {
 }
 
 pub use fixture::state;
-use polean::source::{PolicySource, SourceError};
+use polean::{
+    ir::{DecodeError, Policy},
+    source::{PolicySource, SourceError},
+};
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, scenario, then, when};
 
@@ -57,6 +60,10 @@ struct IngestionState {
     delivered: Slot<std::rc::Rc<std::cell::Cell<usize>>>,
     /// What ingestion returned.
     outcome: Slot<Result<PolicySource, SourceError>>,
+    /// The IR document a scenario decodes, when it has one.
+    document: Slot<Vec<u8>>,
+    /// What decoding returned.
+    decoded: Slot<Result<Policy, DecodeError>>,
 }
 
 /// A source of exactly `length` valid UTF-8 bytes.
@@ -259,3 +266,99 @@ fn malformed_utf8_is_refused(#[from(state)] _state: IngestionState) {}
     name = "A NUL byte is rejected with its offset"
 )]
 fn nul_is_refused(#[from(state)] _state: IngestionState) {}
+
+/// The canonical document of the committed baseline policy.
+#[given("the canonical document of the committed baseline policy")]
+fn baseline_document(state: &IngestionState) {
+    let bytes = crate::support::fixture_bytes("examples/tenant-write/policy.json")
+        .expect("the fixture is readable");
+    let policy = Policy::from_json_slice(&bytes).expect("the fixture decodes");
+    state.document.set(policy.to_canonical_bytes().into_bytes());
+}
+
+/// A canonical document whose rules array is empty.
+#[given("a canonical document with an empty rules array")]
+fn empty_rules_document(state: &IngestionState) {
+    let policy = Policy::new(Vec::new()).expect("zero rules is valid");
+    state.document.set(policy.to_canonical_bytes().into_bytes());
+}
+
+/// A document whose first rule body is empty, which the profile forbids.
+#[given("a document whose first rule body is empty")]
+fn empty_body_document(state: &IngestionState) {
+    state
+        .document
+        .set(br#"{"profile":"polean.tenant-write.v0","rules":[[]]}"#.to_vec());
+}
+
+/// Decode the recorded document through the general decoder.
+#[when("the document is decoded")]
+fn decode_document(state: &IngestionState) -> Result<(), String> {
+    let document = state
+        .document
+        .with_ref(Clone::clone)
+        .ok_or_else(|| "no document was recorded".to_owned())?;
+    state.decoded.set(Policy::from_json_slice(&document));
+    Ok(())
+}
+
+/// The recorded decode outcome.
+fn with_decoded<T>(
+    state: &IngestionState,
+    inspect: impl FnOnce(&Result<Policy, DecodeError>) -> T,
+) -> Result<T, String> {
+    state
+        .decoded
+        .with_ref(inspect)
+        .ok_or_else(|| "decoding never ran".to_owned())
+}
+
+/// The decoded policy holds two rules.
+#[then("the policy holds two rules")]
+fn policy_holds_two_rules(state: &IngestionState) -> Result<(), String> {
+    with_decoded(state, |outcome| match outcome {
+        Ok(policy) if policy.rules().len() == 2 => Ok(()),
+        Ok(policy) => Err(format!("the policy holds {} rules", policy.rules().len())),
+        Err(error) => Err(format!("decoding failed: {error}")),
+    })?
+}
+
+/// The decoded policy holds no rules.
+#[then("the policy holds no rules")]
+fn policy_holds_no_rules(state: &IngestionState) -> Result<(), String> {
+    with_decoded(state, |outcome| match outcome {
+        Ok(policy) if policy.rules().is_empty() => Ok(()),
+        Ok(policy) => Err(format!("the policy holds {} rules", policy.rules().len())),
+        Err(error) => Err(format!("decoding failed: {error}")),
+    })?
+}
+
+/// Decoding failed because a rule body is empty.
+#[then("decoding fails because a rule body is empty")]
+fn decoding_reports_an_empty_body(state: &IngestionState) -> Result<(), String> {
+    with_decoded(state, |outcome| match outcome {
+        Err(DecodeError::EmptyBody { rule: 0 }) => Ok(()),
+        other => Err(format!("expected an empty body, got {other:?}")),
+    })?
+}
+
+/// The committed baseline document decodes to its two rules.
+#[scenario(
+    path = "tests/ingestion/features/policy_ingestion.feature",
+    name = "The committed baseline document decodes to its two rules"
+)]
+fn the_baseline_document_decodes(#[from(state)] _state: IngestionState) {}
+
+/// A document with no rules decodes to the zero-rule policy.
+#[scenario(
+    path = "tests/ingestion/features/policy_ingestion.feature",
+    name = "A document with no rules decodes to the zero-rule policy"
+)]
+fn the_zero_rule_document_decodes(#[from(state)] _state: IngestionState) {}
+
+/// A document with an empty rule body is rejected.
+#[scenario(
+    path = "tests/ingestion/features/policy_ingestion.feature",
+    name = "A document with an empty rule body is rejected"
+)]
+fn an_empty_body_is_refused(#[from(state)] _state: IngestionState) {}

@@ -749,6 +749,15 @@ The estimate behind these limits is in `Context and orientation`.
   rules and compares its bytes with the same literal the witness proves.
   Together they pin the specification and the implementation to one document.
   Date/Author: 2026-12-02, implementation agent.
+- D33. Decision: the delivered code exceeds the plan's 8,000-line overall
+  budget once the Verus proof files are counted (about 6.4 kloc across `src/`,
+  `tests/ingestion/`, and `verus/`; the budget predates the decision to verify
+  the encoder where it ships, D17). Rationale: the budget's tolerance names
+  code, and the proof is a specification artefact the plan itself requires in
+  three separate obligations; excluding it would make the measurement
+  incomparable, so it is recorded as an overrun with its cause rather than
+  trimmed. No file exceeds the module guideline except the proof files D24
+  already records. Date/Author: 2026-12-02, implementation agent.
 - D31. Decision: the plan's test-evidence list is delivered in
   `tests/ingestion/bounds.rs`, `tests/ingestion/properties/canonical.rs`, and
   `tests/ingestion/properties/source.rs`: constructor boundary tables, the
@@ -823,6 +832,19 @@ milestone's prose (the forbidden-construct scan) is easy to miss when the
 milestone's headline is the proof; the plan's own checklist should be read as a
 checklist. And a line budget is only a budget if the measurement is taken at
 the milestone boundary — EP-M1's overrun surfaced at EP-M4.
+
+**Measurements at delivery.** Against the merge base `7439725`: 2,737 net lines
+under `src/` (EP-M1 and EP-M2), 1,426 under `tests/ingestion/`, 2,236 under
+`verus/` (EP-M3), and 2,640 added and 79 removed under `docs/` (EP-M4). The
+overall 8,000-line code limit is exceeded once the proof files are counted with
+the production code; D33 records the decision.
+
+**Seeded-fault evidence.** Each check was disabled during development and the
+corresponding test failed, then the check was restored: the NUL refusal, the
+UTF-8 check, the size cap, the duplicate-key scan, the unknown-field scan, the
+empty-body refusal, the atom bound, the rule bound, the strict reader's byte
+comparison, and the canonical encoder's final line feed. The proof's
+sensitivity is carried by the 27 negative controls rather than by seeding.
 
 **Residual gaps, recorded rather than closed.** D24 and D25 record the proof
 layout and the theorem's hypotheses. D26 to D28 record the budget overrun, the
