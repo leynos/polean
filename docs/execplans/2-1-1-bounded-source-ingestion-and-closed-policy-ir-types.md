@@ -663,10 +663,12 @@ The estimate behind these limits is in `Context and orientation`.
   the shipped encoder all concern one description of the tokens, with no tested
   bridge to trust. The negative controls (c) and (d) change a kernel constant
   and so change the encoder and the specification together, which is what makes
-  them fail through injectivity alone. A comment on the constants and a test in
-  `src/ir/tests.rs` record the form, because reverting one constant to a
-  byte-string literal would silently make its proof unprovable. Date/Author:
-  2026-11-24, implementation agent.
+  them catch a wrong constant that refinement alone cannot. They do not fail
+  through injectivity alone: the first obligation to reject them is the shape
+  proof and the empty-document witness, and D30 records that. A comment on the
+  constants and a test in `src/ir/tests.rs` record the form, because reverting
+  one constant to a byte-string literal would silently make its proof
+  unprovable. Date/Author: 2026-11-24, implementation agent.
 - D23. Decision: the suite's timeout policy is carried in a separate layer
   beneath this branch, not in this plan's diff. The layer
   (`relax-nextest-timeouts-for-contended-builds`, PR #67, stacked under PR #52)
@@ -831,15 +833,15 @@ milestone's headline is the proof; the plan's own checklist should be read as a
 checklist. And a line budget is only a budget if the measurement is taken at
 the milestone boundary — EP-M1's overrun surfaced at EP-M4.
 
-**Measurements at delivery.** Against the merge base `7439725`, under the
-plan's accounting rule (every non-documentation `numstat` line, snapshots and
-the ExecPlan excluded): 7,076 net code lines, so the overall 8,000-line limit
-is met. By milestone, under the same rule that produced the budgets: EP-M1 is
-1,477 lines including its tests — over its 1,400-line budget, recorded as an
-overrun in D26, not met — and its `src/` share alone is 803; EP-M2 is 1,916
-(`src/ir/`); EP-M3 is 2,236 (`verus/`); EP-M4 is 415 added and 79 removed
-(`docs/`, excluding this plan). `tests/ingestion/` is 1,574 lines excluding
-snapshots.
+**Measurements at delivery** at head `656d437`. Against the merge base
+`7439725`, under the plan's accounting rule (every non-documentation `numstat`
+line, snapshots and the ExecPlan excluded): 7,099 net code lines, so the
+overall 8,000-line limit is met. By milestone, under the same rule that
+produced the budgets: EP-M1 is 1,477 lines including its tests — over its
+1,400-line budget, recorded as an overrun in D26, not met — and its `src/`
+share alone is 803; EP-M2 is 1,916 (`src/ir/`); EP-M3 is 2,236 (`verus/`);
+EP-M4 is 415 added and 79 removed (`docs/`, excluding this plan).
+`tests/ingestion/` is 1,583 lines excluding snapshots.
 
 **Decoder class coverage.** The deterministic table in `src/ir/decode/tests.rs`
 exercises one input per rejection class, including the classes a generated
@@ -1479,8 +1481,11 @@ names fails a test.
 - INV-DECODE-REJECTS.
   - Method: an `rstest` table with one named row per Table 1 class and per D8
     precedence pair (for example, a duplicate `profile` whose second value is
-    a number must give `DuplicateField`). Property tests mutate a valid
-    document into each class.
+    a number must give `DuplicateField`). The table covers one input per
+    class, including the classes a generated policy cannot reach by string
+    surgery; the property adds a generated-policy route for the classes that
+    are reachable that way and asserts the unmutated document decodes first.
+    Neither alone covers every class; together they do.
   - Edge rows:
     - an escaped key `"profile"`;
     - an escaped duplicate;

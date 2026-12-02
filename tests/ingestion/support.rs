@@ -28,6 +28,8 @@ pub struct ChunkedInterrupting {
     chunk: usize,
     /// Whether the interruption for the next call has been reported.
     interrupted: bool,
+    /// How many interruptions the reader has reported.
+    interruptions: usize,
 }
 
 impl ChunkedInterrupting {
@@ -39,8 +41,13 @@ impl ChunkedInterrupting {
             bytes,
             chunk: chunk.max(1),
             interrupted: false,
+            interruptions: 0,
         }
     }
+
+    /// How many interruptions the reader has reported so far.
+    #[must_use]
+    pub fn interruptions(&self) -> usize { self.interruptions }
 }
 
 impl Read for ChunkedInterrupting {
@@ -50,6 +57,7 @@ impl Read for ChunkedInterrupting {
         }
         if !self.interrupted {
             self.interrupted = true;
+            self.interruptions += 1;
             return Err(io::Error::from(io::ErrorKind::Interrupted));
         }
         self.interrupted = false;

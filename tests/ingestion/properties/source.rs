@@ -41,14 +41,19 @@ proptest! {
         let expected = PolicySource::from_bytes(bytes.clone())
             .expect("the source is within the cap");
 
-        // Test the generated chunk size and a one-byte one; the reader reports
-        // `Interrupted` before every successful read, so both runs exercise the
-        // retry as well as the chunking.
+        // Test the generated chunk size and a one-byte one. The reader reports
+        // `Interrupted` before every successful read; each non-empty run must
+        // therefore observe at least one, and an empty run observes none.
         for size in [chunk, 1] {
-            let reader = ChunkedInterrupting::new(bytes.clone(), size);
-            let source = PolicySource::read_from(reader).expect("the source fits");
+            let mut reader = ChunkedInterrupting::new(bytes.clone(), size);
+            let source = PolicySource::read_from(&mut reader).expect("the source fits");
 
             prop_assert_eq!(source.as_bytes(), expected.as_bytes());
+            if bytes.is_empty() {
+                prop_assert_eq!(reader.interruptions(), 0, "an empty source reads nothing");
+            } else {
+                prop_assert!(reader.interruptions() >= 1, "every read is retried");
+            }
         }
     }
 
