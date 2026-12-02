@@ -121,6 +121,20 @@ def test_a_raw_string_is_not_code(tmp_path: Path) -> None:
     assert controls.scan_tree(tmp_path, tree) == []
 
 
+def test_a_block_comment_between_tokens_does_not_hide_a_construct(
+    tmp_path: Path,
+) -> None:
+    """The comment is blanked to spaces, so `\\s*` still bridges the gap."""
+    source = tmp_path / "proof.rs"
+    source.write_text("assume/* why */(false);\n", encoding="utf-8")
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+    assert "assume or admit" in findings[0]
+
+
 def test_a_block_comment_hides_its_contents(tmp_path: Path) -> None:
     """A forbidden word inside a block comment is text, and blocks nest."""
     source = tmp_path / "proof.rs"
