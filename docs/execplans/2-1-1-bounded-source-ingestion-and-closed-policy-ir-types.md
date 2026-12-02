@@ -832,15 +832,24 @@ checklist. And a line budget is only a budget if the measurement is taken at
 the milestone boundary — EP-M1's overrun surfaced at EP-M4.
 
 **Measurements at delivery.** Against the merge base `7439725`, under the
-plan's accounting rule (every non-documentation line; the ExecPlan itself
-excluded from the documentation figure): 7,167 added and 26 removed across
-`src/`, `tests/`, `verus/`, `scripts/`, `tools/`, and the workflow files —
-7,141 net, within the 8,000-line limit. Excluding the proof files, the same
-rule gives 4,931 added and 26 removed, 4,905 net. By milestone: EP-M1 is 803
-lines (`src/profile.rs`, `src/bounded/`, `src/source/`), EP-M2 is 1,916
-(`src/ir/`), EP-M3 is 2,236 (`verus/`), and EP-M4 is 415 added and 79 removed
-(`docs/`, excluding this plan). `tests/ingestion/` is 1,642 lines. Every
-milestone and the overall limit are met.
+plan's accounting rule (every non-documentation `numstat` line, snapshots and
+the ExecPlan excluded): 7,076 net code lines, so the overall 8,000-line limit
+is met. By milestone, under the same rule that produced the budgets: EP-M1 is
+1,477 lines including its tests — over its 1,400-line budget, recorded as an
+overrun in D26, not met — and its `src/` share alone is 803; EP-M2 is 1,916
+(`src/ir/`); EP-M3 is 2,236 (`verus/`); EP-M4 is 415 added and 79 removed
+(`docs/`, excluding this plan). `tests/ingestion/` is 1,574 lines excluding
+snapshots.
+
+**Decoder class coverage.** The deterministic table in `src/ir/decode/tests.rs`
+exercises one input per rejection class, including the classes a generated
+policy cannot reach by string surgery (a rule that is not an array, an atom
+that is not a string, an unknown atom, the rule and atom bounds, and the strict
+reader's `NonCanonical`). The property in
+`tests/ingestion/properties/canonical.rs` adds a generated-policy route for the
+classes that are reachable that way and asserts the unmutated document decodes
+first. Neither alone covers every class; together they do, and the property
+does not claim the table's classes.
 
 **Seeded-fault evidence.** Each check was disabled during development and the
 corresponding test failed, then the check was restored: the NUL refusal, the
@@ -1417,21 +1426,22 @@ names fails a test.
   - Evidence: `make verus` reports 0 errors for every entry point and every
     control rejected.
   - Non-vacuity, witnesses: the witnesses prove that `render` of the empty
-    policy and of the baseline policy equal concrete literal byte sequences.
-    They also call the executable encoder on the baseline inside a proof, so
-    the specification is the intended one and refinement is exercised on a
-    real value.
+    policy and of the committed baseline policy equal concrete literal byte
+    sequences. The executable encoder is run on the same rules by
+    `tests/ingestion/bounds.rs`, because a Verus proof function cannot call an
+    executable function (D32).
   - Non-vacuity, controls: each of these must be rejected by Verus.
     - (a) The kernel omits the comma between atoms, with the specification
       unchanged. Refinement must fail, naming the encoder's postcondition.
     - (b) The kernel omits the final line feed. Refinement must fail.
     - (c) The kernel constant for `unlocked`'s name is changed to `locked`'s
       bytes. This is one edit, read by both the encoder and the
-      specification, so refinement still holds. Injectivity must fail in
-      `injective.rs`.
+      specification, so refinement still holds. The mutation must be rejected;
+      D30 records that the first failing obligation is the shape proof.
     - (d) The body bracket constants become empty, changing both encoder and
-      specification. `[[a],[b]]` and `[[a,b]]` then collide, and injectivity
-      must fail in `injective.rs`.
+      specification. `[[a],[b]]` and `[[a,b]]` then collide. The mutation must
+      be rejected; D30 records that the first failing obligation is the
+      empty-document witness.
 
     Controls (c) and (d) show that the encoder and specification share the
     token constants, so refinement alone cannot catch a wrong constant. They

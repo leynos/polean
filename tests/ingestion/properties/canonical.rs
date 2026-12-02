@@ -97,6 +97,10 @@ proptest! {
         let expected = compact(&policy);
 
         prop_assert_eq!(canonical.as_bytes(), expected.as_slice());
+        prop_assert!(
+            canonical.as_bytes().len() <= 4_175,
+            "every generated policy fits the documented maximum"
+        );
         let decoded = Policy::from_json_slice(canonical.as_bytes());
 
         prop_assert_eq!(decoded, Ok(policy));
