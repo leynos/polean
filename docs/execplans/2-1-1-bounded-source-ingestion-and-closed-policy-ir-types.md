@@ -1405,8 +1405,11 @@ names fails a test.
     returns random chunk sizes and injects `Interrupted`. A fixed row covers
     100 bytes followed by `Err(Other)`, which must give `Read`.
   - Oracle: `from_bytes` on the same bytes.
-  - Non-vacuity: assert that each run produces at least one chunk of size 1
-    and one `Interrupted`. A seeded fault that drops a chunk must fail.
+  - Non-vacuity: every run reads with both the generated chunk size and a
+    one-byte chunk, and asserts at least one `Interrupted` for a non-empty
+    source and none for an empty one, which reads nothing. A seeded fault that
+    drops a chunk must fail; the dropped-chunk fault was run and both chunking
+    properties failed.
 - INV-IR-WF.
   - Method: `rstest` tables at 0, 1, 16, and 17 rules, and at 0, 1, 16, and
     17 atoms.
