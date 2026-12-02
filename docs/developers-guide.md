@@ -412,13 +412,16 @@ fixture pass: the profile is the specification, and the design check and the
 record both depend on it staying fixed.
 
 `make install-verus` installs the Verus release and Z3 solver pinned in
-`tools/verus/`, digest-checked. `make verus` runs three proof entry points:
+`tools/verus/`, digest-checked. `make verus` runs four proof entry points:
 `verus/admission_recognizer.rs`, which compiles the recognizer kernel through
 `#[path]`, `verus/audit_settlement.rs`, which compiles the settlement decision
-through `#[path]`, and `verus/boundary_capture.rs`, which compiles the
-execution boundary's stream-capture kernel through `#[path]`. It then replays
-the negative controls that `scripts/check_verus_controls.py` holds. Each
-control requires a non-zero Verus exit, an error, and the expected output
+through `#[path]`, `verus/boundary_capture.rs`, which compiles the execution
+boundary's stream-capture kernel through `#[path]`, and
+`verus/policy_canonical.rs`, which compiles the canonical IR encoder in
+`src/ir/model/` through `#[path]`. Before running them it scans every proof
+tree's Rust sources for forbidden constructs, and afterwards it replays the
+twenty-seven negative controls that `scripts/check_verus_controls.py` holds.
+Each control requires a non-zero Verus exit, an error, and the expected output
 substrings, and each substring is searched for independently over the combined
 output. A passing control shows that its edit was detected and that the
 expected failure kind and source path appear somewhere; it does not show that
@@ -426,14 +429,21 @@ the intended obligation rejected the defect. `make verus` is on-demand:
 `make all` needs no solver, network connection, or several gigabytes of disk
 for Verus, while the separate proofs workflow runs the same target in CI. The
 recognizer proof establishes the kernel's byte-level soundness for sources of
-any length. Its completeness result is stated only for a canonical-token
-predicate, which is a sufficient condition for a successful recognition rather
-than a characterization of every input it accepts. The settlement proof
-establishes what acceptance means for a report settlement is given; it does not
-establish that the worker told the truth. Neither proof establishes that the
-AST walk maps Regorus faithfully, that the renderer chooses the right tokens,
-or that Rego means what the model means. Those remain tested or open as the
-record describes.
+any length; its completeness result is stated only for a canonical-token
+predicate, a sufficient condition rather than a characterization of every
+accepted input. The settlement proof establishes what acceptance means for a
+report settlement is given; it does not establish that the worker told the
+truth. The capture proof establishes that the stream capture keeps at most the
+cap, keeps the stream's first bytes, and trips exactly when the stream is
+longer. The canonical-encoding proof establishes that `src/ir/model/`'s encoder
+returns exactly `render`, that the encoding is injective over every atom
+sequence, and that the document's byte vocabulary is fixed.
+
+None of the four establishes that the AST walk maps Regorus faithfully, that
+the renderer chooses the right tokens, or that Rego means what the model means.
+The canonical-encoding proof in particular concerns canonical IR bytes only: it
+does not establish Rego admission, translation, or runtime agreement. Those
+remain tested or open as the record describes.
 
 ## The execution-boundary probe (1.2.4)
 

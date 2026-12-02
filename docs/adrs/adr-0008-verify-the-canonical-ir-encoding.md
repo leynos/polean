@@ -64,7 +64,7 @@ so a specification that described the wrong bytes could not satisfy the
 universal theorems.
 
 `make verus` reports 106 verified with 0 errors for this entry point, and two
-body controls and four specification controls are rejected at their named
+body controls and six specification controls are rejected at their named
 obligations.
 
 ### Production dependencies
@@ -104,6 +104,13 @@ in document order, missing fields, the `profile` value, the `rules` value, then
 each rule and each atom in order. Two passes are needed because `serde_json`
 reports a wrong type where it meets it, so a single typed pass cannot give that
 order.
+
+One exception is recorded as D29 in the ExecPlan. A value the pinned parser
+cannot represent at all — an out-of-range number in a typed field, or an
+unpaired surrogate — is reported as `DecodeError::Json`, because no typed value
+is ever produced. An unknown field's value is skipped lexically instead, so a
+key fault there still wins. Both paths fail closed, and the decoder's module
+documentation states the rule.
 
 Escaped spellings are refused, not unescaped and compared: the profile's
 identifiers are fixed ASCII and no consumer needs escapes.

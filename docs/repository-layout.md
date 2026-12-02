@@ -90,8 +90,8 @@ production admission. They are not part of the E0 toolchain tuple in
 `toolchain-pins.json`, the installed release under `.verus/` is untracked, and
 `make verus` is a proof check run by `proofs.yml` rather than a commit gate.
 The admission spike in `tests/admission/` is test-only: its IR is a throwaway
-type, and production ingestion and admission remain roadmap 2.1.1 and 2.1.2
-work.
+type. Roadmap 2.1.1 delivered production ingestion and the policy IR;
+production admission remains roadmap 2.1.2 work.
 
 `tests/toolchain/boundary/` is the 1.2.4 execution-boundary probe, not the
 product's supervisor. It is test-only, it starts real systemd scopes and

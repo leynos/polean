@@ -121,6 +121,29 @@ def test_a_raw_string_is_not_code(tmp_path: Path) -> None:
     assert controls.scan_tree(tmp_path, tree) == []
 
 
+def test_a_block_comment_hides_its_contents(tmp_path: Path) -> None:
+    """A forbidden word inside a block comment is text, and blocks nest."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "/* outer /* inner */ assume(false) */\nfn body() {}\n",
+        encoding="utf-8",
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    assert controls.scan_tree(tmp_path, tree) == []
+
+
+def test_a_construct_after_a_block_comment_is_reported(tmp_path: Path) -> None:
+    """Closing a block comment returns the scanner to code."""
+    source = tmp_path / "proof.rs"
+    source.write_text("/* note */ assume(false);\n", encoding="utf-8")
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+
+
 def test_a_verifier_external_escape_is_reported(tmp_path: Path) -> None:
     """`#[verifier::external_body]` moves a body outside the kernel."""
     source = tmp_path / "proof.rs"

@@ -7,9 +7,12 @@
 //! not as a re-rendering of the same constants, so it cannot agree with a
 //! wrong specification by construction.
 //!
-//! The baseline witness also exercises refinement on a real value: its
-//! hypothesis names the atoms the executable encoder is given in
-//! `tests/ingestion/properties/canonical.rs`.
+//! These witnesses establish the specification equality. The executable
+//! encoder is exercised separately by
+//! `tests/ingestion/bounds.rs`'s
+//! `the_encoder_writes_the_witnessed_baseline_bytes`, which runs the shipped
+//! encoder on the same rules and compares the bytes; a proof function cannot
+//! call it.
 
 use vstd::prelude::*;
 

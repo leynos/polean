@@ -15,10 +15,13 @@
 //! # Shape
 //!
 //! `parse_quoted` reads one quoted atom; `parse_atoms` reads a comma-separated
-//! run of them; `parse_body` wraps that in brackets; `parse_rules` reads a
-//! comma-separated run of bodies; and `parse_render` strips the fixed header
-//! and requires the fixed footer. `parse_render(render(p)) = Some(p)` for every
-//! policy, so `render` is injective.
+//! run of them; `parse_body` wraps that in brackets; `parse_rule_list` and
+//! `parse_rule_list_prefix` read a comma-separated run of bodies; and
+//! `parse_render` strips the fixed header and requires the fixed footer.
+//! `parse_render(render(p), fuel) = Some(rule bodies)` when `fuel` covers the
+//! rule count and every body is non-empty; it may return `None` otherwise,
+//! including for one `Locked` rule with zero fuel. The body-level grammar in
+//! `policy_canonical_bodies.rs` removes the non-emptiness condition.
 
 use vstd::prelude::*;
 

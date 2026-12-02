@@ -146,7 +146,8 @@ first source-bound demonstration. See technical-design.md §§4–6.
     with the profile's rule and atom bounds. The encoder is verified where it
     ships: `make verus` reports 106 obligations for the canonical entry point,
     covering refinement, injectivity over every atom sequence, and the
-    document's byte shape, with six negative controls and two concrete
+    document's byte shape, with eight negative controls for that entry point and
+    two concrete
     witnesses. The
     general decoder accepts any JSON layout; the strict reader accepts only the
     canonical bytes and is the only decoder an evidence path may use. There is

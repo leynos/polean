@@ -757,59 +757,101 @@ RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')
 CHAR_LITERAL = re.compile(r"'(?:\\.|[^'\\])'")
 
 
-def strip_comments(text: str) -> str:
-    """Blank `//` comments and literal contents, keeping line numbers.
+def _blank(fragment: str) -> str:
+    """Replace a literal's or comment's contents with spaces, keeping newlines."""
+    return "".join("\n" if character == "\n" else " " for character in fragment)
 
-    A `//` inside a string or a raw string does not begin a comment, a `"` in a
-    character literal does not open a string, and a forbidden word inside any
-    literal is not code. Tracking all three keeps the scan from being fooled in
-    either direction: `let marker = "//"; assume(false);` must still report the
-    `assume`, and a doc string that names one must not.
+
+def _consume_line_comment(text: str, index: int) -> int:
+    """Return the index just past the line comment starting at `index`."""
+    stop = text.find("\n", index)
+    return len(text) if stop == -1 else stop
+
+
+def _consume_block_comment(text: str, index: int) -> int:
+    """Return the index just past the possibly nested block comment at `index`."""
+    depth = 0
+    cursor = index
+    while cursor < len(text):
+        if text.startswith("/*", cursor):
+            depth += 1
+            cursor += 2
+            continue
+        if text.startswith("*/", cursor):
+            depth -= 1
+            cursor += 2
+            if depth == 0:
+                return cursor
+            continue
+        cursor += 1
+    return len(text)
+
+
+def _consume_string(text: str, index: int) -> int:
+    """Return the index just past the string literal opening at `index`."""
+    cursor = index + 1
+    while cursor < len(text):
+        if text[cursor] == "\\" and cursor + 1 < len(text):
+            cursor += 2
+            continue
+        cursor += 1
+        if text[cursor - 1] == '"':
+            return cursor
+    return len(text)
+
+
+def _consume_raw_string(text: str, index: int) -> int | None:
+    """Return the index past a raw string at `index`, or `None` if none starts."""
+    opening = RAW_PREFIX.match(text, index)
+    if not opening:
+        return None
+    closing = '"' + opening.group(1)
+    stop = text.find(closing, opening.end())
+    return len(text) if stop == -1 else stop + len(closing)
+
+
+def strip_comments(text: str) -> str:
+    """Blank comments and literal contents, keeping line numbers.
+
+    A `//` or `/*` inside a string or a raw string does not begin a comment, a
+    `"` in a character literal does not open a string, and a forbidden word
+    inside any literal or comment is not code. Block comments nest in Rust, so
+    the scanner counts depth. Every branch returns the index it stopped at, and
+    the loop below only dispatches and advances.
     """
     kept: list[str] = []
     index = 0
-    limit = len(text)
-    while index < limit:
-        raw = RAW_PREFIX.match(text, index)
-        if raw:
-            closing = '"' + raw.group(1)
-            stop = text.find(closing, raw.end())
-            stop = limit if stop == -1 else stop + len(closing)
+    while index < len(text):
+        raw = _consume_raw_string(text, index)
+        if raw is not None:
+            kept.append(_blank(text[index:raw]))
+            index = raw
+            continue
+        if text.startswith("//", index):
+            stop = _consume_line_comment(text, index)
+            kept.append(_blank(text[index:stop]))
+            index = stop
+            continue
+        if text.startswith("/*", index):
+            stop = _consume_block_comment(text, index)
             kept.append(_blank(text[index:stop]))
             index = stop
             continue
         character = text[index]
+        if character == '"':
+            stop = _consume_string(text, index)
+            kept.append(_blank(text[index:stop]))
+            index = stop
+            continue
         if character == "'":
             literal = CHAR_LITERAL.match(text, index)
             if literal:
                 kept.append(_blank(literal.group(0)))
                 index = literal.end()
                 continue
-        if character == "/" and text.startswith("//", index):
-            while index < limit and text[index] != "\n":
-                index += 1
-            continue
-        if character == '"':
-            stop = index + 1
-            while stop < limit:
-                if text[stop] == "\\" and stop + 1 < limit:
-                    stop += 2
-                    continue
-                if text[stop] == '"':
-                    stop += 1
-                    break
-                stop += 1
-            kept.append(_blank(text[index:stop]))
-            index = stop
-            continue
         kept.append(character)
         index += 1
     return "".join(kept)
-
-
-def _blank(fragment: str) -> str:
-    """Replace a literal's contents with spaces, keeping its line breaks."""
-    return "".join("\n" if character == "\n" else " " for character in fragment)
 
 
 def scan_source(path: Path, text: str) -> list[str]:

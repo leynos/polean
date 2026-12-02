@@ -749,15 +749,13 @@ The estimate behind these limits is in `Context and orientation`.
   rules and compares its bytes with the same literal the witness proves.
   Together they pin the specification and the implementation to one document.
   Date/Author: 2026-12-02, implementation agent.
-- D33. Decision: the delivered code exceeds the plan's 8,000-line overall
-  budget once the Verus proof files are counted (about 6.4 kloc across `src/`,
-  `tests/ingestion/`, and `verus/`; the budget predates the decision to verify
-  the encoder where it ships, D17). Rationale: the budget's tolerance names
-  code, and the proof is a specification artefact the plan itself requires in
-  three separate obligations; excluding it would make the measurement
-  incomparable, so it is recorded as an overrun with its cause rather than
-  trimmed. No file exceeds the module guideline except the proof files D24
-  already records. Date/Author: 2026-12-02, implementation agent.
+- D33. Withdrawn on 2026-12-02. Decision at the time: the delivered code
+  exceeded the plan's 8,000-line budget once the proof files were counted.
+  Re-measurement against the merge base under the plan's accounting rule (every
+  non-documentation line) gives 7,141 net, and 4,905 net without the proof
+  files, so the limit is met; the earlier figure was an arithmetic error that
+  summed subsets without the tooling and test files. The measurements above
+  supersede this entry. Date/Author: 2026-12-02, implementation agent.
 - D31. Decision: the plan's test-evidence list is delivered in
   `tests/ingestion/bounds.rs`, `tests/ingestion/properties/canonical.rs`, and
   `tests/ingestion/properties/source.rs`: constructor boundary tables, the
@@ -833,12 +831,16 @@ milestone's headline is the proof; the plan's own checklist should be read as a
 checklist. And a line budget is only a budget if the measurement is taken at
 the milestone boundary — EP-M1's overrun surfaced at EP-M4.
 
-**Measurements at delivery.** Against the merge base `7439725`: EP-M1 is 803
+**Measurements at delivery.** Against the merge base `7439725`, under the
+plan's accounting rule (every non-documentation line; the ExecPlan itself
+excluded from the documentation figure): 7,167 added and 26 removed across
+`src/`, `tests/`, `verus/`, `scripts/`, `tools/`, and the workflow files —
+7,141 net, within the 8,000-line limit. Excluding the proof files, the same
+rule gives 4,931 added and 26 removed, 4,905 net. By milestone: EP-M1 is 803
 lines (`src/profile.rs`, `src/bounded/`, `src/source/`), EP-M2 is 1,916
-(`src/ir/`), EP-M3 is 2,236 (`verus/`), and EP-M4 is 2,640 added and 79 removed
-(`docs/`). `tests/ingestion/` is 1,426 lines. Each milestone's own budget is
-met; the overall 8,000-line code limit is exceeded once the proof files are
-counted with the production code, which D33 records.
+(`src/ir/`), EP-M3 is 2,236 (`verus/`), and EP-M4 is 415 added and 79 removed
+(`docs/`, excluding this plan). `tests/ingestion/` is 1,642 lines. Every
+milestone and the overall limit are met.
 
 **Seeded-fault evidence.** Each check was disabled during development and the
 corresponding test failed, then the check was restored: the NUL refusal, the

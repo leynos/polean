@@ -688,10 +688,13 @@ These are release obligations, not accomplished results.
 Beside V7 and V9, the canonical-encoding proof establishes a property neither
 row states: the map from a Polean policy to canonical IR bytes is injective. V7
 binds evidence to those bytes; V9 concerns the Rego printer and its re-import.
-The proof says that if two policies hash to the same canonical bytes, they are
-the same policy, so a digest cannot silently cover a policy that was never
-checked. It says nothing about whether either policy belongs to the profile,
-whether the Rego printer round-trips, or whether a runtime agrees.
+The proof says that two policies with the same canonical bytes are the same
+policy, so one byte sequence cannot silently encode a policy that was never
+checked. A digest of those bytes names one policy only if the hash does not
+collide; collision-freedom is a property of the hash, and V7's binding is what
+ties the digest to the policy actually checked. It says nothing about whether
+either policy belongs to the profile, whether the Rego printer round-trips, or
+whether a runtime agrees.
 
 The trust ledger must describe these boundaries even when every test passes.
 Test success never upgrades `trusted_frontend` to `proved_translation`.

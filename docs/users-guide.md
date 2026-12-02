@@ -106,8 +106,10 @@ exactly what a passing run proves, trusts, and leaves outside the theorem.
 As a Rust library, Polean ingests a policy source and represents a policy as a
 closed, canonically encoded IR. `polean::source::PolicySource` reads at most
 the profile's source budget from any reader, rejects invalid UTF-8 and NUL
-bytes, and hands on exactly the bytes it read. `polean::ir::Policy` holds up to
-sixteen rules of one to sixteen atoms, and
+bytes, and hands on exactly the bytes it read. Overflow detection reads one
+byte past the budget before rejecting, so a reader shared with the caller may
+advance by that byte even when ingestion fails. `polean::ir::Policy` holds up
+to sixteen rules of one to sixteen atoms, and
 `polean::ir::Policy::to_canonical_bytes` writes the canonical form.
 `Policy::from_json_slice` reads any JSON layout; `Policy::from_canonical_bytes`
 accepts only the canonical bytes and is the reader an evidence path must use.
