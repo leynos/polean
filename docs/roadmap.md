@@ -401,13 +401,16 @@ hiding changed source bytes. See technical-design.md §§2 and 7–8.
     claims, witnesses, observations, and result; incomplete publication cannot
     look complete. Symlinks, traversal, out-of-directory artefacts, and
     oversized data fail.
-- [ ] 4.1.3. Implement fresh `verify` against explicit source and claims.
+- [ ] 4.1.3. Implement fresh `verify` against explicit job inputs.
   - Requires 4.1.2 and 3.1.2.
   - See technical-design.md §§6.2–8; §10, V7; ../contracts/cli.txt.
-  - Success: verification snapshots explicit source, facts, and invariants,
-    reconstructs admission, compares bindings, regenerates fixed jobs, rechecks
-    roots/axioms, and reruns required observations. Submitted Lean, Lake,
-    `.olean`, native libraries, and plug-ins are never executed or imported.
+  - Success: verification receives the selected query, facts, quantified
+    domains, assumptions, invariants, and claims from explicit inputs, or
+    snapshots them from explicit sources, and compares each value with its
+    binding before regenerating the proof job. It reconstructs admission,
+    rechecks roots/axioms, and reruns required observations. Submitted Lean,
+    Lake, `.olean`, native libraries, and plug-ins are never executed or
+    imported.
 
 ### 4.2. Make settled verdicts depend on every required gate
 

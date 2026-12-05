@@ -75,7 +75,7 @@ consume such observations as supplied facts; the theorem then assumes their
 values without authenticating them. Pure built-ins need explicit versioned
 semantics before admission. Reproducibility within one evaluation does not
 establish purity: OPA's `time.now_ns` reads the clock even though calls in one
-query share a value. [R25]
+query share a value.[^1]
 
 “Arbitrary” describes the intended language and specification coverage. It does
 not promise that automatic proof search will settle every obligation.
@@ -221,7 +221,7 @@ Accept exactly one UTF-8 module with package `authz`, the single import
 `allow if { ... }` rules. Each rule contains one to 16 allowed comparisons.
 Zero rules represent the valid deny-all mutation. Accept normal whitespace and
 ordinary comments; reject metadata annotations rather than silently discard
-potentially meaningful annotation content.
+potentially meaningful annotation content.[^2]
 
 Only these expression forms are admitted:
 
@@ -235,7 +235,7 @@ Only these expression forms are admitted:
 | `input.resource.locked == false`                | `unlocked`      |
 
 Compare the parsed token kind and the exact canonical spelling, not source
-substrings and not only the decoded literal value. The listed operand
+substrings and not only the decoded literal value.[^3] The listed operand
 orientation and dot-reference paths are part of v0; reverse operands, bracket
 references, alternate heads, aliases, or other literal values remain
 unsupported even when logically equivalent. This deliberately limits the
@@ -269,8 +269,8 @@ expression to extract recognized lines from otherwise unexamined Rego.
 
 Rego distinguishes undefined results and evaluation errors. This profile
 obtains a total Boolean model by excluding constructs and request shapes that
-require those outcomes, not by globally redefining undefined or error as false.
-[R1]
+require those outcomes, not by globally redefining undefined or error as
+false.[^4]
 
 ### 4.2 Input domain
 
@@ -322,7 +322,7 @@ Prove it by atom cases followed by structural induction over bodies and rules.
 A separate theorem connects the executable model to its declarative
 conjunction/disjunction semantics. Lean's inductive definitions and
 kernel-checked theorem terms provide the machinery; neither theorem exists
-merely because the types compile. [R5]
+merely because the types compile.[^5]
 
 Define `allFacts` as the Cartesian product of five Booleans. Prove that every
 `Facts` value occurs. Define `γ : Facts → Request`, choosing two tenant names,
@@ -399,7 +399,7 @@ requested proposition; the prohibition on submitted Lean remains.
 The semantic result supports values, including non-Boolean and structured
 values, undefined evaluation, and evaluation errors. Rego has these
 distinctions already; the v0 total Boolean model cannot serve as the general
-result type. [R1, R26] A claim states which outcomes satisfy it. An error or
+result type.[^4][^6] A claim states which outcomes satisfy it. An error or
 undefined result must not disappear from an availability obligation. Numeric
 operations, variable binding, rule composition, negation, and pure built-ins
 each need semantics matched to the selected language/runtime versions. Do not
@@ -480,7 +480,7 @@ Its AST JSON is an adapter input, not Polean's stable proof ABI. The exact
 crate, the features, the resolved graph, and the provenance of the whole tuple
 are in [ADR 0003](adrs/adr-0003-pin-the-e0-toolchain-tuple.md). Adapter
 fixtures are the committed example sources and a reviewed snapshot of the
-baseline module's AST JSON. [R3, R12]
+baseline module's AST JSON.[^7][^8]
 
 The frontend must account for the complete module: package, imports, default,
 all rule heads and bodies, expressions, and any semantically relevant source
@@ -540,7 +540,7 @@ native-computation trust axioms, and every undeclared assumption. Native
 computation has no single trust axiom in the pinned Lean: each use asserts its
 own axiom with a `_native` name component, so acceptance rests on the
 allowlist. Lean documents the difference between these foundations and
-additional axioms introduced by proof shortcuts. [R6]
+additional axioms introduced by proof shortcuts.[^9][^10]
 
 A process exit code or the presence of a theorem name is not acceptance.
 Require the expected declaration type, exact requested claim coverage,
@@ -549,7 +549,7 @@ contradictory worker output is a tool failure.
 
 This establishes proof integrity under the §2.1 input model. Identifying a
 foundation by name suffices only because that model excludes shadowing; roadmap
-4.3.2 adds module provenance and a pinned replay base. [R16–R18]
+4.3.2 adds module provenance and a pinned replay base.[^11][^12][^13]
 
 ### 6.3 Runtime oracles
 
@@ -559,14 +559,14 @@ recursively: its mutation fixtures share a package and must never merge into
 one policy. Pin Rego v1 and explicitly align runtime error options; Regorus
 documents a built-in-error default that differs from OPA. The profile excludes
 built-in calls, but recording this option prevents a future silent semantic
-expansion. [ R3, R7]
+expansion.[^7][^14]
 
 Preserve the result variants `true`, `false`, `undefined`, `error`, and
 malformed transport output. On a valid admitted request, this profile expects
 precisely one Boolean decision. Undefined, non-Boolean, multiple, or error
 results produce `conformance_mismatch`, not a Boolean coercion. An OPA process
 can exit normally while its query result is false; inspect the returned value,
-not truthiness or process success. [R7]
+not truthiness or process success.[^14]
 
 The pinned binary was observed to print these shapes under
 `eval --format json`. They are input to 2.3.2's typed classification, not its
@@ -586,7 +586,7 @@ Without `--strict-builtin-errors`, a built-in error collapses into `{}` with
 exit 0, which is why the smoke observation passes that flag. Regorus, by
 contrast, returns `Ok(Value::Undefined)` and renders it as the string
 `"<undefined>"`, so the two runtimes disagree in text as well as in transport.
-Compare typed values, never serialized text. [R3]
+Compare typed values, never serialized text.[^7]
 
 The general path uses the job's selected query and explicit fact environment.
 Its oracle adapter needs observations that distinguish the supported semantic
@@ -667,13 +667,18 @@ conformance.json
 result.json
 ```
 
-Verification requires explicit `--policy` and `--claims` arguments. It
-snapshots those inputs, reconstructs the model, compares bindings, and
-regenerates the fixed proof job in a clean pinned environment. Never import
-submitted `.olean` files or execute submitted `.lean` files to check a bundle.
-For this tiny checker, recomputing the proof is preferable to designing a
-portable proof-object format. Trusted toolchain libraries may be cached;
-job-supplied compiled artefacts may not.
+For v0, verification requires explicit `--policy` and `--claims` arguments; the
+profile fixes the query, facts, domain, and assumptions. The general path
+receives or snapshots the selected query, fixed facts, quantified domains,
+assumptions, invariant definitions, and claims from explicit sources, and
+compares each value with its evidence binding before regenerating the proof
+job. Reading any of these values only from the bundle and checking them against
+the bundle's own binding would accept a weakened premise. `verify` then
+reconstructs the model and regenerates the fixed proof job in a clean pinned
+environment. Never import submitted `.olean` files or execute submitted `.lean`
+files to check a bundle. For this tiny checker, recomputing the proof is
+preferable to designing a portable proof-object format. Trusted toolchain
+libraries may be cached; job-supplied compiled artefacts may not.
 
 Call this **replayable proof evidence**, not a self-authenticating security
 certificate. Hashes bind identity; they do not prove semantic correspondence or
@@ -736,14 +741,14 @@ the complete file, including inactive command tables.
 `verify` and `export-rego` do not discover files or read configuration
 variables; their arguments are CLI inputs. The planned `verify` format default
 is `text`, overridden only by its explicit `--format` flag. Policy, claims,
-evidence and output paths, the policy `--profile`, budgets, requirements and
-proof semantics remain CLI-only or fixed by the contract. `--profile` names the
-policy profile; named OrthoConfig profiles are disabled. No legacy files or
-variables exist. The proposed executable is `polean`, not a Cargo subcommand.
-The CLI has no localization requirement yet; help and parse errors use Clap's
-normal language and streams. Help and version exit 0 on stdout; parse errors
-use Clap's exit 2 on stderr, configuration errors use exit 5, and tool failures
-use exit 6.
+evidence and output paths, the selected query, quantified domains, assumptions,
+the policy `--profile`, budgets, requirements and proof semantics remain
+CLI-only or fixed by the contract. `--profile` names the policy profile; named
+OrthoConfig profiles are disabled. No legacy files or variables exist. The
+proposed executable is `polean`, not a Cargo subcommand. The CLI has no
+localization requirement yet; help and parse errors use Clap's normal language
+and streams. Help and version exit 0 on stdout; parse errors use Clap's exit 2
+on stderr, configuration errors use exit 5, and tool failures use exit 6.
 
 | Outcome                | Exit | Meaning                                                                                                                                                 |
 | ---------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -780,16 +785,16 @@ unique causal rule when several rules authorize the witness.
 
 ## 9. Lessons from the Lean-to-Rust transpiler
 
-The supplied shared conversation was inaccessible. A recovered summary
+The supplied shared conversation was inaccessible.[^15] A recovered summary
 identified `auser/lean4-prod` and its correspondence concerns. This draft
 rechecked its README and relevant generated-shift source rather than treating
-the earlier analysis as a fresh audit of the entire repository. [R8–R10]
+the earlier analysis as a fresh audit of the entire repository.[^16][^17][^18]
 
 The README describes lowering through Lean's compiler normal form, erasing
 proofs, and representing natural numbers with bounded Rust integers. The
 inspected code includes `checked_shl` lowering. Rust's documentation explicitly
 allows a checked left shift to discard high bits: it checks the shift amount,
-not lossless preservation of an unbounded natural-number result. [R8–R10]
+not lossless preservation of an unbounded natural-number result.[^16][^17][^18]
 
 | Lesson                                                                            | Polean decision and falsification check                                                                                                                 |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -861,7 +866,7 @@ The independent v0 fixture expectations are:
 | Remove owner rule                 | Owner-write availability.               |
 
 For v0, exercise all 32 fact vectors for each policy in model validation and
-both source oracles. Add variants with empty strings, distinct Unicode
+both source oracles.[^19] Add variants with empty strings, distinct Unicode
 sequences, escaped JSON, mismatched identifiers, and long strings inside
 limits. These variants test adapters; they are not additional premises in the
 abstraction theorem.
@@ -908,17 +913,20 @@ Roadmap 1.2.4 selected the mechanism and showed it enforceable on its probe
 host: each child runs in a transient systemd user scope, which supplies cgroup
 v2 memory, swap, and task limits and a whole-tree kill, and inside bubblewrap,
 which supplies user, network, mount, PID, IPC, and UTS namespaces and an
-allowlisted, read-only filesystem view. The scope is created with
-`systemd-run --user --scope` and the properties `MemoryMax=`, `MemorySwapMax=0`,
-`TasksMax=`, `OOMPolicy=kill`, `KillSignal=SIGKILL`, and `RuntimeMaxSec=`;
-bubblewrap binds `/usr`, the program, and the input snapshot read-only, mounts
-`/proc` and `/dev` fresh and remounts `/dev` read-only (`/proc` is a fresh
-procfs mount, not a host path, but it is not remounted read-only), gives the
-job a private `--size`-bounded tmpfs scratch area, and remounts the root
-read-only before executing. Teardown kills the process group, records any
-survivor, writes `cgroup.kill`, reaps, and confirms the cgroup empty. Standard
-output is capped at 1 MiB and standard error at a probe-chosen 64 KiB, each
-stream captured by the same bounded kernel.
+allowlisted, read-only filesystem view.[^20][^21][^22][^23] The scope is
+created with `systemd-run --user --scope` and the properties `MemoryMax=`,
+`MemorySwapMax=0`, `TasksMax=`, `OOMPolicy=kill`, `KillSignal=SIGKILL`, and
+`RuntimeMaxSec=`; bubblewrap binds `/usr`, the program, and the input snapshot
+read-only, mounts `/proc` and `/dev` fresh and remounts `/dev` read-only
+(`/proc` is a fresh procfs mount, not a host path, but it is not remounted
+read-only), gives the job a private `--size`-bounded tmpfs scratch area, and
+remounts the root read-only before executing. Teardown kills the process group,
+records any survivor, writes `cgroup.kill`, reaps, and confirms the cgroup
+empty. Standard output is capped at 1 MiB and standard error at a probe-chosen
+64 KiB, each stream captured by the same bounded kernel. Address-space limits
+are not a substitute for cgroup memory accounting: a Go runtime reserves
+address space at start-up, so `RLIMIT_AS` bounds reservation rather than
+committed memory.[^24]
 
 The mechanism has enforcement prerequisites, not a supported platform: Linux
 with cgroup v2; a systemd user manager reachable through `XDG_RUNTIME_DIR` that
@@ -929,9 +937,9 @@ later fail closed under their default AppArmor restriction, and a host without
 a systemd user session or delegated controllers fails closed with a named
 reason.
 [ADR 0007](adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md)
-records the decision, its evidence, the alternatives, and the residual trust;
-roadmap 4.3.1 promotes the mechanism into the product, and 4.3.3 measures
-budgets on an agreed machine.
+records the decision, its evidence, the alternatives, and the residual
+trust.[^25] Roadmap 4.3.1 promotes the mechanism into the product, and 4.3.3
+measures budgets on an agreed machine.
 
 Provision the trusted Lean package and dependencies before jobs. A submitted
 Lake file must never control a build. The tuple is pinned in
@@ -1017,6 +1025,9 @@ separate assurance work; broader language coverage does not wait for them.
 | Evidence consumption     | Regenerate fixed proofs from admitted data.                                                     | Importing arbitrary compiled proof artefacts creates an avoidable integrity and execution boundary.                                                                |
 | Verification environment | Lean for language/model theorems.                                                               | SPARK may suit a later verified imperative runtime, but a second proof tool does not itself establish cross-language correspondence.                               |
 
+Cedar Analysis is adjacent authorization-analysis prior art; Polean does not
+depend on it in v0.[^26]
+
 The remaining prerequisites follow. E0 is an experiment on trusted repository
 inputs: it needs a working toolchain and supervised local runs, not a sandbox.
 The admission spike (1.2.2) still gates semantics and supervisor work through
@@ -1067,101 +1078,109 @@ external contracts, explicit failure outcomes, and an editing pass. The terms
 of reference define the first experiment and its longer-term ambition.
 [ADR 0009](adrs/adr-0009-generalize-pure-rego-after-e0.md) records the proposed
 post-E0 direction and sequencing. This revision changes no executable grammar,
-contract, or proof claim. [T1–T3]
+contract, or proof claim.[^27][^28][^29]
 
-## References
+Sources were inspected on 2026-10-04 unless their footnote records a later
+date. Moving documentation URLs describe the inspected API, not a substitute
+for release pins.
 
-Sources were inspected on 2026-10-04, except R3, R12, and R13, which were
-inspected on 2026-10-21, R14 and R15, which were inspected on 2026-10-31, and
-R16–R18, which were inspected on 2026-11-05. R1 was rechecked, and R25–R26 were
-inspected, on 2026-12-03 for the post-E0 semantic boundary. Moving
-documentation URLs describe the inspected API, not a substitute for release
-pins.
+[^1]: [OPA time built-ins](https://www.openpolicyagent.org/docs/policy-reference/builtins/time):
+   clock reads and query-local consistency do not constitute pure evaluation.
+   Inspected 2026-12-03.
 
-- **R1.**
-  [OPA policy language](https://www.openpolicyagent.org/docs/policy-language).
-- **R2.**
-  [OPA policy testing](https://www.openpolicyagent.org/docs/policy-testing).
-- **R3.**
-  [Regorus 0.13.0 Engine API](https://docs.rs/regorus/0.13.0/regorus/struct.Engine.html):
-  AST feature, source evaluation, and explicit error options.
-- **R4.**
-  [Cedar Analysis](https://aws.amazon.com/blogs/opensource/introducing-cedar-analysis-open-source-tools-for-verifying-authorization-policies/):
-  adjacent authorization-analysis prior art; no dependency in v0.
-- **R5.**
-  [Lean elaboration and compilation](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/):
-  separation of checking and execution.
-- **R6.** [Lean axioms](https://lean-lang.org/doc/reference/latest/Axioms/):
-  foundational axioms, `sorryAx`, and additional trust from native computation.
-- **R7.** [OPA CLI](https://www.openpolicyagent.org/docs/cli):
-  explicit evaluation inputs, query output, and runtime options.
-- **R8.**
-  [lean4-prod README](https://github.com/auser/lean4-prod/blob/main/README.md):
-  inspected compiler route, proof erasure, and bounded natural-number contract.
-- **R9.**
-  [Inspected lean4-prod code-generation source](https://github.com/auser/lean4-prod/blob/991956fe427bb646498fd0912c89b71be71e7beb/rust/prod-codegen/src/lib.rs):
-  `checked_shl` lowering, corroborated by source-search excerpts at this commit.
-- **R10.**
-  [Rust u64 checked shifts](https://doc.rust-lang.org/std/primitive.u64.html#method.checked_shl):
-  shift-count checking does not guarantee lossless unbounded arithmetic.
-- **R11.**
-  [User-supplied shared discussion](https://chatgpt.com/share/6ac21ad3-64ec-83eb-96a2-7d459bac7164?ogimg=plain):
-  direct fetch failed. A recovered summary identified lessons; R8–R10 supplied
-  independently checked primary evidence for the concrete transpilation issue.
-- **T1.**
-  [df12 technical-design skill](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/SKILL.md).
-- **T2.**
-  [df12 document anatomy](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/document-anatomy.md).
-  Inspected blob: `c4b40c97bab445760d846fe5de33e324f44a5f17`.
-- **T3.**
-  [df12 research protocol](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/research-protocol.md)
-  and
-  [editing checklist](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/editing-checklist.md).
-- **R12.**
-  [Regorus 0.13.0 changelog](https://github.com/microsoft/regorus/blob/regorus-v0.13.0/CHANGELOG.md):
-  the breaking path changes from 0.12.0 and the baseline it supersedes.
-- **R13.**
-  [Lean 4.35.0 release notes](https://lean-lang.org/doc/reference/latest/releases/v4.35.0/):
-  the `lake check` facilities, their sandbox requirement, and the removal of
-  `Lean.trustCompiler`.
-- **R14.**
-  [OPA v1.21.2 AST parser](https://github.com/open-policy-agent/opa/blob/v1.21.2/v1/ast/parser.go):
-  metadata recognition and the parser's source limits.
-- **R15.**
-  [OPA v1.21.2 scanner](https://github.com/open-policy-agent/opa/blob/v1.21.2/v1/ast/internal/scanner/scanner.go):
-  lexical rules and byte handling compared against Regorus.
-- **R16.**
-  [Validating a Lean proof](https://lean-lang.org/doc/reference/latest/ValidatingProofs/):
-  the escalating checks, `_native` axiom names, and the `.olean` attack
-  surface.
-- **R17.**
-  [leanprover/comparator](https://github.com/leanprover/comparator): statement
-  comparison across environments, merged into core as `lake comparator`.
-- **R18.**
-  [SafeVerify](https://github.com/GasStationManager/SafeVerify): replay
-  followed by checks on the replayed environment, with JSON output.
-- **R19.**
-  [Bubblewrap](https://github.com/containers/bubblewrap): the unprivileged
-  sandbox and its namespace and filesystem options.
-- **R20.**
-  [`systemd.resource-control(5)`](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html):
-  cgroup v2 properties, `OOMPolicy=kill`, and transient scopes.
-- **R21.**
-  [Control Group v2](https://docs.kernel.org/admin-guide/cgroup-v2.html):
-  `memory.max`, `memory.swap.max`, `pids.max`, `memory.oom.group`,
-  `cgroup.kill`, and `cgroup.events`.
-- **R22.**
-  [`namespaces(7)`](https://man7.org/linux/man-pages/man7/namespaces.html) and
-  [`network_namespaces(7)`](https://man7.org/linux/man-pages/man7/network_namespaces.html):
-  namespace isolation, including the abstract Unix socket namespace.
-- **R23.**
-  [Go issue 38010](https://github.com/golang/go/issues/38010): `RLIMIT_AS` and
-  the Go runtime's reserved address space.
-- **R24.**
-  [ADR 0007](adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md):
-  the recorded execution-boundary decision, alternatives, and residual trust.
-- **R25.**
-  [OPA time built-ins](https://www.openpolicyagent.org/docs/policy-reference/builtins/time):
-  clock reads and query-local consistency do not constitute pure evaluation.
-- **R26.** [OPA errors guide](https://www.openpolicyagent.org/docs/errors):
-  compile-time and evaluation errors, undefined results, and runtime options.
+[^2]: [OPA v1.21.2 AST parser](https://github.com/open-policy-agent/opa/blob/v1.21.2/v1/ast/parser.go):
+   metadata recognition and the parser's source limits. Inspected 2026-10-31.
+
+[^3]: [OPA v1.21.2 scanner](https://github.com/open-policy-agent/opa/blob/v1.21.2/v1/ast/internal/scanner/scanner.go):
+   lexical rules and byte handling compared against Regorus. Inspected
+   2026-10-31.
+
+[^4]: [OPA policy language](https://www.openpolicyagent.org/docs/policy-language).
+   Rechecked 2026-12-03.
+
+[^5]: [Lean elaboration and compilation](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/):
+   separation of checking and execution.
+
+[^6]: [OPA errors guide](https://www.openpolicyagent.org/docs/errors):
+   compile-time and evaluation errors, undefined results, and runtime options.
+   Inspected 2026-12-03.
+
+[^7]: [Regorus 0.13.0 Engine API](https://docs.rs/regorus/0.13.0/regorus/struct.Engine.html):
+   AST feature, source evaluation, and explicit error options. Inspected
+   2026-10-21.
+
+[^8]: [Regorus 0.13.0 changelog](https://github.com/microsoft/regorus/blob/regorus-v0.13.0/CHANGELOG.md):
+   the breaking path changes from 0.12.0 and the baseline it supersedes.
+   Inspected 2026-10-21.
+
+[^9]: [Lean axioms](https://lean-lang.org/doc/reference/latest/Axioms/):
+   foundational axioms, `sorryAx`, and additional trust from native computation.
+
+[^10]: [Lean 4.35.0 release notes](https://lean-lang.org/doc/reference/latest/releases/v4.35.0/):
+   the `lake check` facilities, their sandbox requirement, and the removal of
+   `Lean.trustCompiler`. Inspected 2026-10-21.
+
+[^11]: [Validating a Lean proof](https://lean-lang.org/doc/reference/latest/ValidatingProofs/):
+   the escalating checks, `_native` axiom names, and the `.olean` attack
+   surface. Inspected 2026-11-05.
+
+[^12]: [leanprover/comparator](https://github.com/leanprover/comparator):
+   statement comparison across environments, merged into core as
+   `lake comparator`. Inspected 2026-11-05.
+
+[^13]: [SafeVerify](https://github.com/GasStationManager/SafeVerify): replay
+   followed by checks on the replayed environment, with JSON output. Inspected
+   2026-11-05.
+
+[^14]: [OPA CLI](https://www.openpolicyagent.org/docs/cli): explicit
+   evaluation inputs, query output, and runtime options.
+
+[^15]: [User-supplied shared discussion](https://chatgpt.com/share/6ac21ad3-64ec-83eb-96a2-7d459bac7164?ogimg=plain):
+   direct fetch failed. A recovered summary identified lessons; the lean4-prod
+   and Rust shift documentation supplied independently checked primary evidence
+   for the concrete transpilation issue.
+
+[^16]: [lean4-prod README](https://github.com/auser/lean4-prod/blob/main/README.md):
+   inspected compiler route, proof erasure, and bounded natural-number contract.
+
+[^17]: [Inspected lean4-prod code-generation source](https://github.com/auser/lean4-prod/blob/991956fe427bb646498fd0912c89b71be71e7beb/rust/prod-codegen/src/lib.rs):
+   `checked_shl` lowering, corroborated by source-search excerpts at this
+   commit.
+
+[^18]: [Rust u64 checked shifts](https://doc.rust-lang.org/std/primitive.u64.html#method.checked_shl):
+   shift-count checking does not guarantee lossless unbounded arithmetic.
+
+[^19]: [OPA policy testing](https://www.openpolicyagent.org/docs/policy-testing).
+
+[^20]: [Bubblewrap](https://github.com/containers/bubblewrap): the unprivileged
+   sandbox and its namespace and filesystem options.
+
+[^21]: [`systemd.resource-control(5)`](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html):
+   cgroup v2 properties, `OOMPolicy=kill`, and transient scopes.
+
+[^22]: [Control Group v2](https://docs.kernel.org/admin-guide/cgroup-v2.html):
+   `memory.max`, `memory.swap.max`, `pids.max`, `memory.oom.group`,
+   `cgroup.kill`, and `cgroup.events`.
+
+[^23]: [`namespaces(7)`](https://man7.org/linux/man-pages/man7/namespaces.html)
+   and
+   [`network_namespaces(7)`](https://man7.org/linux/man-pages/man7/network_namespaces.html):
+   namespace isolation, including the abstract Unix socket namespace.
+
+[^24]: [Go issue 38010](https://github.com/golang/go/issues/38010):
+   `RLIMIT_AS` and the Go runtime's reserved address space.
+
+[^25]: [ADR 0007](adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md):
+   the recorded execution-boundary decision, alternatives, and residual trust.
+
+[^26]: [Cedar Analysis](https://aws.amazon.com/blogs/opensource/introducing-cedar-analysis-open-source-tools-for-verifying-authorization-policies/):
+   adjacent authorization-analysis prior art; no dependency in v0.
+
+[^27]: [df12 technical-design skill](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/SKILL.md).
+
+[^28]: [df12 document anatomy](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/document-anatomy.md).
+   Inspected blob: `c4b40c97bab445760d846fe5de33e324f44a5f17`.
+
+[^29]: [df12 research protocol](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/research-protocol.md)
+   and
+   [editing checklist](https://github.com/leynos/df12-documentation-skills/blob/main/skills/tech-design-doc/references/editing-checklist.md).
