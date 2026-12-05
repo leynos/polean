@@ -11,11 +11,12 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Context and vocabulary](context.md): the shared meanings of profile,
   admission, model theorem, source binding, runtime correspondence, and
   evidence.
-- [Technical design](technical-design.md): semantic profile, finite abstraction,
-  proof obligations, Rust and Lean boundaries, evidence, CLI outcomes, and
-  vertical experiments.
+- [Technical design](technical-design.md): the first semantic profile and its
+  finite abstraction, the post-E0 pure-Rego direction, independent invariants,
+  proof obligations, Rust and Lean boundaries, evidence, and vertical
+  experiments.
 - [Implementation roadmap](roadmap.md): GIST delivery phases, dependencies,
-  acceptance gates, and conditional extensions.
+  acceptance gates, and incremental language coverage.
 - [CLI configuration decision](adrs/adr-0004-cli-configuration.md): planned
   OrthoConfig boundary and hermetic verification.
 - [Assurance boundary decision][adr-0002]: what a passing run proves,
@@ -41,6 +42,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Canonical-encoding decision][adr-0008]: verifying the IR encoder where it
   ships, the four claims it separates, the two decoders, and the proof's
   boundaries.
+- [Post-E0 direction](adrs/adr-0009-generalize-pure-rego-after-e0.md):
+  proposed compositional pure-Rego semantics, independent invariant authoring,
+  and a generality test before E2 hardening.
 - [Integrity boundary decision][adr-0006]: separating proof integrity from
   operational integrity, and what each milestone may claim.
 - [Audit ExecPlan](execplans/1-2-3-demonstrate-type-and-axiom-auditing.md): the
