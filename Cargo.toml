@@ -16,7 +16,7 @@ publish = false
 # either trait: the decoders classify every fault in repository code, and
 # `serde` is a tool the decoder uses rather than a way to construct a `Policy`.
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.156"
 # `vstd` is a production dependency because the canonical encoder is verified
 # where it ships: the `verus!` kernel in `src/ir/model/` is this crate's own
 # code, and `verus!` erases its ghost items under plain `rustc`. ADR 0008
@@ -24,8 +24,8 @@ serde_json = "=1.0.154"
 vstd = "=0.0.0-2026-09-06-0133"
 
 [dev-dependencies]
-cap-std = "=4.0.2"
-googletest = "=0.14.3"
+cap-std = "=4.0.3"
+googletest = "=0.14.4"
 insta = "=1.49.0"
 pretty_assertions = "=1.4.1"
 proptest = "=1.12.0"
