@@ -5,7 +5,6 @@ edition = "2024"
 description = "Source-first Rego policy verification with Lean-checked model evidence"
 license = "ISC"
 repository = "https://github.com/leynos/polean"
-homepage = "https://github.com/leynos/polean"
 readme = "README.md"
 keywords = ["authorization", "rego", "lean", "policy", "verification"]
 categories = ["command-line-utilities", "development-tools"]
