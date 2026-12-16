@@ -45,6 +45,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Post-E0 direction](adrs/adr-0009-generalize-pure-rego-after-e0.md):
   proposed compositional pure-Rego semantics, independent invariant authoring,
   and a generality test before E2 hardening.
+- [Tenant-write semantics decision][adr-0010]: the unbounded Lean model, the
+  unconditional abstraction theorem, and the separate Verus specification
+  companion that corroborates but does not verify Lean (proposed, 2026-12-16).
 - [Integrity boundary decision][adr-0006]: separating proof integrity from
   operational integrity, and what each milestone may claim.
 - [Audit ExecPlan](execplans/1-2-3-demonstrate-type-and-axiom-auditing.md): the
@@ -53,6 +56,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Ingestion and IR ExecPlan](execplans/2-1-1-bounded-source-ingestion-and-closed-policy-ir-types.md):
   the approved plan for bounded ingestion, the closed policy IR, and the
   canonical-encoding proof.
+- [Policy semantics ExecPlan](execplans/2-2-1-policy-semantics-and-exact-request-abstraction.md):
+  the approved plan for the Lean tenant-write semantics, the exact request
+  abstraction, and the separate Verus specification companion.
 - [Lean environment integrity findings](lean-environment-integrity-findings.md):
   adversarial research and regression candidates for roadmap 4.3.2.
 - [Draft-pack validation](../validation/README.md): checks that ran, results,
@@ -102,6 +108,7 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 [adr-0006]: adrs/adr-0006-separate-proof-integrity-from-operational-integrity.md
 [adr-0007]: adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md
 [adr-0008]: adrs/adr-0008-verify-the-canonical-ir-encoding.md
+[adr-0010]: adrs/adr-0010-lean-and-verus-tenant-write-semantics.md
 [admission-plan]: execplans/1-2-2-complete-module-admission-feasibility-record.md
 
 ## Machine-readable design

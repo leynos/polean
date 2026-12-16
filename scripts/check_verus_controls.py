@@ -102,7 +102,18 @@ POLICY_CANONICAL = ProofTree(
     entry=PROOF_DIR / "policy_canonical.rs",
     sources=(PROOF_DIR, MODEL_DIR),
 )
-TREES: tuple[ProofTree, ...] = (ADMISSION, SETTLEMENT, CAPTURE, POLICY_CANONICAL)
+POLICY_SEMANTICS = ProofTree(
+    name="policy-semantics",
+    entry=PROOF_DIR / "policy_semantics.rs",
+    sources=(PROOF_DIR,),
+)
+TREES: tuple[ProofTree, ...] = (
+    ADMISSION,
+    SETTLEMENT,
+    CAPTURE,
+    POLICY_CANONICAL,
+    POLICY_SEMANTICS,
+)
 
 #: A construct that would make an obligation vacuous, move it outside the
 #: kernel, or hide it behind an escape hatch. Scanned over every proof tree's
@@ -621,6 +632,46 @@ CONTROLS: tuple[Control, ...] = (
                         Some((atoms, tail)) => Some((atoms, tail)),
 """,
         expects=("assertion failed", "policy_canonical_bodies.rs"),
+    ),
+    Control(
+        tree=POLICY_SEMANTICS,
+        kind="body",
+        name="head-atom-dropped",
+        path=PROOF_DIR / "policy_semantics_spec.rs",
+        anchor="""        holds(atoms[index]) && eval_body(holds, atoms, index + 1)
+""",
+        replacement="""        // NEGATIVE CONTROL: the head atom is dropped from the body fold.
+        eval_body(holds, atoms, index + 1)
+""",
+        expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+    ),
+    Control(
+        tree=POLICY_SEMANTICS,
+        kind="spec",
+        name="unlocked-becomes-locked",
+        path=PROOF_DIR / "policy_semantics_spec.rs",
+        anchor="""        Atom::Unlocked => !f.locked,
+""",
+        replacement="""        // NEGATIVE CONTROL: `unlocked` is no longer the complement of `locked`.
+        Atom::Unlocked => f.locked,
+""",
+        expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+    ),
+    Control(
+        tree=POLICY_SEMANTICS,
+        kind="spec",
+        name="empty-policy-allows",
+        path=PROOF_DIR / "policy_semantics_spec.rs",
+        anchor="""    if index >= rules.len() {
+        false
+    } else {
+""",
+        replacement="""    if index >= rules.len() {
+        // NEGATIVE CONTROL: the empty policy allows.
+        true
+    } else {
+""",
+        expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
     ),
 )
 

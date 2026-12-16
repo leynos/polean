@@ -16,5 +16,6 @@ mod engine;
 mod json;
 mod regorus;
 mod scratch;
+mod semantics;
 mod smoke;
 mod support;

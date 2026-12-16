@@ -1,0 +1,165 @@
+//! The semantic negative controls for the pinned Lean development check.
+//!
+//! Each control is one exact textual edit to a disposable copy under `target/`,
+//! and each must make the fixed checks fail for its own declared reason. A
+//! syntax error, a timeout, a missing tool or an unrelated build failure is not
+//! a kill: [`Control::expects`] names a substring the diagnostics must contain,
+//! and a control without it is reported inconclusive.
+//!
+//! The anchors are exact, so a control fails closed when the source it describes
+//! drifts rather than silently replacing nothing. The tracked accepted sources
+//! are never edited; only the disposable copy is.
+
+use super::package::{Mutation, MutationTarget, Package};
+
+/// One control: a single exact edit and the diagnostic it must produce.
+pub struct Control {
+    /// The name recorded in the evidence ledger.
+    pub name: &'static str,
+    /// The edit the control applies.
+    pub mutation: Mutation,
+    /// Substrings the failed check's diagnostics must all contain.
+    pub expects: &'static [&'static str],
+}
+
+/// The three semantic mutations that must be rejected while the library builds.
+///
+/// They are the controls the parameterized test runs. Each changes a body the
+/// declarative relations do not share, so it can only be caught by a named
+/// semantic obligation rather than by the abstraction equality alone.
+pub const SEMANTIC: &[Control] = &[
+    Control {
+        name: "head-atom-dropped",
+        mutation: Mutation {
+            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+            anchor: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.atoms.all P",
+            replacement: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.tail.all P",
+        },
+        expects: &["Type mismatch", "Polean/TenantWrite/Semantics.lean"],
+    },
+    Control {
+        name: "unlocked-becomes-locked",
+        mutation: Mutation {
+            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+            anchor: "  | .unlocked => !facts.locked",
+            replacement: "  | .unlocked => facts.locked",
+        },
+        expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+    },
+    Control {
+        name: "empty-policy-allows",
+        mutation: Mutation {
+            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+            anchor: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool := policy.rules.any \
+                     (evalRule P)",
+            replacement: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool :=\n  \
+                          policy.rules.isEmpty || policy.rules.any (evalRule P)",
+        },
+        expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+    },
+];
+
+/// A root statement weakened with a same-tenant premise.
+///
+/// The weakened theorem still proves a true proposition, so only an exact use
+/// site at the unconditional type rejects it. The behavioural scenario uses it.
+pub const WEAKENED_ROOT: Control = Control {
+    name: "root-weakened-with-premise",
+    mutation: Mutation {
+        path: MutationTarget::Package("Polean/TenantWrite/Abstraction.lean"),
+        anchor: "theorem abstraction_preserves (policy : Policy) (request : Request) :\n    \
+                 evalRequest policy request = evalFacts policy (alpha request) :=\n  \
+                 evalPolicy_alpha policy request",
+        replacement: "theorem abstraction_preserves (policy : Policy) (request : Request)\n    \
+                      (hsame : request.subject.tenant = request.resource.tenant) :\n    \
+                      evalRequest policy request = evalFacts policy (alpha request) := by\n  \
+                      have _ := hsame\n  exact evalPolicy_alpha policy request",
+    },
+    expects: &["Type mismatch", "SemanticsChecks.lean"],
+};
+
+/// A closed witness proved by native computation.
+///
+/// The theorem is still true, so only the axiom guard rejects it. The
+/// behavioural scenario uses it.
+pub const NATIVE_COMPUTATION: Control = Control {
+    name: "native-computation-witness",
+    mutation: Mutation {
+        path: MutationTarget::Checks,
+        anchor: "theorem baseline_denies_cross_tenant : evalRequest baseline \
+                 crossTenantAdminWrite = false := by\n  decide",
+        replacement: "theorem baseline_denies_cross_tenant : evalRequest baseline \
+                      crossTenantAdminWrite = false := by\n  native_decide",
+    },
+    expects: &["does not match generated message", "native_decide"],
+};
+
+/// A closed witness admitted with `sorry`.
+///
+/// The axiom guard reports `sorryAx`, which the accepted guard does not allow, so
+/// the admitted-proof control requires the guard mismatch rather than a warning
+/// alone.
+pub const ADMITTED_PROOF: Control = Control {
+    name: "admitted-proof",
+    mutation: Mutation {
+        path: MutationTarget::Checks,
+        anchor: "theorem baseline_denies_cross_tenant : evalRequest baseline \
+                 crossTenantAdminWrite = false := by\n  decide",
+        replacement: "theorem baseline_denies_cross_tenant : evalRequest baseline \
+                      crossTenantAdminWrite = false := by\n  sorry",
+    },
+    expects: &["does not match generated message", "sorryAx"],
+};
+
+/// What one control observed.
+pub struct Outcome {
+    /// The control's name.
+    pub name: &'static str,
+    /// Whether the check failed and its diagnostics named [`Control::expects`].
+    pub killed: bool,
+    /// The check's outcome and diagnostics, for the evidence ledger.
+    pub detail: String,
+}
+
+/// Run one control on its own disposable package copy.
+///
+/// # Errors
+///
+/// Returns a diagnostic when the copy cannot be made, the anchor has drifted, or
+/// a process cannot start. A check that failed for the wrong reason is a
+/// reported [`Outcome`] with `killed` false, not an error.
+pub fn run(control: &Control) -> Result<Outcome, String> {
+    let package = Package::prepare_with(Some(&control.mutation))
+        .map_err(|error| format!("{}: {error}", control.name))?;
+    let report = package.check()?;
+    let diagnostics = report.diagnostics();
+    let killed = report.outcome.is_err()
+        && control
+            .expects
+            .iter()
+            .all(|expected| diagnostics.contains(expected));
+    Ok(Outcome {
+        name: control.name,
+        killed,
+        detail: format!(
+            "outcome {:?}, expected {expects:?}\n{diagnostics}",
+            report.outcome,
+            expects = control.expects
+        ),
+    })
+}
+
+/// Explain why an outcome is not a kill, naming the expected diagnostic.
+///
+/// # Errors
+///
+/// Returns the explanation when the control was not killed; `Ok(())` when it was.
+pub fn require_killed(outcome: &Outcome) -> Result<(), String> {
+    if outcome.killed {
+        return Ok(());
+    }
+    Err(format!(
+        "the control {} was not rejected for its intended reason:\n{}",
+        outcome.name, outcome.detail
+    ))
+}

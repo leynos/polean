@@ -24,9 +24,10 @@ technical design proposes.
 | `tests/admission/`                | The 1.2.2 admission spike: closed decoder, profile walk, recognizer, properties, feature scenarios, and a compile-fail guard for the exhaustive walks.   |
 | `examples/admission/`             | Admission corpus fixtures and their JSON Lines manifest; separate from the tenant-write example.                                                         |
 | `examples/audit/`                 | Audit corpus: Lean fixtures, their JSON Lines manifest, and sample request and report documents.                                                         |
-| `verus/`                          | Verification of the recognizer kernel, the audit settlement, the boundary capture, and the canonical encoding: specifications, lemmas, and entry points. |
+| `examples/semantics/`             | Fixed Lean fixtures and checks for the tenant-write policy semantics; trusted development-check inputs, not public proof jobs.                          |
+| `verus/`                          | Verification of the recognizer kernel, the audit settlement, the boundary capture, the canonical encoding, and the tenant-write specification companion. |
 | `tools/`                          | Pins for the Verus release, the Z3 solver, and the prover launcher; development-only.                                                                    |
-| `lean/`                           | Pinned Lean package: toolchain selection, Lake configuration, the smoke library, and the audit worker.                                                   |
+| `lean/`                           | Pinned Lean package: toolchain selection, Lake configuration, the smoke library, the `Polean` tenant-write semantics, and the audit worker.              |
 | `contracts/`                      | Versioned profile, profile schema, request, policy, claims, result, CLI, and audit request and report contracts.                                         |
 | `examples/tenant-write/`          | Baseline Rego source, policy IR fixtures (pretty-printed JSON, not canonical bytes), claims, requests, and mutations.                                    |
 | `validation/`                     | Design-fixture checks, property checks, and witnesses; not the production checker.                                                                       |

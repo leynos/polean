@@ -1,0 +1,259 @@
+import Polean
+import SemanticsFixtures
+
+/-!
+# Fixed semantic checks
+
+The fixed use sites, witnesses and axiom guards the development check reads.
+Each check states one proposition exactly, so a weakened theorem cannot satisfy
+it, and each axiom guard pins the complete transitive axiom set the kernel
+records for one root.
+
+Every decision asserted here is read off the normative atom table in §5 of the
+technical design. None is read off either evaluator, so a defect in both
+evaluators that preserved their agreement would still fail these witnesses.
+
+The checks are diagnostic, not a proof of anything beyond what they state. They
+say nothing about Rego, a runtime, or the authenticity of request attributes.
+-/
+
+namespace Polean.TenantWrite.Checks
+
+open Polean.TenantWrite
+open Polean.TenantWrite.Fixtures
+
+/-! ## Exact root types
+
+Each is the proposition itself, with no added premise. A variant that required
+equal tenants, or that quantified over a restricted request class, would not
+typecheck here. -/
+
+/-- The abstraction theorem, used at exactly the type V2 states. -/
+example : ∀ (p : Policy) (r : Request), evalRequest p r = evalFacts p (alpha r) :=
+  abstraction_preserves
+
+/-- The executable/declarative correspondence, at its exact type. -/
+example : ∀ (p : Policy) (r : Request),
+    (evalRequest p r = true ↔ PolicyHolds (fun a => RequestAtomHolds a r) p) :=
+  evalRequest_eq_true_iff
+
+/-- The fact-side executable/declarative correspondence, at its exact type. -/
+example : ∀ (p : Policy) (f : Facts),
+    (evalFacts p f = true ↔ PolicyHolds (fun a => FactAtomHolds a f) p) :=
+  evalFacts_eq_true_iff
+
+/-- The atom correspondence, at its exact type. -/
+example : ∀ (a : Atom) (r : Request),
+    (requestAtom a r = true ↔ RequestAtomHolds a r) :=
+  requestAtom_eq_true_iff
+
+/-! ## Policy decisions -/
+
+/-- The baseline allows a same-tenant administrator write of a locked resource. -/
+theorem baseline_allows_admin_locked : evalRequest baseline adminLockedWrite = true := by
+  decide
+
+/-- The baseline denies the same request from another tenant. -/
+theorem baseline_denies_cross_tenant : evalRequest baseline crossTenantAdminWrite = false := by
+  decide
+
+/-- The baseline allows a same-tenant owner write of an unlocked resource. -/
+theorem baseline_allows_owner_unlocked : evalRequest baseline ownerUnlockedWrite = true := by
+  decide
+
+/-- The baseline denies a same-tenant owner write of a locked resource. -/
+theorem baseline_denies_owner_locked : evalRequest baseline ownerLockedWrite = false := by
+  decide
+
+/-- The baseline denies a non-write action. -/
+theorem baseline_denies_read : evalRequest baseline adminLockedRead = false := by
+  decide
+
+/-- The empty policy denies every request, shown at one concrete request. -/
+theorem empty_policy_denies : evalRequest emptyPolicy adminLockedWrite = false := by
+  decide
+
+/-- The empty policy denies every request, universally. -/
+theorem empty_policy_denies_all (r : Request) : evalRequest emptyPolicy r = false := by
+  simp [emptyPolicy, evalRequest, evalPolicy]
+
+/-- The weakened rule allows the cross-tenant administrator write the baseline
+denies. This is the tenant guard's contribution, as a semantic example. -/
+theorem weakened_allows_cross_tenant : evalRequest weakenedAdmin crossTenantAdminWrite = true := by
+  decide
+
+/-- A body holding both `locked` and `unlocked` denies every request, at one
+concrete request. -/
+theorem contradictory_denies : evalRequest contradictory adminLockedWrite = false := by
+  decide
+
+/-! ## Order and multiplicity -/
+
+/-- Reordering a rule's atoms does not change the decision. -/
+theorem reordered_agrees : evalRequest reorderedAdmin adminLockedWrite =
+    evalRequest baseline adminLockedWrite := by
+  decide
+
+/-- Duplicating an atom does not change the decision. -/
+theorem duplicated_agrees : evalRequest duplicatedAdmin adminLockedWrite =
+    evalRequest baseline adminLockedWrite := by
+  decide
+
+/-- The seventeen-atom body is a model example above the ingress cap. -/
+theorem seventeen_atoms_holds : evalRequest seventeenAtoms adminLockedWrite = true := by
+  decide
+
+/-- The seventeen-rule policy is a model example above the ingress cap. -/
+theorem seventeen_rules_holds : evalRequest seventeenRules adminLockedWrite = true := by
+  decide
+
+/-! ## Atom witnesses
+
+Both outcomes for each atom, each on a request that isolates it where the
+construction allows. -/
+
+/-- `sameTenant` is true here. -/
+theorem witness_same_tenant_true : requestAtom .sameTenant adminLockedWrite = true := by decide
+/-- `sameTenant` is false here. -/
+theorem witness_same_tenant_false : requestAtom .sameTenant crossTenantAdminWrite = false := by decide
+/-- `writeAction` is true here. -/
+theorem witness_write_true : requestAtom .writeAction adminLockedWrite = true := by decide
+/-- `writeAction` is false for a read. -/
+theorem witness_write_false : requestAtom .writeAction adminLockedRead = false := by decide
+/-- `adminRole` is true here. -/
+theorem witness_admin_true : requestAtom .adminRole adminLockedWrite = true := by decide
+/-- `adminRole` is false for a member. -/
+theorem witness_admin_false : requestAtom .adminRole ownerUnlockedWrite = false := by decide
+/-- `ownsResource` is true here. -/
+theorem witness_owns_true : requestAtom .ownsResource ownerUnlockedWrite = true := by decide
+/-- `ownsResource` is false for a different identifier. -/
+theorem witness_owns_false : requestAtom .ownsResource adminLockedWrite = false := by decide
+/-- `locked` is true here. -/
+theorem witness_locked_true : requestAtom .locked adminLockedWrite = true := by decide
+/-- `locked` is false for an unlocked resource. -/
+theorem witness_locked_false : requestAtom .locked ownerUnlockedWrite = false := by decide
+/-- `unlocked` is true for an unlocked resource. -/
+theorem witness_unlocked_true : requestAtom .unlocked ownerUnlockedWrite = true := by decide
+/-- `unlocked` is false for a locked resource. -/
+theorem witness_unlocked_false : requestAtom .unlocked adminLockedWrite = false := by decide
+
+/-! ## Exact string equality
+
+None of these is normalised, trimmed, case-folded or alias-resolved. Each
+decision follows from exact Unicode scalar-sequence equality. -/
+
+/-- Every string empty is still a valid request. Empty equals empty, so the two
+tenant and identifier comparisons hold, while the empty action and role are
+distinct from the constants `"write"` and `"admin"`. -/
+theorem all_empty_atoms :
+    requestAtom .sameTenant allEmpty = true ∧ requestAtom .ownsResource allEmpty = true ∧
+      requestAtom .writeAction allEmpty = false ∧ requestAtom .adminRole allEmpty = false := by
+  decide
+
+/-- Empty and non-empty tenants are distinct. -/
+theorem mixed_empty_tenant_differs : requestAtom .sameTenant mixedEmpty = false := by decide
+
+/-- `Admin` is not `admin`. -/
+theorem capitalised_role_differs : requestAtom .adminRole capitalisedRole = false := by decide
+
+/-- `ADMIN` is not `admin`. -/
+theorem shouting_role_differs : requestAtom .adminRole shoutingRole = false := by decide
+
+/-- `write ` with a trailing space is not `write`. -/
+theorem trailing_space_action_differs : requestAtom .writeAction trailingSpaceAction = false := by
+  decide
+
+/-- `Write` is not `write`. -/
+theorem capitalised_action_differs : requestAtom .writeAction capitalisedAction = false := by
+  decide
+
+/-- An astral scalar compares equal to itself. -/
+theorem astral_tenant_equal : requestAtom .sameTenant astralTenant = true := by decide
+
+/-- U+00E9 as the subject tenant and as the resource tenant are equal. -/
+theorem composed_tenant_equal : requestAtom .sameTenant composedTenant = true := by decide
+
+/-- U+0065 U+0301 and U+00E9 are a distinct sequence even though they are
+canonically equivalent. -/
+theorem decomposed_tenant_differs : requestAtom .sameTenant decomposedTenant = false := by
+  decide
+
+/-- The same decomposition on both sides is equal, so the difference above is
+between the two forms and not an artefact of one operand. -/
+theorem decomposed_both_equal : requestAtom .sameTenant decomposedBothTenant = true := by
+  decide
+
+/-! ## Abstraction collisions
+
+Two different requests can share one abstraction, which is information loss
+rather than a bijection. -/
+
+/-- Two distinct valid requests share an abstraction. -/
+theorem alpha_collision :
+    alpha adminLockedWrite = alpha collidingAdminWrite ∧
+      adminLockedWrite ≠ collidingAdminWrite := by
+  decide
+
+/-- The colliding request decides the same as the original, because the atoms it
+differs on are ones the baseline does not observe. -/
+theorem alpha_collision_agrees :
+    evalRequest baseline adminLockedWrite = evalRequest baseline collidingAdminWrite := by
+  decide
+
+/-- The baseline's `evalFacts` sees only the abstraction, so both requests agree
+there too. -/
+theorem alpha_collision_agrees_facts :
+    evalFacts baseline (alpha adminLockedWrite) = evalFacts baseline (alpha collidingAdminWrite) := by
+  decide
+
+/-! ## Axiom guards
+
+The complete transitive axiom sets observed on the pinned toolchain. Nothing
+here depends on `Classical.choice`, and nothing outside `propext` and
+`Quot.sound` appears. The root theorem depends on `propext` alone. -/
+
+/-- info: 'Polean.TenantWrite.abstraction_preserves' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms abstraction_preserves
+
+/-- info: 'Polean.TenantWrite.requestAtom_eq_factAtom_alpha' does not depend on any axioms -/
+#guard_msgs in
+#print axioms requestAtom_eq_factAtom_alpha
+
+/-- info: 'Polean.TenantWrite.evalRequest_eq_true_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalRequest_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.evalFacts_eq_true_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalFacts_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.evalPolicy_eq_false_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalPolicy_eq_false_iff
+
+/-- info: 'Polean.TenantWrite.evalRequest_locked_unlocked_denied' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalRequest_locked_unlocked_denied
+
+/-- info: 'Polean.TenantWrite.evalRequest_rules_perm' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalRequest_rules_perm
+
+/-- info: 'Polean.TenantWrite.evalRule_atoms_perm' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalRule_atoms_perm
+
+/-- info: 'Polean.TenantWrite.Checks.baseline_denies_cross_tenant' does not depend on any axioms -/
+#guard_msgs in
+#print axioms baseline_denies_cross_tenant
+
+/-- info: 'Polean.TenantWrite.Checks.alpha_collision' does not depend on any axioms -/
+#guard_msgs in
+#print axioms alpha_collision
+
+/-- info: 'Polean.TenantWrite.Checks.seventeen_atoms_holds' does not depend on any axioms -/
+#guard_msgs in
+#print axioms seventeen_atoms_holds
+
+end Polean.TenantWrite.Checks

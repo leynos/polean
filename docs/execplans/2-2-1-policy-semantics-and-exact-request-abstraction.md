@@ -4,7 +4,9 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 `Surprises & discoveries`, `Outcomes & retrospective`, `Conformance basis`, and
 `Verification plan` current at each milestone and before stopping.
 
-Status: DRAFT — expert review incorporated; awaiting explicit owner approval.
+Status: APPROVED (2026-12-16) — the owner directed implementation of this plan,
+including the separate specification-only Verus companion and the stated
+tolerances, and instructed that it be marked approved before work began.
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -954,9 +956,28 @@ uncompleted obligations visibly unchecked.
 - [x] (2026-12-09 00:37Z) Applied formatting and link-wrap fixes; both planning
   documentation gates pass. Publication is recorded by the accompanying draft
   PR; it does not change this plan's approval status.
-- [ ] Obtain explicit owner approval for implementation.
+- [x] (2026-12-16) Owner approved implementation; status set to APPROVED.
 - [ ] EP-M1: checked Lean semantics and real development integration.
+  - [x] (2026-12-16) Reconciled the pinned Lean 4.35.0 identity and the Lake
+    roots with the existing smoke check; `make tools` provisioned OPA and Lean
+    under `.polean/tools/`. The `tools` target needs Python 3.14 with
+    `compression.zstd`; `make tools PYTHON=python3.14` provisions correctly.
+  - [x] (2026-12-16) Wrote `Polean/TenantWrite/{Model,Semantics,Abstraction}.lean`
+    and the `Polean` import root; the library builds with the pinned Lake and
+    the exact `abstraction_preserves` type elaborates.
+  - [x] (2026-12-16) Wrote `examples/semantics/lean/{SemanticsFixtures,
+    SemanticsChecks}.lean`; the fixed checks compile and their `#guard_msgs`
+    axiom guards pass silently on the pinned toolchain.
+  - [ ] Wire the Rust observation boundary, BDD scenarios and `make
+    lean-semantics`; run the eight-test lane and confirm the controls.
 - [ ] EP-M2: separately scoped Verus proof and controls.
+  - [x] (2026-12-16) Wrote `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
+    the pinned Verus verifies 25 obligations with 0 errors and no warnings.
+  - [x] (2026-12-16) Confirmed the three semantic controls
+    (`head-atom-dropped`, `unlocked-becomes-locked`, `empty-policy-allows`)
+    each fail at a named obligation, and registered them in
+    `scripts/check_verus_controls.py` with a new `policy-semantics` proof tree.
+  - [ ] Run the full registered `make verus` and `make test-scripts`.
 - [ ] EP-M3: complete evidence, documentation reconciliation and roadmap update.
 
 ## Surprises & discoveries
@@ -973,6 +994,20 @@ uncompleted obligations visibly unchecked.
   rather than hidden scope here.
 - Historical notes about unratified execution-boundary decisions were stale.
   The roadmap and current decision records take precedence.
+- `make tools` requires Python 3.14 with `compression.zstd`; the host `python3`
+  is 3.12, so provisioning needs `make tools PYTHON=python3.14`. The Makefile's
+  `PYTHON ?=` default does not find 3.14 on this host.
+- Lean requires module doc comments to follow the leading `import` lines; a
+  `/-!` block before an `import` is a syntax error. The doc comments here sit
+  after the imports for that reason.
+- Lean's `\u` string escape takes exactly four hex digits. An astral scalar
+  needs `String.singleton (Char.ofNat …)`; the fixtures use that spelling.
+- `Bool.eq_false_of_not_eq_true` does not exist in Lean 4.35. `Bool.eq_false_iff`
+  is the core lemma; `List.all_eq_true`/`List.any_eq_true` are the fold lemmas.
+- Verus does not reduce a concrete existential over a record literal in a proof
+  postcondition; a witness needs an explicit fold lemma call plus an index
+  assertion, and a negated declarative relation needs a `choose` witness (see
+  `lemma_contradictory_denies`).
 
 ## Decision log
 
@@ -1002,6 +1037,16 @@ uncompleted obligations visibly unchecked.
 - **D8 — 2026-12-09, approval boundary:** expert review is design advice, not
   owner acceptance. All implementation milestones and ADR acceptance remain
   pending. No historical decision or checked task is reopened by this plan.
+- **D9 — 2026-12-16, implementation:** the ADR number is 0010. The Verus
+  companion lives in `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs` and
+  is registered as one `policy-semantics` proof tree with three semantic
+  controls. The controls mutate `policy_semantics_spec.rs`; a mutated *library*
+  build failure is attributed through a `Report`, not returned as a setup error.
+- **D10 — 2026-12-16, implementation:** the fixed checks put the declined-proof
+  and native-computation controls in their own disposable package copies with
+  the checks edited, so a shortcut is rejected by the axiom guard on a library
+  that still builds. The semantic controls mutate the library and must fail to
+  build or fail a named lemma.
 
 ## Outcomes & retrospective
 

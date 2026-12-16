@@ -304,6 +304,41 @@ map; v0 performs no optimizer transformations.
 [policy.schema.json](../contracts/policy.schema.json) defines the serialized
 form.
 
+### 5.0 Normative atom meanings
+
+The six wire atoms and the five Boolean observations are one contract, shared by
+the Lean library, the Verus companion, and the fixtures. T, W, A, O and L name
+the observations, not additional atoms; `unlocked` is the complement of
+`locked`.
+
+| Wire atom       | Lean constructor | Request meaning                       | Fact meaning |
+| --------------- | ---------------- | ------------------------------------- | ------------ |
+| `same_tenant`   | `sameTenant`     | Subject tenant equals resource tenant | T            |
+| `write_action`  | `writeAction`    | Action equals `"write"`               | W            |
+| `admin_role`    | `adminRole`      | Subject role equals `"admin"`         | A            |
+| `owns_resource` | `ownsResource`   | Subject ID equals resource owner      | O            |
+| `locked`        | `locked`         | Resource locked equals true           | L            |
+| `unlocked`      | `unlocked`       | Resource locked equals false          | Not L        |
+
+String comparisons use exact Unicode scalar sequences, including empty strings;
+nothing is normalised, trimmed, case-folded or alias-resolved. The mathematical
+request type permits every finite valid string and has no transport cap. The
+seventeen-atom and seventeen-rule examples in the Lean fixtures exist to show
+that the model is not capped at the ingress; they do not authorise those sizes
+at Rust ingress, which stays at sixteen.
+
+### 5.0.1 Implemented development check
+
+`lean/Polean/` implements these types and theorems, and
+`examples/semantics/lean/` holds the fixed fixtures and checks. `make
+lean-semantics` builds the `Polean` library in a fresh directory and runs the
+checks with the pinned `lean`, accepting a check only when it exits zero and
+writes nothing. Fixed `#guard_msgs` guard the transitive axioms of the root and
+witness theorems. `verus/policy_semantics.rs` is a separate specification
+companion, described in [ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md);
+it corroborates the contract and neither verifies Lean nor is accepted by it.
+No cross-language correspondence theorem is proved.
+
 Define two evaluators in the Lean package:
 
 - `evalRequest : Policy → Request → Bool` reads the actual typed fields.

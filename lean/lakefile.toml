@@ -8,6 +8,9 @@ warningAsError = true
 name = "PoleanSmoke"
 
 [[lean_lib]]
+name = "Polean"
+
+[[lean_lib]]
 name = "PoleanRenderer"
 roots = ["PoleanAudit.Render"]
 

@@ -130,3 +130,22 @@ make design-check
 That check demonstrates fixture consistency and concrete counterexamples. It
 does not supply the model theorem described above. See the
 [validation record](../validation/README.md) before quoting its results.
+
+### The checked tenant-write semantics
+
+The Lean library `lean/Polean/` now defines the frozen profile's types, its
+declarative conjunction/disjunction meaning, two evaluators, the request
+abstraction `alpha`, and the unconditional theorem
+`abstraction_preserves : ∀ p r, evalRequest p r = evalFacts p (alpha r)`.
+`make lean-semantics` builds it in a fresh directory with the pinned toolchain
+and compiles fixed fixtures and checks that fail unless the theorem has its
+exact type, the semantic examples decide as the normative table requires, and
+the root's transitive axioms stay within `propext` and `Quot.sound`. A separate
+Verus development, `verus/policy_semantics.rs`, corroborates the same contract
+under `make verus`; it does not verify the Lean code and is not accepted by
+Lean. See
+[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
+
+These are development checks. There is still no public `prove` or `verify`
+command, no source-to-model translation, and no runtime correspondence. The
+theorem takes the request's attributes as given.
