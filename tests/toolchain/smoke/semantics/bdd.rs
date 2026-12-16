@@ -40,6 +40,12 @@ struct SemanticsState {
 
 /// A fixture module, so clippy's brace lint is scoped to the expansion.
 mod fixture {
+    //! The per-scenario state fixture.
+    //!
+    //! `rstest`'s fixture expansion wraps a single-expression body in braces,
+    //! which `unused_braces` rejects. The expectation is scoped to this module so
+    //! it covers only the generation it is about.
+
     #![expect(
         unused_braces,
         reason = "rstest fixture expansion wraps a single-expression body in braces"

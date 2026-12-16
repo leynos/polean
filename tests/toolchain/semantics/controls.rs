@@ -10,7 +10,10 @@
 //! drifts rather than silently replacing nothing. The tracked accepted sources
 //! are never edited; only the disposable copy is.
 
-use super::package::{Mutation, MutationTarget, Package};
+use super::{
+    package::Package,
+    staging::{Mutation, MutationTarget},
+};
 
 /// One control: a single exact edit and the diagnostic it must produce.
 pub struct Control {

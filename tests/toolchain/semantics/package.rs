@@ -7,9 +7,10 @@
 //! compiles the fixed fixtures and checks with the absolute pinned `lean`, an
 //! explicit fresh import path, and separately captured streams.
 //!
-//! A [`Mutation`] may replace one exact substring in one package source or in
-//! the fixed checks file. The negative controls use that seam so a control is a
-//! single declared edit rather than a second copy of this runner.
+//! A [`crate::semantics::staging::Mutation`] may replace one exact substring in
+//! one package source or in the fixed checks file; the staging module owns that
+//! seam so a control is a single declared edit rather than a second copy of this
+//! runner.
 
 use std::{
     path::{Path, PathBuf},
@@ -19,13 +20,9 @@ use std::{
 use super::{
     bounded::{self, Bounded},
     observation::{self, Rejection},
+    staging::{self, Mutation, MutationTarget},
 };
-use crate::{
-    ambient,
-    scratch::Scratch,
-    smoke::pinned_lean,
-    support::{path_exists, repository_path},
-};
+use crate::{ambient, scratch::Scratch, smoke::pinned_lean, support::path_exists};
 
 /// How long one Lean build or check may run.
 ///
@@ -34,42 +31,8 @@ use crate::{
 /// loaded one while still reporting a runaway proof promptly.
 pub const DEADLINE: Duration = Duration::from_secs(300);
 
-/// The trusted package files and directories copied into the fresh package.
-///
-/// A path that is a directory is copied recursively; `.lake` is excluded, so a
-/// fresh copy starts with no compiled output.
-pub const PACKAGE_ENTRIES: &[&str] = &[
-    "lakefile.toml",
-    "lake-manifest.json",
-    "lean-toolchain",
-    "Polean.lean",
-    "Polean",
-    "PoleanSmoke.lean",
-    "PoleanAudit.lean",
-    "PoleanAuditRenderTests.lean",
-    "PoleanAudit",
-];
-
 /// The object file a successful `Polean` build must write.
 const LIBRARY_OLEAN: &str = ".lake/build/lib/lean/Polean.olean";
-
-/// One exact textual edit applied to a disposable copy.
-pub struct Mutation {
-    /// The package-relative source, or a name under [`MutationTarget`].
-    pub path: MutationTarget,
-    /// A substring that occurs exactly once in the target.
-    pub anchor: &'static str,
-    /// What the anchor is replaced with.
-    pub replacement: &'static str,
-}
-
-/// Which file a [`Mutation`] edits.
-pub enum MutationTarget {
-    /// A file in the copied package, named relative to the package root.
-    Package(&'static str),
-    /// The fixed checks file, copied into the package before compiling.
-    Checks,
-}
 
 /// A prepared fresh package and the pinned binaries that operate on it.
 pub struct Package {
@@ -158,8 +121,8 @@ impl Package {
             ambient::create_dir(directory)
                 .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
         }
-        copy_entries(&package)?;
-        copy_examples(&examples)?;
+        staging::copy_package(&package)?;
+        staging::copy_examples(&examples)?;
         let mut prepared = Self {
             _scratch: scratch,
             lean,
@@ -174,6 +137,11 @@ impl Package {
     }
 
     /// Apply a mutation: a package source now, or the checks file for later.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic when the target cannot be read or written, or when
+    /// the anchor has drifted.
     fn stage(&mut self, mutation: Option<&Mutation>) -> Result<(), String> {
         let Some(mutation) = mutation else {
             return Ok(());
@@ -181,20 +149,23 @@ impl Package {
         match mutation.path {
             MutationTarget::Package(relative) => {
                 let path = self.package.join(relative);
-                let text = ambient::read_to_string(&path)
-                    .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-                let edited = replace_once(&text, mutation.anchor, mutation.replacement)?;
-                ambient::write(&path, edited.as_bytes())
-                    .map_err(|error| format!("cannot write {}: {error}", path.display()))
+                staging::apply_in_place(&path, mutation.anchor, mutation.replacement)
             }
-            MutationTarget::Checks => {
-                let source = self.examples.join("SemanticsChecks.lean");
-                let text = ambient::read_to_string(&source)
-                    .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
-                self.checks = Some(replace_once(&text, mutation.anchor, mutation.replacement)?);
-                Ok(())
-            }
+            MutationTarget::Checks => self.stage_checks(mutation),
         }
+    }
+
+    /// Read the staged checks file, apply the mutation, and hold the result.
+    fn stage_checks(&mut self, mutation: &Mutation) -> Result<(), String> {
+        let source = self.examples.join("SemanticsChecks.lean");
+        let text = ambient::read_to_string(&source)
+            .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
+        self.checks = Some(staging::replace_once(
+            &text,
+            mutation.anchor,
+            mutation.replacement,
+        )?);
+        Ok(())
     }
 
     /// Build the explicit `Polean` target and require its object file.
@@ -351,64 +322,6 @@ fn require(path: &Path) -> Result<(), String> {
         "SETUP: {} is missing; run `make tools`",
         path.display()
     ))
-}
-
-/// Replace exactly one occurrence of `anchor` in `text`.
-pub fn replace_once(text: &str, anchor: &str, replacement: &str) -> Result<String, String> {
-    let count = text.matches(anchor).count();
-    if count != 1 {
-        return Err(format!(
-            "the anchor occurs {count} times, not exactly once; the source has drifted"
-        ));
-    }
-    Ok(text.replacen(anchor, replacement, 1))
-}
-
-/// Copy each trusted package entry into `destination`.
-fn copy_entries(destination: &Path) -> Result<(), String> {
-    for entry in PACKAGE_ENTRIES {
-        let source = repository_path(&format!("lean/{entry}"));
-        copy_path(&source, &destination.join(entry))?;
-    }
-    Ok(())
-}
-
-/// Copy the fixed fixtures and checks into `destination`.
-///
-/// They are staged, not read in place, because a control mutates the checks file
-/// and Lean requires every input to lie inside the `--root` it is compiled
-/// against.
-fn copy_examples(destination: &Path) -> Result<(), String> {
-    let source = repository_path("examples/semantics/lean");
-    let names = ambient::read_dir_names(&source)
-        .map_err(|error| format!("SETUP: cannot list {}: {error}", source.display()))?;
-    for name in names {
-        copy_path(&source.join(&name), &destination.join(&name))?;
-    }
-    Ok(())
-}
-
-/// Copy a file, or a directory and everything beneath it, excluding `.lake`.
-fn copy_path(source: &Path, target: &Path) -> Result<(), String> {
-    let metadata = ambient::metadata(source)
-        .map_err(|error| format!("SETUP: cannot inspect {}: {error}", source.display()))?;
-    if !metadata.is_dir() {
-        let bytes = ambient::read(source)
-            .map_err(|error| format!("SETUP: cannot read {}: {error}", source.display()))?;
-        return ambient::write(target, &bytes)
-            .map_err(|error| format!("SETUP: cannot write {}: {error}", target.display()));
-    }
-    ambient::create_dir(target)
-        .map_err(|error| format!("SETUP: cannot create {}: {error}", target.display()))?;
-    let names = ambient::read_dir_names(source)
-        .map_err(|error| format!("SETUP: cannot list {}: {error}", source.display()))?;
-    for name in names {
-        if name == ".lake" {
-            continue;
-        }
-        copy_path(&source.join(&name), &target.join(&name))?;
-    }
-    Ok(())
 }
 
 /// Report a failed build as the reason the checks could not run.
