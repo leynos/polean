@@ -1142,10 +1142,21 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 - `verus/policy_semantics.rs` verified with the pinned Verus and Z3:
   `verification results:: 25 verified, 0 errors`, no warnings.
-- The three registered controls each fail at a named obligation in
-  `policy_semantics_lemmas.rs`: `head-atom-dropped` and
-  `unlocked-becomes-locked` and `empty-policy-allows` all report
-  `postcondition not satisfied`, with the baseline of each build clean first.
+- `make lean-semantics` (second run, after the harness repairs) reported
+  `test result: ok. 8 passed; 0 failed; 0 ignored`, exit 0: the clean root
+  check, three behavioural scenarios, three parameterized semantic controls and
+  the admitted-proof axiom control. Log:
+  `/tmp/lean-semantics2-polean-2-2-1-policy-semantics-and-exact-request-abstraction.out`.
+- `make verus` (full registered lane) exited zero: all five entry points
+  verified with zero errors (`admission` 89, `settlement` 64, `capture` 29,
+  `policy-canonical` 106, `policy-semantics` 25), and all 30 controls were
+  rejected, including the three new ones:
+  - `body:head-atom-dropped: rejected; postcondition not satisfied + policy_semantics_lemmas.rs`
+  - `spec:unlocked-becomes-locked: rejected; postcondition not satisfied + policy_semantics_lemmas.rs`
+  - `spec:empty-policy-allows: rejected; postcondition not satisfied + policy_semantics_lemmas.rs`
+
+  Log:
+  `/tmp/verus-polean-2-2-1-policy-semantics-and-exact-request-abstraction.out`.
 
 ### Size measurement (2026-12-16)
 
