@@ -1072,11 +1072,27 @@ exclusions. The expert panel's principal trade-off was integration coverage
 versus premature proof-job infrastructure. Fixed fixtures plus a real compiler
 boundary retain useful coverage without the proposed emitter/parser.
 
-No Lean theorem, Verus obligation, new test, implementation gate or product
-behaviour has been delivered by this planning change. Fill in milestone
-outcomes only from actual evidence. Before setting this plan to `COMPLETE`,
-reconcile discoveries against every conformance document and obtain approval
-for any material deviation. A missing proof or unavailable gate remains a gap.
+### Implementation outcome (2026-12-16)
+
+The Lean semantics and the Verus specification companion are both implemented
+and checked. `abstraction_preserves` has its exact unconditional type and
+depends only on `propext`; the executable/declarative equivalences hold in both
+directions; and 30/30 Verus controls, including the three new semantic ones,
+are rejected at named obligations. The development harness reports 8/8 tests
+and the observation boundary 15/15 under `make test`. Size is well within the
+approved tolerances.
+
+The principal execution lesson was that the harness, not the proof, needed the
+most care: Lean rejects an input outside its `--root`, so a mutated checks file
+must be staged inside the staged examples root; a build artefact must be
+asserted after the build; and a weakened root must keep its caller compiling so
+the failure lands on the exact type use. These were caught by the first real
+lane run and are recorded under `Surprises & discoveries`.
+
+No cross-language correspondence, Rego admission, source translation, runtime
+correspondence, attribute authenticity, or public `prove`/`verify` is
+delivered. Those remain their own roadmap tasks. ADR 0010 is proposed;
+acceptance is the owner's.
 
 ## Artefacts and notes
 
