@@ -100,8 +100,8 @@ pub fn run(
         stop(&mut child);
         return Ok(Bounded {
             success: false,
-            stdout: join(&stdout, program)?,
-            stderr: join(&stderr, program)?,
+            stdout: join(stdout, program)?,
+            stderr: join(stderr, program)?,
             overflowed: true,
         });
     }
@@ -110,8 +110,8 @@ pub fn run(
         .map_err(|error| format!("cannot wait for {}: {error}", program.display()))?;
     Ok(Bounded {
         success: status.success(),
-        stdout: join(&stdout, program)?,
-        stderr: join(&stderr, program)?,
+        stdout: join(stdout, program)?,
+        stderr: join(stderr, program)?,
         overflowed: false,
     })
 }
@@ -131,12 +131,14 @@ impl Drain {
 
 /// Take one piped stream from `child` and start draining it.
 fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drain, String> {
-    let pipe = if is_stdout {
-        child.stdout.take()
+    // The two pipe types are distinct, so they are boxed behind the one trait
+    // the reader uses; that is what lets one loop serve both streams.
+    let mut pipe: Box<dyn Read + Send> = if is_stdout {
+        child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
     } else {
-        child.stderr.take()
-    };
-    let mut pipe = pipe.ok_or_else(|| {
+        child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
+    }
+    .ok_or_else(|| {
         format!(
             "cannot read the output of {}: a stream is not piped",
             program.display()
@@ -171,11 +173,11 @@ fn stop(child: &mut Child) {
 }
 
 /// Collect one reader's bytes, naming the program when the read failed.
-fn join(drain: &Drain, program: &Path) -> Result<Vec<u8>, String> {
+fn join(drain: Drain, program: &Path) -> Result<Vec<u8>, String> {
     // The reader thread owns its pipe and returns at end of file, at the cap or
     // when the child is killed, so joining it here cannot outlast the child.
     drain.handle.join().map_or_else(
-        |()| {
+        |_panic| {
             Err(format!(
                 "the output reader for {} panicked",
                 program.display()

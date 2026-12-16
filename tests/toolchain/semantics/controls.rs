@@ -60,9 +60,6 @@ pub const EMPTY_POLICY_ALLOWS: Control = Control {
     expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
 };
 
-/// The three semantic controls the parameterized test runs.
-pub const SEMANTIC: &[&Control] = &[&HEAD_DROPPED, &UNLOCKED_BECOMES_LOCKED, &EMPTY_POLICY_ALLOWS];
-
 /// A root statement weakened with a same-tenant premise.
 ///
 /// The weakened theorem still proves a true proposition, so only an exact use

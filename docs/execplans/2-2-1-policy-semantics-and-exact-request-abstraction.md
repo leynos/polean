@@ -962,10 +962,9 @@ uncompleted obligations visibly unchecked.
     roots with the existing smoke check; `make tools` provisioned OPA and Lean
     under `.polean/tools/`. The `tools` target needs Python 3.14 with
     `compression.zstd`; `make tools PYTHON=python3.14` provisions correctly.
-  - [x] (2026-12-16) Wrote
-        `Polean/TenantWrite/{Model,Semantics,Abstraction}.lean`
-    and the `Polean` import root; the library builds with the pinned Lake and
-    the exact `abstraction_preserves` type elaborates.
+  - [x] (2026-12-16) Wrote the three `Polean/TenantWrite/` modules and the
+    `Polean` import root; the library builds with the pinned Lake and the exact
+    `abstraction_preserves` type elaborates.
   - [x] (2026-12-16) Wrote `examples/semantics/lean/{SemanticsFixtures,
     SemanticsChecks}.lean`; the fixed checks compile and their `#guard_msgs`
     axiom guards pass silently on the pinned toolchain.
@@ -1099,6 +1098,44 @@ Record evidence here by milestone and revision: red command and diagnostic;
 green command and count; exact theorem/axiom roots; clean and mutated control
 results; gate exit status and log path; size measurement; and cleanup outcome.
 Do not replace failed logs with a summary saying “all checks pass”.
+
+### EP-M1 Lean evidence (2026-12-16)
+
+- Fresh scratch build of the `Polean` target from a copy under
+  `target/polean-semantics/` succeeded with the pinned Lake and Lean 4.35.0
+  (`Build completed successfully (6 jobs)`).
+- The fixed checks (`examples/semantics/lean/SemanticsChecks.lean`) compiled
+  against that fresh library with **empty stdout and empty stderr** and exit 0.
+- Observed transitive axioms on the pinned toolchain:
+  - `abstraction_preserves`: `[propext]`
+  - `requestAtom_eq_factAtom_alpha`: none
+  - `evalRequest_eq_true_iff`, `evalFacts_eq_true_iff`,
+    `evalPolicy_eq_false_iff`, `evalRequest_locked_unlocked_denied`,
+    `evalRequest_body_extensional`, `declarative_abstraction_preserves`: 
+    `[propext, Quot.sound]`
+  - `evalRequest_rules_perm`, `evalRule_atoms_perm`,
+    `evalRequest_duplicate_atom`, `requestAtom_locked_unlocked_exclusive`,
+    `Rule.atoms_length_pos`: `[propext]`
+  - Closed `decide` witnesses (`baseline_denies_cross_tenant`,
+    `alpha_collision`, `seventeen_atoms_holds`): none
+  - No theorem depends on `Classical.choice`; no unexpected axiom appears.
+- Manual controls, run in disposable copies, each failed for its intended
+  reason before the harness encoded them: dropping the head atom and changing
+  `unlocked` produced build errors in `Semantics.lean`; the empty-policy change
+  produced `unsolved goals`; the weakened root produced a `Type mismatch` at
+  the exact type use; `native_decide` produced the axiom
+  `..._native_decide.ax_1_1` and `sorry` produced `sorryAx`, each failing the
+  `#guard_msgs` check with
+  `Docstring on #guard_msgs does not match generated message`.
+
+### EP-M2 Verus evidence (2026-12-16)
+
+- `verus/policy_semantics.rs` verified with the pinned Verus and Z3:
+  `verification results:: 25 verified, 0 errors`, no warnings.
+- The three registered controls each fail at a named obligation in
+  `policy_semantics_lemmas.rs`: `head-atom-dropped` and
+  `unlocked-becomes-locked` and `empty-policy-allows` all report
+  `postcondition not satisfied`, with the baseline of each build clean first.
 
 ## Interfaces and dependencies
 
