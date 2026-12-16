@@ -1010,6 +1010,16 @@ uncompleted obligations visibly unchecked.
   postcondition; a witness needs an explicit fold lemma call plus an index
   assertion, and a negated declarative relation needs a `choose` witness (see
   `lemma_contradictory_denies`).
+- The first `make lean-semantics` run failed four of eight tests, each for a
+  harness reason rather than a proof one. Lean rejects an input file outside the
+  `--root` it compiles against, so a mutated `SemanticsChecks.lean` written to
+  a scratch directory was rejected before any check ran; the fix stages the
+  whole `examples/semantics/lean` tree and mutates the staged copy.
+  `clean_root_check` asserted the `.olean` before the build ran; the fix
+  asserts it after. The weakened-root mutation also broke its caller, so the
+  library failed to build instead of the exact type use; the fix threads the
+  premise through both theorems so the library builds and only the
+  unconditional use is rejected.
 
 ## Decision log
 
@@ -1044,8 +1054,8 @@ uncompleted obligations visibly unchecked.
   is registered as one `policy-semantics` proof tree with three semantic
   controls. The controls mutate `policy_semantics_spec.rs`; a mutated *library*
   build failure is attributed through a `Report`, not returned as a setup error.
-- **D10 — 2026-12-16, implementation:** the fixed checks put the declined-proof
-  and native-computation controls in their own disposable package copies with
+- **D10 — 2026-12-16, implementation:** the admitted-proof and
+  native-computation controls run in their own disposable package copies with
   the checks edited, so a shortcut is rejected by the axiom guard on a library
   that still builds. The semantic controls mutate the library and must fail to
   build or fail a named lemma.
@@ -1136,6 +1146,13 @@ Do not replace failed logs with a summary saying “all checks pass”.
   `policy_semantics_lemmas.rs`: `head-atom-dropped` and
   `unlocked-becomes-locked` and `empty-policy-allows` all report
   `postcondition not satisfied`, with the baseline of each build clean first.
+
+### Size measurement (2026-12-16)
+
+Against planning base `561ca1d7`, excluding ExecPlan files:
+`{'files': 33, 'code': 3019, 'configuration': 3, 'documentation': 226}`. That
+is within the approved 6,000 code / 200 configuration / 1,000 documentation
+lines and 40 files, with large reserves unused.
 
 ## Interfaces and dependencies
 

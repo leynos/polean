@@ -70,11 +70,25 @@ pub const WEAKENED_ROOT: Control = Control {
         path: MutationTarget::Package("Polean/TenantWrite/Abstraction.lean"),
         anchor: "theorem abstraction_preserves (policy : Policy) (request : Request) :\n    \
                  evalRequest policy request = evalFacts policy (alpha request) :=\n  \
-                 evalPolicy_alpha policy request",
+                 evalPolicy_alpha policy request\n\n\
+                 /-- The same preservation, stated over the declarative meaning rather than the\n\
+                 executable folds. -/\ntheorem declarative_abstraction_preserves (policy : Policy) \
+                 (request : Request) :\n    \
+                 PolicyHolds (fun atom => RequestAtomHolds atom request) policy ↔\n      \
+                 PolicyHolds (fun atom => FactAtomHolds atom (alpha request)) policy := by\n  \
+                 rw [← evalRequest_eq_true_iff, ← evalFacts_eq_true_iff, abstraction_preserves]",
         replacement: "theorem abstraction_preserves (policy : Policy) (request : Request)\n    \
                       (hsame : request.subject.tenant = request.resource.tenant) :\n    \
                       evalRequest policy request = evalFacts policy (alpha request) := by\n  \
-                      have _ := hsame\n  exact evalPolicy_alpha policy request",
+                      have _ := hsame\n  exact evalPolicy_alpha policy request\n\n\
+                      /-- The same preservation, stated over the declarative meaning rather than the\n\
+                      executable folds. -/\ntheorem declarative_abstraction_preserves \
+                      (policy : Policy) (request : Request)\n    \
+                      (hsame : request.subject.tenant = request.resource.tenant) :\n    \
+                      PolicyHolds (fun atom => RequestAtomHolds atom request) policy ↔\n      \
+                      PolicyHolds (fun atom => FactAtomHolds atom (alpha request)) policy := by\n  \
+                      rw [← evalRequest_eq_true_iff, ← evalFacts_eq_true_iff,\n    \
+                      abstraction_preserves policy request hsame]",
     },
     expects: &["Type mismatch", "SemanticsChecks.lean"],
 };

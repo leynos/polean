@@ -47,18 +47,20 @@ fn clean() -> Result<&'static Report, String> {
 #[ignore = "needs make tools; run make lean-semantics"]
 fn clean_root_check() -> Result<(), String> {
     let package = Package::prepare()?;
-    // The object file is required independently of the stream contract: a
-    // build that reported success but wrote nothing would otherwise be
-    // accepted by an empty stream alone.
-    if !crate::support::path_exists(&package.olean())? {
-        return Err(format!(
-            "the fresh build did not write {}",
-            package.olean().display()
-        ));
-    }
     let report = package.check()?;
     match report.outcome {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            // The object file is required independently of the stream contract:
+            // a build that reported success but wrote nothing would otherwise be
+            // accepted by an empty stream alone.
+            if crate::support::path_exists(&package.olean())? {
+                return Ok(());
+            }
+            Err(format!(
+                "the fresh build did not write {}",
+                package.olean().display()
+            ))
+        }
         Err(rejection) => Err(format!(
             "the clean fixed checks did not pass ({}):\n{}",
             rejection.label(),

@@ -73,8 +73,9 @@ pub enum MutationTarget {
 
 /// A prepared fresh package and the pinned binaries that operate on it.
 pub struct Package {
-    /// The scratch guard, holding the package and outputs.
-    scratch: Scratch,
+    /// The scratch guard, holding the package and outputs. Held so its `Drop`
+    /// removes the directory; the paths derived from it are stored separately.
+    _scratch: Scratch,
     /// The pinned `lean`.
     lean: PathBuf,
     /// The pinned `lake`.
@@ -83,6 +84,10 @@ pub struct Package {
     package: PathBuf,
     /// The directory fresh object files are written into.
     outputs: PathBuf,
+    /// The staged copy of `examples/semantics/lean`, where the fixed checks
+    /// compile from. Staging it means a mutated checks file stays inside Lean's
+    /// `--root` rather than outside it.
+    examples: PathBuf,
     /// The checks source the package compiles, after any mutation.
     checks: Option<String>,
 }
@@ -148,17 +153,20 @@ impl Package {
             .map_err(|error| format!("cannot create the semantics scratch directory: {error}"))?;
         let package = scratch.path().join("package");
         let outputs = scratch.path().join("out");
-        for directory in [&package, &outputs] {
+        let examples = scratch.path().join("examples");
+        for directory in [&package, &outputs, &examples] {
             ambient::create_dir(directory)
                 .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
         }
         copy_entries(&package)?;
+        copy_examples(&examples)?;
         let mut prepared = Self {
-            scratch,
+            _scratch: scratch,
             lean,
             lake,
             package,
             outputs,
+            examples,
             checks: None,
         };
         prepared.stage(mutation)?;
@@ -180,7 +188,7 @@ impl Package {
                     .map_err(|error| format!("cannot write {}: {error}", path.display()))
             }
             MutationTarget::Checks => {
-                let source = repository_path("examples/semantics/lean/SemanticsChecks.lean");
+                let source = self.examples.join("SemanticsChecks.lean");
                 let text = ambient::read_to_string(&source)
                     .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
                 self.checks = Some(replace_once(
@@ -278,40 +286,34 @@ impl Package {
         let outputs = self.outputs.display().to_string();
         let path = format!("{library}:{outputs}");
         let environment = [("LEAN_PATH", Path::new(&path))];
-        let outcome = self.compile_checks_with(&environment)?;
+        self.apply_checks_mutation()?;
+        let outcome = self.compile("SemanticsChecks", &environment)?;
         Ok(report_from_check(&outcome))
     }
 
-    /// Invoke `lean` on the checks source and write `SemanticsChecks.olean`.
+    /// Write a mutated checks file into the staged examples tree, if any.
     ///
-    /// A mutated checks file is written into the scratch directory and compiled
-    /// from there; the fixture object file is already on the import path, so
-    /// the disposable package's own sources stay untouched.
-    fn compile_checks_with(&self, environment: &[(&str, &Path)]) -> Result<Bounded, String> {
-        let root = repository_path("examples/semantics/lean");
-        let olean = self.outputs.join("SemanticsChecks.olean");
-        let source = match &self.checks {
-            None => root.join("SemanticsChecks.lean"),
-            Some(text) => {
-                let staged = self.scratch.path().join("SemanticsChecks.lean");
-                ambient::write(&staged, text.as_bytes())
-                    .map_err(|error| format!("cannot write {}: {error}", staged.display()))?;
-                staged
-            }
+    /// The staged tree is the checks module's `--root`, so a mutated file there
+    /// is still a legal `lean` input; writing it elsewhere would be rejected as
+    /// outside the root before any semantic check ran.
+    fn apply_checks_mutation(&self) -> Result<(), String> {
+        let Some(text) = &self.checks else {
+            return Ok(());
         };
-        self.compile_paths(&source, &root, &olean, environment)
+        let path = self.examples.join("SemanticsChecks.lean");
+        ambient::write(&path, text.as_bytes())
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))
     }
 
-    /// Compile one fixed module by name from `examples/semantics/lean`.
+    /// Compile one fixed module by name from the staged examples tree.
     fn compile(
         &self,
         module: &str,
         environment: &[(&str, &Path)],
     ) -> Result<Bounded, String> {
-        let root = repository_path("examples/semantics/lean");
-        let source = root.join(format!("{module}.lean"));
+        let source = self.examples.join(format!("{module}.lean"));
         let olean = self.outputs.join(format!("{module}.olean"));
-        self.compile_paths(&source, &root, &olean, environment)
+        self.compile_paths(&source, &self.examples, &olean, environment)
     }
 
     /// Compile `source` with `lean`, rooted at `root`, writing `olean`.
@@ -375,6 +377,21 @@ fn copy_entries(destination: &Path) -> Result<(), String> {
     for entry in PACKAGE_ENTRIES {
         let source = repository_path(&format!("lean/{entry}"));
         copy_path(&source, &destination.join(entry))?;
+    }
+    Ok(())
+}
+
+/// Copy the fixed fixtures and checks into `destination`.
+///
+/// They are staged, not read in place, because a control mutates the checks file
+/// and Lean requires every input to lie inside the `--root` it is compiled
+/// against.
+fn copy_examples(destination: &Path) -> Result<(), String> {
+    let source = repository_path("examples/semantics/lean");
+    let names = ambient::read_dir_names(&source)
+        .map_err(|error| format!("SETUP: cannot list {}: {error}", source.display()))?;
+    for name in names {
+        copy_path(&source.join(&name), &destination.join(&name))?;
     }
     Ok(())
 }
