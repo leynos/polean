@@ -171,7 +171,9 @@ fn expect_clean(state: &SemanticsState, what: &str) -> Result<(), String> {
     match state.clean_accepted.get() {
         Some(true) => Ok(()),
         Some(false) => Err(format!("the clean fixed checks did not establish {what}")),
-        None => Err(format!("{what} was asserted before the fixed policies loaded")),
+        None => Err(format!(
+            "{what} was asserted before the fixed policies loaded"
+        )),
     }
 }
 

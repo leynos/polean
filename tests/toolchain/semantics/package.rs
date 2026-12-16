@@ -191,11 +191,7 @@ impl Package {
                 let source = self.examples.join("SemanticsChecks.lean");
                 let text = ambient::read_to_string(&source)
                     .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
-                self.checks = Some(replace_once(
-                    &text,
-                    mutation.anchor,
-                    mutation.replacement,
-                )?);
+                self.checks = Some(replace_once(&text, mutation.anchor, mutation.replacement)?);
                 Ok(())
             }
         }
@@ -306,11 +302,7 @@ impl Package {
     }
 
     /// Compile one fixed module by name from the staged examples tree.
-    fn compile(
-        &self,
-        module: &str,
-        environment: &[(&str, &Path)],
-    ) -> Result<Bounded, String> {
+    fn compile(&self, module: &str, environment: &[(&str, &Path)]) -> Result<Bounded, String> {
         let source = self.examples.join(format!("{module}.lean"));
         let olean = self.outputs.join(format!("{module}.olean"));
         self.compile_paths(&source, &self.examples, &olean, environment)

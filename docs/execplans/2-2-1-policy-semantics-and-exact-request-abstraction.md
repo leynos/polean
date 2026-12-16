@@ -968,8 +968,9 @@ uncompleted obligations visibly unchecked.
   - [x] (2026-12-16) Wrote `examples/semantics/lean/{SemanticsFixtures,
     SemanticsChecks}.lean`; the fixed checks compile and their `#guard_msgs`
     axiom guards pass silently on the pinned toolchain.
-  - [ ] Wire the Rust observation boundary, BDD scenarios and `make
-    lean-semantics`; run the eight-test lane and confirm the controls.
+  - [x] (2026-12-16) Wired the Rust observation boundary, the BDD scenarios and
+    `make lean-semantics`; after two harness repairs the lane reports 8 passed,
+    0 failed, and the 15 observation tests pass under `make test`.
 - [ ] EP-M2: separately scoped Verus proof and controls.
   - [x] (2026-12-16) Wrote
         `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
@@ -978,7 +979,10 @@ uncompleted obligations visibly unchecked.
     (`head-atom-dropped`, `unlocked-becomes-locked`, `empty-policy-allows`)
     each fail at a named obligation, and registered them in
     `scripts/check_verus_controls.py` with a new `policy-semantics` proof tree.
-  - [ ] Run the full registered `make verus` and `make test-scripts`.
+  - [x] (2026-12-16) Ran the full registered `make verus` (all five trees,
+    zero errors, 30/30 controls rejected) and `make test-scripts`
+    (206 passed) after extending the Makefile target tests for the fifth
+    proof entry point.
 - [ ] EP-M3: complete evidence, documentation reconciliation and roadmap update.
 
 ## Surprises & discoveries

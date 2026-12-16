@@ -7,11 +7,12 @@
 //! Together they catch the mutants a table alone would miss — ignoring a stream,
 //! trimming it, or decoding it lossily into acceptance.
 
-use super::{Rejection, accept_silent_success};
 use googletest::prelude::{assert_that, eq};
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
 use rstest::rstest;
+
+use super::{Rejection, accept_silent_success};
 
 /// The boundary distinguishes the outcomes the matrix names.
 ///
@@ -48,7 +49,7 @@ fn whitespace_only_stdout_is_rejected() {
 #[test]
 fn invalid_utf8_stdout_is_rejected() {
     assert_eq!(
-        accept_silent_success(true, &[0xFF, 0xFE, 0x00], b""),
+        accept_silent_success(true, &[0xff, 0xfe, 0x00], b""),
         Err(Rejection::StdoutNotEmpty)
     );
 }

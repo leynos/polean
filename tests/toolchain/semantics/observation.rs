@@ -45,11 +45,7 @@ impl Rejection {
 /// # Errors
 ///
 /// Returns the [`Rejection`] that names why the run is not a silent success.
-pub fn accept_silent_success(
-    success: bool,
-    stdout: &[u8],
-    stderr: &[u8],
-) -> Result<(), Rejection> {
+pub fn accept_silent_success(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<(), Rejection> {
     if !success {
         return Err(Rejection::Failed);
     }

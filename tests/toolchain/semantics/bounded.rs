@@ -134,9 +134,15 @@ fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drai
     // The two pipe types are distinct, so they are boxed behind the one trait
     // the reader uses; that is what lets one loop serve both streams.
     let mut pipe: Box<dyn Read + Send> = if is_stdout {
-        child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
+        child
+            .stdout
+            .take()
+            .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
     } else {
-        child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
+        child
+            .stderr
+            .take()
+            .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>)
     }
     .ok_or_else(|| {
         format!(
@@ -185,10 +191,7 @@ fn join(drain: Drain, program: &Path) -> Result<Vec<u8>, String> {
         },
         |result| {
             result.map_err(|error| {
-                format!(
-                    "cannot read the output of {}: {error}",
-                    program.display()
-                )
+                format!("cannot read the output of {}: {error}", program.display())
             })
         },
     )
