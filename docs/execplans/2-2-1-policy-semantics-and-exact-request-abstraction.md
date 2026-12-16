@@ -1024,6 +1024,10 @@ uncompleted obligations visibly unchecked.
   library failed to build instead of the exact type use; the fix threads the
   premise through both theorems so the library builds and only the
   unconditional use is rejected.
+- Adding a fifth Verus entry point broke two `test_verus_make_targets` cases
+  that asserted fixed per-entry-point invocation counts. The controls script is
+  inventory-driven but the Makefile-target tests hard-code the list, so both
+  had to be extended together.
 
 ## Decision log
 
