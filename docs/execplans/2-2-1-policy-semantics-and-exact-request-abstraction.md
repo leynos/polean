@@ -962,7 +962,8 @@ uncompleted obligations visibly unchecked.
     roots with the existing smoke check; `make tools` provisioned OPA and Lean
     under `.polean/tools/`. The `tools` target needs Python 3.14 with
     `compression.zstd`; `make tools PYTHON=python3.14` provisions correctly.
-  - [x] (2026-12-16) Wrote `Polean/TenantWrite/{Model,Semantics,Abstraction}.lean`
+  - [x] (2026-12-16) Wrote
+        `Polean/TenantWrite/{Model,Semantics,Abstraction}.lean`
     and the `Polean` import root; the library builds with the pinned Lake and
     the exact `abstraction_preserves` type elaborates.
   - [x] (2026-12-16) Wrote `examples/semantics/lean/{SemanticsFixtures,
@@ -971,7 +972,8 @@ uncompleted obligations visibly unchecked.
   - [ ] Wire the Rust observation boundary, BDD scenarios and `make
     lean-semantics`; run the eight-test lane and confirm the controls.
 - [ ] EP-M2: separately scoped Verus proof and controls.
-  - [x] (2026-12-16) Wrote `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
+  - [x] (2026-12-16) Wrote
+        `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
     the pinned Verus verifies 25 obligations with 0 errors and no warnings.
   - [x] (2026-12-16) Confirmed the three semantic controls
     (`head-atom-dropped`, `unlocked-becomes-locked`, `empty-policy-allows`)
@@ -1002,8 +1004,9 @@ uncompleted obligations visibly unchecked.
   after the imports for that reason.
 - Lean's `\u` string escape takes exactly four hex digits. An astral scalar
   needs `String.singleton (Char.ofNat …)`; the fixtures use that spelling.
-- `Bool.eq_false_of_not_eq_true` does not exist in Lean 4.35. `Bool.eq_false_iff`
-  is the core lemma; `List.all_eq_true`/`List.any_eq_true` are the fold lemmas.
+- `Bool.eq_false_of_not_eq_true` does not exist in Lean 4.35.
+  `Bool.eq_false_iff` is the core lemma; `List.all_eq_true`/`List.any_eq_true`
+  are the fold lemmas.
 - Verus does not reduce a concrete existential over a record literal in a proof
   postcondition; a witness needs an explicit fold lemma call plus an index
   assertion, and a negated declarative relation needs a `choose` witness (see

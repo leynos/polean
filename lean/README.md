@@ -27,8 +27,8 @@ not against `PoleanSmoke`.
 
 `Polean/` is the frozen profile's semantic library: `Model.lean` for the types,
 `Semantics.lean` for the declarative meaning and the evaluators, and
-`Abstraction.lean` for `alpha` and `abstraction_preserves`. `Polean.lean` is the
-import root. A rule is a head atom and a tail, so its body is non-empty by
+`Abstraction.lean` for `alpha` and `abstraction_preserves`. `Polean.lean` is
+the import root. A rule is a head atom and a tail, so its body is non-empty by
 construction; a policy is an unbounded list and may be empty. Nothing here is
 capped at the ingress limits, and the modules import only the Lean core, never
 `Lean`, `Lean.Replay`, the worker, or a metaprogramming API.
@@ -36,9 +36,9 @@ capped at the ingress limits, and the modules import only the Lean core, never
 The fixed fixtures and checks live outside the library, in
 `examples/semantics/lean/`. `make lean-semantics` copies this package into a
 fresh directory, builds the `Polean` target, and compiles those checks with the
-pinned `lean`, accepting a check only when it writes nothing. The separate Verus
-development in `verus/policy_semantics.rs` corroborates the same contract and
-does not verify this library. See
+pinned `lean`, accepting a check only when it writes nothing. The separate
+Verus development in `verus/policy_semantics.rs` corroborates the same contract
+and does not verify this library. See
 [ADR 0010](../docs/adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
 
 ## The audit worker

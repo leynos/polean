@@ -22,42 +22,46 @@ pub struct Control {
     pub expects: &'static [&'static str],
 }
 
-/// The three semantic mutations that must be rejected while the library builds.
+/// The head atom is dropped from the executable body fold.
 ///
-/// They are the controls the parameterized test runs. Each changes a body the
-/// declarative relations do not share, so it can only be caught by a named
-/// semantic obligation rather than by the abstraction equality alone.
-pub const SEMANTIC: &[Control] = &[
-    Control {
-        name: "head-atom-dropped",
-        mutation: Mutation {
-            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
-            anchor: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.atoms.all P",
-            replacement: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.tail.all P",
-        },
-        expects: &["Type mismatch", "Polean/TenantWrite/Semantics.lean"],
+/// The declarations do not share the fold, so only the fold-correspondence
+/// lemma can reject it.
+pub const HEAD_DROPPED: Control = Control {
+    name: "head-atom-dropped",
+    mutation: Mutation {
+        path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+        anchor: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.atoms.all P",
+        replacement: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.tail.all P",
     },
-    Control {
-        name: "unlocked-becomes-locked",
-        mutation: Mutation {
-            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
-            anchor: "  | .unlocked => !facts.locked",
-            replacement: "  | .unlocked => facts.locked",
-        },
-        expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+    expects: &["Type mismatch", "Polean/TenantWrite/Semantics.lean"],
+};
+
+/// `unlocked` is changed to read `locked`, so it is no longer the complement.
+pub const UNLOCKED_BECOMES_LOCKED: Control = Control {
+    name: "unlocked-becomes-locked",
+    mutation: Mutation {
+        path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+        anchor: "  | .unlocked => !facts.locked",
+        replacement: "  | .unlocked => facts.locked",
     },
-    Control {
-        name: "empty-policy-allows",
-        mutation: Mutation {
-            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
-            anchor: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool := policy.rules.any \
-                     (evalRule P)",
-            replacement: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool :=\n  \
-                          policy.rules.isEmpty || policy.rules.any (evalRule P)",
-        },
-        expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+    expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+};
+
+/// The empty policy is made to allow, so the disjunction base case is wrong.
+pub const EMPTY_POLICY_ALLOWS: Control = Control {
+    name: "empty-policy-allows",
+    mutation: Mutation {
+        path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+        anchor: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool := policy.rules.any \
+                 (evalRule P)",
+        replacement: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool :=\n  \
+                      policy.rules.isEmpty || policy.rules.any (evalRule P)",
     },
-];
+    expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
+};
+
+/// The three semantic controls the parameterized test runs.
+pub const SEMANTIC: &[&Control] = &[&HEAD_DROPPED, &UNLOCKED_BECOMES_LOCKED, &EMPTY_POLICY_ALLOWS];
 
 /// A root statement weakened with a same-tenant premise.
 ///
@@ -112,6 +116,7 @@ pub const ADMITTED_PROOF: Control = Control {
 };
 
 /// What one control observed.
+#[derive(Clone)]
 pub struct Outcome {
     /// The control's name.
     pub name: &'static str,

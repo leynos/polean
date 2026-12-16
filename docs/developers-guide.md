@@ -117,18 +117,19 @@ that loop or of `make all`; run it when the recognizer kernel, the settlement
 decision, the capture kernel, the canonical encoder, the tenant-write semantics
 companion, or any proof's specification or lemmas change. It scans every proof
 tree for forbidden constructs, runs every entry point, and then replays the
-registered negative controls. CI runs it through `.github/workflows/proofs.yml` on
-GitHub-hosted runners, installing Verus and Z3 only through the shared
+registered negative controls. CI runs it through `.github/workflows/proofs.yml`
+on GitHub-hosted runners, installing Verus and Z3 only through the shared
 `install-prover-tools` action, on pull requests and pushes that touch the
 proofs and weekly.
 
 `make lean-semantics` depends on `make tools` too. It copies the trusted Lean
 package into a fresh directory under `target/`, builds the `Polean` target, and
-compiles the fixed checks with the pinned `lean`, accepting a check only when it
-exits zero and writes nothing. It is the primary evidence for the tenant-write
-semantics; see [ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
-A green `make verus` does not repair a red `make lean-semantics` and vice versa:
-the two developments are separate specifications.
+compiles the fixed checks with the pinned `lean`, accepting a check only when
+it exits zero and writes nothing. It is the primary evidence for the
+tenant-write semantics; see
+[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md). A green
+`make verus` does not repair a red `make lean-semantics` and vice versa: the
+two developments are separate specifications.
 
 `make toolchain-smoke` depends on `make tools`, so one command covers
 provisioning. The first run downloads 628 MiB; later runs verify whatever is

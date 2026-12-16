@@ -123,14 +123,14 @@ fn weakened_theorem(state: &SemanticsState) -> Result<(), String> {
 /// Use the weakened theorem at the unconditional type.
 #[when("the fixed check uses it at the unconditional abstraction type")]
 fn exact_type_use(state: &SemanticsState) -> Result<(), String> {
-    require_outcome(state, "the weakened root")
+    require_outcome(state, "the weakened root").map(|_| ())
 }
 
 /// Lean reports a type mismatch for the unconditional use.
 #[then("Lean rejects the expected theorem-type check")]
 fn type_mismatch(state: &SemanticsState) -> Result<(), String> {
     let outcome = require_outcome(state, "the weakened root")?;
-    controls::require_killed(outcome)
+    controls::require_killed(&outcome)
 }
 
 /// No success is reported for the weakened package.
@@ -156,14 +156,14 @@ fn native_witness(state: &SemanticsState) -> Result<(), String> {
 /// Run the axiom-dependency check over the scratch witness.
 #[when("the fixed axiom-dependency check runs")]
 fn axiom_check(state: &SemanticsState) -> Result<(), String> {
-    require_outcome(state, "the native-computation witness")
+    require_outcome(state, "the native-computation witness").map(|_| ())
 }
 
 /// The unexpected axiom is rejected by the guard.
 #[then("the unexpected axiom is rejected")]
 fn axiom_rejected(state: &SemanticsState) -> Result<(), String> {
     let outcome = require_outcome(state, "the native-computation witness")?;
-    controls::require_killed(outcome)
+    controls::require_killed(&outcome)
 }
 
 /// The clean check was accepted, or this names which assertion is unmet.
@@ -176,7 +176,7 @@ fn expect_clean(state: &SemanticsState, what: &str) -> Result<(), String> {
 }
 
 /// The staged control outcome, or a diagnostic naming the missing setup.
-fn require_outcome<'a>(state: &'a SemanticsState, what: &str) -> Result<&'a Outcome, String> {
+fn require_outcome(state: &SemanticsState, what: &str) -> Result<Outcome, String> {
     state
         .outcome
         .get()

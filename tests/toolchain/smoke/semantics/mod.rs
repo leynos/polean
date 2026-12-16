@@ -10,9 +10,11 @@
 //! the authenticity of a request's attributes, and it is not a source-to-model
 //! correspondence.
 //!
-//! The shared build lives in `OnceLock`, so the clean root check and the three
-//! behavioural scenarios compile the package once per process rather than once
-//! per assertion. Each negative fixture builds its own disposable copy.
+//! The focused lane is eight tests: one clean root check, three behavioural
+//! scenarios, three parameterized semantic controls, and one admitted-proof
+//! axiom control. The clean root check and the three scenarios share a `OnceLock`
+//! build, so the package is compiled once per process rather than once per
+//! assertion; each negative fixture builds its own disposable copy.
 
 mod bdd;
 
@@ -44,7 +46,17 @@ fn clean() -> Result<&'static Report, String> {
 #[test]
 #[ignore = "needs make tools; run make lean-semantics"]
 fn clean_root_check() -> Result<(), String> {
-    let report = clean()?;
+    let package = Package::prepare()?;
+    // The object file is required independently of the stream contract: a
+    // build that reported success but wrote nothing would otherwise be
+    // accepted by an empty stream alone.
+    if !crate::support::path_exists(&package.olean())? {
+        return Err(format!(
+            "the fresh build did not write {}",
+            package.olean().display()
+        ));
+    }
+    let report = package.check()?;
     match report.outcome {
         Ok(()) => Ok(()),
         Err(rejection) => Err(format!(
@@ -55,41 +67,14 @@ fn clean_root_check() -> Result<(), String> {
     }
 }
 
-/// The build writes a fresh object file, not a reused one.
-///
-/// The report carries the build's outcome, so a success with no artefact is
-/// already a failure there; this asserts the artefact independently of the
-/// stream contract, because a build that wrote nothing would otherwise be
-/// accepted by an empty stream alone.
-#[test]
-#[ignore = "needs make tools; run make lean-semantics"]
-fn fresh_artefact_is_written() -> Result<(), String> {
-    let package = Package::prepare()?;
-    let report = package.build()?;
-    report.outcome.map_err(|rejection| {
-        format!(
-            "the fresh build did not succeed ({}):\n{}",
-            rejection.label(),
-            report.diagnostics()
-        )
-    })?;
-    if crate::support::path_exists(&package.olean())? {
-        return Ok(());
-    }
-    Err(format!(
-        "the build reported success but {} is absent",
-        package.olean().display()
-    ))
-}
-
 /// Each semantic control is rejected for its own declared reason.
 ///
 /// The three controls run as three test cases, so a single surviving mutant
 /// names itself rather than hiding among the others.
 #[rstest]
-#[case::head_atom_dropped(&controls::SEMANTIC[0])]
-#[case::unlocked_becomes_locked(&controls::SEMANTIC[1])]
-#[case::empty_policy_allows(&controls::SEMANTIC[2])]
+#[case::head_atom_dropped(&controls::HEAD_DROPPED)]
+#[case::unlocked_becomes_locked(&controls::UNLOCKED_BECOMES_LOCKED)]
+#[case::empty_policy_allows(&controls::EMPTY_POLICY_ALLOWS)]
 #[ignore = "needs make tools; run make lean-semantics"]
 fn semantic_control_is_rejected(#[case] control: &controls::Control) -> Result<(), String> {
     let outcome = controls::run(control)?;

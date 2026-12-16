@@ -143,8 +143,7 @@ exact type, the semantic examples decide as the normative table requires, and
 the root's transitive axioms stay within `propext` and `Quot.sound`. A separate
 Verus development, `verus/policy_semantics.rs`, corroborates the same contract
 under `make verus`; it does not verify the Lean code and is not accepted by
-Lean. See
-[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
+Lean. See [ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
 
 These are development checks. There is still no public `prove` or `verify`
 command, no source-to-model translation, and no runtime correspondence. The
