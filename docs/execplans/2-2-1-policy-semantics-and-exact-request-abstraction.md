@@ -1125,7 +1125,7 @@ Do not replace failed logs with a summary saying “all checks pass”.
   - `requestAtom_eq_factAtom_alpha`: none
   - `evalRequest_eq_true_iff`, `evalFacts_eq_true_iff`,
     `evalPolicy_eq_false_iff`, `evalRequest_locked_unlocked_denied`,
-    `evalRequest_body_extensional`, `declarative_abstraction_preserves`: 
+    `evalRequest_body_extensional`, `declarative_abstraction_preserves`:
     `[propext, Quot.sound]`
   - `evalRequest_rules_perm`, `evalRule_atoms_perm`,
     `evalRequest_duplicate_atom`, `requestAtom_locked_unlocked_exclusive`,
