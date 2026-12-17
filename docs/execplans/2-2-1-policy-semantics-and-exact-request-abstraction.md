@@ -1028,6 +1028,15 @@ uncompleted obligations visibly unchecked.
   that asserted fixed per-entry-point invocation counts. The controls script is
   inventory-driven but the Makefile-target tests hard-code the list, so both
   had to be extended together.
+- Whitaker enforces a 400-line module cap, a bumpy-road complexity threshold,
+  and an inner-doc-comment rule on modules. The first harness draft tripped all
+  three (`package.rs` at 440 lines, `stage`'s two nested matches, and an
+  undocumented `fixture` module); the fixes were a `staging.rs` split, an
+  extracted `stage_checks`, and a `//!` block. The admission compile-fail guard
+  also panics when `target/CACHEDIR.TAG` is absent, which a Whitaker-first run
+  on a fresh target directory causes; restoring Cargo's standard marker, or
+  running `typecheck` before `lint`, fixes it. Both are recorded in the PR #76
+  ledger memory.
 
 ## Decision log
 
