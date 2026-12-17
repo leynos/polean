@@ -987,6 +987,13 @@ uncompleted obligations visibly unchecked.
     zero errors, 30/30 controls rejected) and `make test-scripts`
     (206 passed) after extending the Makefile target tests for the fifth
     proof entry point.
+  - [x] (2026-12-17) All five commit gates green at `42d7cf1`: Whitaker's
+    bumpy-road and conditional-branches lints on the rewritten poll loop were
+    fixed by moving the per-iteration observations into a `Progress` value.
+    Evidence: `make check-fmt` and `make markdownlint` (42 unchanged, 0 issues);
+    `make typecheck`; `make lint` exit 0; `make test` exit 0 (warmup 1/1, nextest
+    515/515 with 52 skipped, doctests 7/7). Logs:
+    `/tmp/{check-fmt,markdownlint,typecheck,lint,test}-polean-2-2-1-r1{3,4}.out`.
   - [x] (2026-12-17) Addressed the second CodeRabbit reconciliation's three
     findings: the bounded runner now waits for both child exit *and* reader
     completion before stopping the group, with a regression test for a child
