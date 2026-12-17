@@ -998,6 +998,14 @@ uncompleted obligations visibly unchecked.
     `--multiple-errors 20` and require every expectation inside a single
     diagnostic, and a two-edit co-bug control was added; the additional exact
     type uses and axiom guards are in `SemanticsChecks.lean`.
+  - [x] (2026-12-17) All five local commit gates green at `35ba25a`: r10 found
+    six denied clippy lints in the new test modules and the
+    `target/CACHEDIR.TAG` trap in `make test`; both are fixed (a shadowed
+    binding, `Err`-returning process tests, a named root constant, a
+    grouped-arity matrix, and Cargo's standard marker restored) and r11
+    re-ran `lint` (exit 0) and `test` (warmup 1/1, nextest 514/514, 52
+    skipped, doctests 7/7) green. Logs:
+    `/tmp/{lint,test}-polean-2-2-1-r11.out`.
 - [x] EP-M3: complete evidence, documentation reconciliation and roadmap update.
   - [x] (2026-12-17) All five local commit gates green on the settled candidate
     `7e6e7e2`, run once in sequence by the scrutineer: `check-fmt`,
