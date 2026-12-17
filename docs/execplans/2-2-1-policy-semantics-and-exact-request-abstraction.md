@@ -987,6 +987,15 @@ uncompleted obligations visibly unchecked.
     zero errors, 30/30 controls rejected) and `make test-scripts`
     (206 passed) after extending the Makefile target tests for the fifth
     proof entry point.
+  - [x] (2026-12-17) Addressed the second CodeRabbit reconciliation's three
+    findings: the bounded runner now waits for both child exit *and* reader
+    completion before stopping the group, with a regression test for a child
+    that closes its streams and keeps working; every Verus control declares the
+    `obligation` that must fail and is credited only to a located diagnostic
+    whose enclosing function is that obligation; and every theorem in
+    `SemanticsChecks.lean` now has an axiom guard, including the witness roots
+    (`baseline_allows_admin_locked`, `contradictory_denies` and the rest),
+    observed silently within `[propext, Quot.sound]`.
   - [x] (2026-12-17) Addressed the completeness re-assessment's remaining
     harness and evidence findings: the runner's deadline now holds until both
     readers finish and the group is stopped on overflow, with `/bin/sh`
@@ -1147,9 +1156,10 @@ The Lean semantics and the Verus specification companion are both implemented
 and checked. `abstraction_preserves` has its exact unconditional type and
 depends only on `propext`; the executable/declarative equivalences hold in both
 directions; and 32/32 Verus controls, including the five semantic ones, are
-rejected at named obligations, each attributed to a single diagnostic by
-location. The development harness reports 8/8 tests and the observation
-boundary 15/15 under `make test`. Size is well within the approved tolerances.
+rejected at their declared obligations, each attributed to one located
+diagnostic whose enclosing function is that obligation. The development harness
+reports 8/8 tests and the observation boundary 15/15 under `make test`. Size is
+well within the approved tolerances.
 
 The principal execution lesson was that the harness, not the proof, needed the
 most care: Lean rejects an input outside its `--root`, so a mutated checks file

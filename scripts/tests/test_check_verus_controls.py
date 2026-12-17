@@ -16,6 +16,30 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+def _declaration_line(scratch: Path, obligation: str) -> str | None:
+    """The `path:line:column` of the declaration of `obligation` under scratch."""
+    for candidate in sorted(scratch.rglob("*.rs")):
+        for number, line in enumerate(
+            candidate.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            match = controls.DECLARATION.match(line)
+            if match and match.group(1) == obligation:
+                return f"{candidate.relative_to(scratch).as_posix()}:{number}:1"
+    return None
+
+
+def _located_line(scratch: Path, control: controls.Control) -> str:
+    """A `  --> path:line:col` line pointing at the control's obligation."""
+    location = _declaration_line(scratch, control.obligation)
+    if location is None:
+        raise AssertionError(
+            f"{control.obligation!r} is not declared in the staged tree for "
+            f"{control.name}"
+        )
+    return f"  --> {location}\n"
+
+
+
 
 def completed(
     returncode: int, stdout: str = "", stderr: str = ""
@@ -150,38 +174,79 @@ def test_require_baseline_rejects_a_missing_summary() -> None:
         controls.require_baseline(completed(1, "error: cannot find crate\n"))
 
 
-def test_require_rejection_accepts_a_failure_at_the_obligation() -> None:
-    """A single diagnostic naming the target obligation is the expected evidence."""
+def _staged_with(tmp_path: Path, name: str, text: str) -> Path:
+    """Write one staged source file and return its directory root."""
+    path = tmp_path / "verus" / "lemmas.rs"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_require_rejection_accepts_a_failure_at_the_obligation(
+    tmp_path: Path,
+) -> None:
+    """A located diagnostic inside the named obligation is the expected evidence."""
     control = controls.CONTROLS[0]
+    source = f"pub proof fn {control.obligation}(x: int)\n    ensures x == 1,\n{{\n}}\n"
+    scratch = _staged_with(tmp_path, control.name, source)
     evidence = " ".join(control.expects)
     obligation = controls.require_rejection(
         control,
         completed(
             1,
-            f"error: {evidence}\n  --> verus/lemmas.rs:32:13\n",
+            f"error: {evidence}\n  --> verus/lemmas.rs:2:9\n",
             "verification results:: 58 verified, 1 errors\n",
         ),
+        scratch,
     )
-    assert obligation == f"{' + '.join(control.expects)} at verus/lemmas.rs:32:13", (
-        "the evidence line names every expected obligation and its location"
-    )
+    assert obligation == (
+        f"{' + '.join(control.expects)} at verus/lemmas.rs:2:9 in {control.obligation}"
+    ), "the evidence line names every expected obligation, its location and function"
 
 
-def test_require_rejection_rejects_expectations_split_across_diagnostics() -> None:
+def test_require_rejection_rejects_a_failure_in_another_obligation(
+    tmp_path: Path,
+) -> None:
+    """A located failure in a different function does not attribute the control."""
+    control = controls.CONTROLS[0]
+    source = "pub proof fn some_other_lemma(x: int)\n    ensures x == 1,\n{\n}\n"
+    scratch = _staged_with(tmp_path, control.name, source)
+    evidence = " ".join(control.expects)
+    with pytest.raises(controls.ControlError, match="no located diagnostic at"):
+        controls.require_rejection(
+            control,
+            completed(
+                1,
+                f"error: {evidence}\n  --> verus/lemmas.rs:2:9\n",
+                "verification results:: 58 verified, 1 errors\n",
+            ),
+            scratch,
+        )
+
+
+def test_require_rejection_rejects_expectations_split_across_diagnostics(
+    tmp_path: Path,
+) -> None:
     """Two diagnostics that each hold one expectation do not attribute the control."""
     control = next(
         control
         for control in controls.CONTROLS
         if len(control.expects) > 1 and control.expects[0] != control.expects[1]
     )
-    scattered = "".join(f"error: {expected}\n" for expected in control.expects)
-    with pytest.raises(controls.ControlError, match="no single diagnostic"):
+    scattered = "".join(
+        f"error: {expected}\n  --> verus/lemmas.rs:1:1\n" for expected in control.expects
+    )
+    scratch = _staged_with(
+        tmp_path, control.name, f"pub proof fn {control.obligation}() {{}}\n"
+    )
+    with pytest.raises(controls.ControlError, match="located diagnostic"):
         controls.require_rejection(
             control,
             completed(
                 1,
                 f"{scattered}verification results:: 58 verified, 1 errors\n",
             ),
+            scratch,
         )
 
 
@@ -203,41 +268,50 @@ def test_diagnostics_split_on_each_error_block() -> None:
     assert "assertion failed" in blocks[1], "the second block keeps its kind"
 
 
-def test_require_rejection_rejects_an_accepted_defect() -> None:
+def test_require_rejection_rejects_an_accepted_defect(tmp_path: Path) -> None:
     """A verifier that accepts the defect proves nothing about sensitivity."""
     control = controls.CONTROLS[0]
     with pytest.raises(controls.ControlError, match="accepted the defect"):
         controls.require_rejection(
-            control, completed(0, "verification results:: 59 verified, 0 errors\n")
+            control,
+            completed(0, "verification results:: 59 verified, 0 errors\n"),
+            tmp_path,
         )
 
 
-def test_require_rejection_rejects_an_unrelated_failure() -> None:
+def test_require_rejection_rejects_an_unrelated_failure(tmp_path: Path) -> None:
     """A failure elsewhere does not show the control reached its obligation."""
     control = controls.CONTROLS[0]
     with pytest.raises(controls.ControlError, match="output lacks"):
         controls.require_rejection(
-            control, completed(1, "error: something else failed\n")
+            control, completed(1, "error: something else failed\n"), tmp_path
         )
 
 
-def test_require_rejection_rejects_a_run_without_an_error() -> None:
+def test_require_rejection_rejects_a_run_without_an_error(tmp_path: Path) -> None:
     """A non-zero exit with no error message is a tool failure, not a verdict."""
     control = controls.CONTROLS[0]
     with pytest.raises(controls.ControlError, match="without reporting an error"):
-        controls.require_rejection(control, completed(101, "interrupted\n"))
+        controls.require_rejection(
+            control, completed(101, "interrupted\n"), tmp_path
+        )
 
 
 def test_check_runs_each_tree_baseline_before_its_controls(tmp_path: Path) -> None:
     """Each control runs on a tree restored to that tree's baseline text."""
     snapshots: list[tuple[Path, dict[str, str]]] = []
     seen: dict[Path, int] = {}
+    tree_controls: list[controls.Control] = []
 
     def fake_run(
         _verus: Path, _z3: Path, scratch: Path, entry: Path
     ) -> subprocess.CompletedProcess[str]:
         """Record the staged files, then report the verifier's verdict."""
         tree = next(tree for tree in controls.TREES if tree.entry == entry)
+        tree_controls.clear()
+        tree_controls.extend(
+            control for control in controls.CONTROLS if control.tree == tree
+        )
         paths = {
             control.path for control in controls.CONTROLS if control.tree == tree
         }
@@ -253,15 +327,15 @@ def test_check_runs_each_tree_baseline_before_its_controls(tmp_path: Path) -> No
         seen[entry] = seen.get(entry, 0) + 1
         if seen[entry] == 1:
             return completed(0, "verification results:: 59 verified, 0 errors\n")
-        evidence = " ".join(
-            name
-            for control in controls.CONTROLS
-            if control.tree == tree
-            for name in control.expects
-        )
+        # Report the control under test at its own obligation, so attribution
+        # succeeds exactly as a real located diagnostic would.
+        control = tree_controls[seen[entry] - 2]
+        evidence = " ".join(control.expects)
+        where = _located_line(scratch, control)
         return completed(
             1,
-            f"error: rejected {evidence}\nverification results:: 58 verified, 1 errors\n",
+            f"error: rejected {evidence}\n{where}"
+            "verification results:: 58 verified, 1 errors\n",
         )
 
     lines = controls.check(
@@ -316,17 +390,19 @@ def test_check_accepts_a_supplied_tree_and_its_controls(tmp_path: Path) -> None:
         anchor=template.anchor,
         replacement=template.replacement,
         expects=template.expects,
+        obligation=template.obligation,
     )
     runs: list[Path] = []
 
     def fake_run(
-        _verus: Path, _z3: Path, _scratch: Path, entry: Path
+        _verus: Path, _z3: Path, scratch: Path, entry: Path
     ) -> subprocess.CompletedProcess[str]:
-        """Accept the baseline, then reject the mutation with its expectations."""
+        """Accept the baseline, then reject the mutation at its obligation."""
         runs.append(entry)
         if len(runs) == 1:
             return completed(0, "verification results:: 64 verified, 0 errors\n")
-        return completed(1, f"error: {' '.join(control.expects)}\n")
+        where = _located_line(scratch, control)
+        return completed(1, f"error: {' '.join(control.expects)}\n{where}")
 
     lines = controls.check(
         ROOT,

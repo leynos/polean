@@ -25,11 +25,13 @@ when the source it describes has drifted rather than silently replacing
 nothing.
 
 Verus runs with ``--multiple-errors``, so one failing obligation cannot mask the
-next, and a control passes only when every expected substring appears inside a
-single diagnostic block, which is reported with its source location. A passing
-control therefore shows that one obligation at a named location rejected its
-edit for the expected reason. It does not show that the failing item is the one
-the specification was written to defend, and no control here establishes
+next. A control passes only when every expected substring appears inside a
+single ``error:`` block that names a source location, and the function enclosing
+that location is the control's declared ``obligation``. A block without a
+location, a match split across blocks, or a failure in another function is
+rejected. A passing control therefore shows that its own obligation rejected the
+edit for the expected reason. It does not show that the obligation's statement is
+the one the specification was written to defend, and no control here establishes
 refinement between the companion and the Lean model.
 
 Before any control runs, the script scans every proof tree's Rust sources for a
@@ -181,11 +183,12 @@ class Control:
     every edit together in one run, so a defect that each edit would mask on its
     own (both evaluator arms flipped together, say) is still exercised.
 
-    ``expects`` is a tuple of substrings that must all appear somewhere in the
-    verifier output. They are searched for independently over the combined
-    output, so a match shows the expected failure kind and source path both
-    appear; it does not show the two belong to the same diagnostic. See
-    :func:`require_rejection`.
+    ``expects`` is a tuple of substrings that must all appear inside one located
+    diagnostic block. ``obligation`` names the function whose postcondition,
+    invariant or assertion must be the one that failed: the block's location is
+    resolved to its enclosing function, and that function must equal the name.
+    Together they show a control was rejected at its intended obligation, not
+    merely somewhere in the expected file.
     """
 
     tree: ProofTree
@@ -195,6 +198,7 @@ class Control:
     anchor: str
     replacement: str
     expects: tuple[str, ...]
+    obligation: str
     extra_edits: tuple[Edit, ...] = ()
 
 
@@ -212,6 +216,7 @@ CONTROLS: tuple[Control, ...] = (
     let _ = contains_metadata(src, start, end);
 """,
         expects=("postcondition not satisfied", "kernel/trivia.rs"),
+        obligation="skip_comment",
     ),
     Control(
         tree=ADMISSION,
@@ -245,6 +250,7 @@ CONTROLS: tuple[Control, ...] = (
         replacement="""        // NEGATIVE CONTROL: the non-empty gap rule is dropped.
 """,
         expects=("invariant not satisfied", "kernel/mod.rs"),
+        obligation="recognize",
     ),
     Control(
         tree=ADMISSION,
@@ -280,6 +286,7 @@ CONTROLS: tuple[Control, ...] = (
         replacement="""        // NEGATIVE CONTROL: the line-feed rule is dropped.
 """,
         expects=("assertion failed", "kernel/mod.rs"),
+        obligation="recognize",
     ),
     Control(
         tree=ADMISSION,
@@ -299,6 +306,7 @@ CONTROLS: tuple[Control, ...] = (
             "admission_lemmas/permitted.rs",
             "permitted_byte(s, i)",
         ),
+        obligation="lemma_comment_body_permitted",
     ),
     Control(
         tree=ADMISSION,
@@ -315,6 +323,7 @@ CONTROLS: tuple[Control, ...] = (
             "admission_lemmas/metadata.rs",
             "false",
         ),
+        obligation="lemma_comment_no_metadata",
     ),
     Control(
         tree=SETTLEMENT,
@@ -332,6 +341,7 @@ CONTROLS: tuple[Control, ...] = (
             } else {
 """,
         expects=("postcondition not satisfied", "decision/mod.rs"),
+        obligation="settle",
     ),
     Control(
         tree=SETTLEMENT,
@@ -350,6 +360,7 @@ CONTROLS: tuple[Control, ...] = (
     }
 """,
         expects=("postcondition not satisfied", "decision/replay.rs"),
+        obligation="replay_breach",
     ),
     Control(
         tree=SETTLEMENT,
@@ -373,6 +384,7 @@ CONTROLS: tuple[Control, ...] = (
     None
 """,
         expects=("postcondition not satisfied", "decision/findings.rs"),
+        obligation="statement_code",
     ),
     Control(
         tree=SETTLEMENT,
@@ -387,6 +399,7 @@ CONTROLS: tuple[Control, ...] = (
         replacement="""        // NEGATIVE CONTROL: the root names are never compared.
 """,
         expects=("invariant not satisfied", "decision/replay.rs"),
+        obligation="roots_differ",
     ),
     Control(
         tree=SETTLEMENT,
@@ -409,6 +422,7 @@ CONTROLS: tuple[Control, ...] = (
             findings@ == roots_findings_spec(request, report, index as nat),
 """,
         expects=("postcondition not satisfied", "decision/findings.rs"),
+        obligation="root_findings",
     ),
     Control(
         tree=SETTLEMENT,
@@ -423,6 +437,7 @@ CONTROLS: tuple[Control, ...] = (
     while item + 1 < declaration.axioms.len()
 """,
         expects=("postcondition not satisfied", "decision/findings.rs"),
+        obligation="collect_axiom_findings",
     ),
     Control(
         tree=SETTLEMENT,
@@ -436,6 +451,7 @@ CONTROLS: tuple[Control, ...] = (
     false
 """,
         expects=("postcondition not satisfied", "decision/scan.rs"),
+        obligation="approved",
     ),
     Control(
         tree=SETTLEMENT,
@@ -453,6 +469,7 @@ CONTROLS: tuple[Control, ...] = (
     }
 """,
         expects=("postcondition not satisfied", "decision/mod.rs"),
+        obligation="settle",
     ),
     Control(
         tree=SETTLEMENT,
@@ -468,6 +485,7 @@ CONTROLS: tuple[Control, ...] = (
 }
 """,
         expects=("assertion failed", "audit_settlement_lemmas.rs"),
+        obligation="accepted_axioms_closed_world",
     ),
     Control(
         tree=SETTLEMENT,
@@ -485,6 +503,7 @@ CONTROLS: tuple[Control, ...] = (
 }
 """,
         expects=("assertion failed", "audit_settlement_witnesses.rs"),
+        obligation="witness_accepted",
     ),
     Control(
         tree=CAPTURE,
@@ -499,6 +518,7 @@ CONTROLS: tuple[Control, ...] = (
         while index < chunk.len()
 """,
         expects=("invariant not satisfied", "index <= keep", "boundary/capture/mod.rs"),
+        obligation="feed",
     ),
     Control(
         tree=CAPTURE,
@@ -519,6 +539,7 @@ CONTROLS: tuple[Control, ...] = (
             "keep as int == keep_count",
             "boundary/capture/mod.rs",
         ),
+        obligation="feed",
     ),
     Control(
         tree=CAPTURE,
@@ -531,6 +552,7 @@ CONTROLS: tuple[Control, ...] = (
         let tripped = chunk.len() >= remaining;
 """,
         expects=("postcondition not satisfied", "boundary/capture/mod.rs"),
+        obligation="feed",
     ),
     Control(
         tree=CAPTURE,
@@ -546,6 +568,7 @@ CONTROLS: tuple[Control, ...] = (
     kept.len() <= cap && tripped == (s.len() as int > cap as int)
 """,
         expects=("assertion failed", "kept == prefix", "boundary_capture_witnesses.rs"),
+        obligation="witness_crossing_unique",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -561,6 +584,7 @@ CONTROLS: tuple[Control, ...] = (
         encode_atom(out, *vstd::slice::slice_index_get(&rule.atoms, index));
 """,
         expects=("invariant not satisfied", "model/mod.rs"),
+        obligation="encode_body",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -576,6 +600,7 @@ CONTROLS: tuple[Control, ...] = (
     // NEGATIVE CONTROL: the final line feed is dropped.
 """,
         expects=("postcondition not satisfied", "model/mod.rs"),
+        obligation="push_footer",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -593,6 +618,7 @@ CONTROLS: tuple[Control, ...] = (
 }
 """,
         expects=("postcondition not satisfied", "model/"),
+        obligation="lemma_render_empty_policy",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -607,6 +633,7 @@ CONTROLS: tuple[Control, ...] = (
                     match parse_rule_list_prefix(rest, (fuel - 1) as nat) {
 """,
         expects=("postcondition not satisfied", "policy_canonical_injective.rs"),
+        obligation="lemma_parse_rule_list_prefix_self",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -622,6 +649,7 @@ CONTROLS: tuple[Control, ...] = (
     pub const LOCKED: [u8; 8] = [b'u', b'n', b'l', b'o', b'c', b'k', b'e', b'd'];
 """,
         expects=("assertion failed", "policy_canonical_shape.rs"),
+        obligation="lemma_names_plain",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -641,6 +669,7 @@ CONTROLS: tuple[Control, ...] = (
     pub const RBRACKET: [u8; 0] = [];
 """,
         expects=("postcondition not satisfied", "policy_canonical_witnesses.rs"),
+        obligation="lemma_render_empty_policy",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -655,6 +684,7 @@ CONTROLS: tuple[Control, ...] = (
                     match parse_bodies_prefix(rest, (fuel - 1) as nat) {
 """,
         expects=("postcondition not satisfied", "policy_canonical_bodies.rs"),
+        obligation="lemma_parse_bodies_prefix_self",
     ),
     Control(
         tree=POLICY_CANONICAL,
@@ -670,6 +700,7 @@ CONTROLS: tuple[Control, ...] = (
                         Some((atoms, tail)) => Some((atoms, tail)),
 """,
         expects=("assertion failed", "policy_canonical_bodies.rs"),
+        obligation="lemma_parse_atoms_any_self",
     ),
     Control(
         tree=POLICY_SEMANTICS,
@@ -682,6 +713,7 @@ CONTROLS: tuple[Control, ...] = (
         eval_body(holds, atoms, index + 1)
 """,
         expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+        obligation="lemma_eval_body_complete",
     ),
     Control(
         tree=POLICY_SEMANTICS,
@@ -694,6 +726,7 @@ CONTROLS: tuple[Control, ...] = (
         Atom::Unlocked => f.locked,
 """,
         expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+        obligation="lemma_atom_preserved",
     ),
     Control(
         tree=POLICY_SEMANTICS,
@@ -707,6 +740,7 @@ CONTROLS: tuple[Control, ...] = (
         Atom::Unlocked => r.resource_locked,
 """,
         expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+        obligation="lemma_atom_preserved",
     ),
     Control(
         tree=POLICY_SEMANTICS,
@@ -722,6 +756,7 @@ CONTROLS: tuple[Control, ...] = (
             "postcondition not satisfied",
             "lemma_locked_unlocked_exclusive",
         ),
+        obligation="lemma_locked_unlocked_exclusive",
         extra_edits=(
             Edit(
                 anchor="""        Atom::Unlocked => !f.locked,
@@ -749,6 +784,7 @@ CONTROLS: tuple[Control, ...] = (
     } else {
 """,
         expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+        obligation="lemma_eval_rules_complete",
     ),
 )
 
@@ -871,26 +907,74 @@ def diagnostics(output: str) -> list[str]:
     that starts `error:`. Splitting there keeps a block's kind, source location
     and any expression it quotes together, so a match over a block is a match
     over one obligation rather than a coincidence of unrelated lines.
+
+    Only a block that begins with `error:` is a diagnostic. Text before the
+    first error, such as the summary or a warning, is preamble and never a
+    block: it cannot attribute a control.
     """
     blocks: list[str] = []
     for line in output.splitlines(keepends=True):
-        if line.startswith("error:") or not blocks:
+        if line.startswith("error:"):
             blocks.append(line)
-        else:
+        elif blocks:
             blocks[-1] += line
     return [block for block in blocks if block.strip()]
 
 
-def require_rejection(
-    control: Control, control_run: subprocess.CompletedProcess[str]
-) -> str:
-    """Require Verus to reject the edited proof at one diagnostic naming the target.
+def located(block: str) -> str | None:
+    """The source location a diagnostic names, or `None` if it names none."""
+    location = LOCATION.search(block)
+    return location.group(1) if location else None
 
-    Every expected substring must appear within a single error block, so a
-    control shows that one obligation failed for the expected reason at the
-    expected location. It still does not show that the failing item is the one
-    the specification was written to defend; it shows only that the edit was
-    detected at a named obligation, not scattered across unrelated failures.
+
+DECLARATION = re.compile(
+    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"
+    r"(?:(?:proof|spec|open\s+spec)\s+)?fn\s+(\w+)"
+)
+
+
+def enclosing_function(scratch: Path, location: str) -> str | None:
+    """The name of the function whose declaration encloses `location`.
+
+    A Verus diagnostic points at the failing obligation's ensures clause or
+    assertion inside some function, so the nearest preceding `fn` declaration in
+    that staged file names the obligation that failed. The file is read from the
+    scratch copy, which is what Verus checked.
+    """
+    parts = location.rsplit(":", 2)
+    if len(parts) != 3:
+        return None
+    path_text, line_text, _column = parts
+    try:
+        line_number = int(line_text)
+        source = (scratch / path_text).read_text(encoding="utf-8")
+    except (ValueError, OSError):
+        return None
+    enclosing = None
+    for number, text in enumerate(source.splitlines(), 1):
+        declaration = DECLARATION.match(text)
+        if declaration:
+            enclosing = declaration.group(1)
+        if number >= line_number:
+            break
+    return enclosing
+
+
+def require_rejection(
+    control: Control,
+    control_run: subprocess.CompletedProcess[str],
+    scratch: Path,
+) -> str:
+    """Require Verus to reject the edited proof at the control's own obligation.
+
+    Every expected substring must appear within a single `error:` block that
+    also names a source location, and the function enclosing that location must
+    be ``control.obligation``. A block without a location, a match split across
+    blocks, or a failure in some other function is rejected: a control shows
+    that its intended obligation failed, not merely that something did. This
+    still does not show that the obligation's statement is the one the
+    specification was written to defend, and establishes no refinement between
+    the companion and the Lean model.
     """
     output = control_run.stdout + control_run.stderr
     if control_run.returncode == 0:
@@ -902,27 +986,51 @@ def require_rejection(
                 f"control {control.name}: Verus failed without reporting an "
                 f"error (exit {control_run.returncode})"
             )
-    attributed = [
-        block
-        for block in diagnostics(output)
-        if all(expected in block for expected in control.expects)
-    ]
+    located_blocks = [block for block in diagnostics(output) if located(block)]
+    attributed: list[tuple[str, str, str]] = []
+    for block in located_blocks:
+        where = located(block)
+        if where is None or not all(item in block for item in control.expects):
+            continue
+        obligation = enclosing_function(scratch, where)
+        if obligation == control.obligation:
+            attributed.append((block, where, obligation))
     if not attributed:
-        everywhere = {expected: (expected in output) for expected in control.expects}
-        missing = [item for item, present in everywhere.items() if not present]
-        absent = (
-            f"the output lacks {', '.join(repr(item) for item in missing)}"
-            if missing
-            else "no single diagnostic contains them all"
-        )
         raise ControlError(
-            f"control {control.name}: Verus failed, but {absent}; a control is "
-            "attributed only to one failing obligation"
+            f"control {control.name}: Verus failed, but "
+            f"{explain_unattributed(control, output, located_blocks, scratch)}; a "
+            "control is attributed only to one located diagnostic at its own "
+            f"obligation {control.obligation!r}"
         )
-    (block,) = attributed[:1]
-    location = LOCATION.search(block)
-    where = location.group(1) if location else "an unnamed location"
-    return " + ".join(control.expects) + f" at {where}"
+    (_block, where, obligation) = attributed[0]
+    return " + ".join(control.expects) + f" at {where} in {obligation}"
+
+
+def explain_unattributed(
+    control: Control,
+    output: str,
+    located_blocks: list[str],
+    scratch: Path,
+) -> str:
+    """Explain why no located block attributed the control to its obligation."""
+    missing = [expected for expected in control.expects if expected not in output]
+    if missing:
+        return f"the output lacks {', '.join(repr(item) for item in missing)}"
+    if not located_blocks:
+        return "no diagnostic named a source location"
+    observed = sorted(
+        {
+            name
+            for block in located_blocks
+            if all(item in block for item in control.expects)
+            for name in [enclosing_function(scratch, located(block) or "")]
+            if name is not None
+        }
+    )
+    return (
+        f"no located diagnostic at {control.obligation!r} contains them all "
+        f"(the matching diagnostics named {observed or 'no function'})"
+    )
 
 
 RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')
@@ -1094,7 +1202,7 @@ def check_tree(
                 apply_control(root, control), encoding="utf-8"
             )
             diagnostic = require_rejection(
-                control, runner(verus, z3, scratch, tree.entry)
+                control, runner(verus, z3, scratch, tree.entry), scratch
             )
             lines.append(
                 f"{control.kind}:{control.name}: rejected; "

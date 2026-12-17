@@ -26,6 +26,9 @@ const SH: &str = "/bin/sh";
 /// long enough that a correct runner's own work fits inside it.
 const BRIEF: Duration = Duration::from_millis(500);
 
+/// A deadline comfortably above a one-second child, for the early-kill case.
+const LONG: Duration = Duration::from_secs(20);
+
 /// One `sh -c <script>` invocation, with a cleared environment.
 ///
 /// The argument words live in this struct because [`Job`] borrows them; a slice
@@ -119,6 +122,26 @@ fn a_slow_child_is_stopped_at_the_deadline() -> Result<(), String> {
     require(
         elapsed < Duration::from_secs(10),
         &format!("the group was signalled rather than waited for; took {elapsed:?}"),
+    )
+}
+
+/// A child that closes both streams and keeps working is not killed early.
+///
+/// The shell redirects its output away, exits its final command only after a
+/// short sleep, and so has both pipes closed while it is still alive. A runner
+/// that treated reader end-of-file as completion would stop the group here and
+/// turn a legitimate zero exit into a signal death.
+#[test]
+fn a_child_that_closes_its_streams_is_not_killed_early() -> Result<(), String> {
+    let started = Instant::now();
+    // A deadline well above the child's own sleep, so this measures the
+    // runner's completion rule rather than the deadline.
+    let outcome = Shell::new("sleep 1 >/dev/null 2>&1; exit 0").run(LONG)?;
+    let elapsed = started.elapsed();
+    require(outcome.success, "a child that exits zero must succeed")?;
+    require(
+        elapsed >= Duration::from_millis(800),
+        &format!("the child's work was cut short; it returned after {elapsed:?}"),
     )
 }
 

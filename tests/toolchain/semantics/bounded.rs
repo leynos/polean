@@ -105,17 +105,25 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     let stdout = take_drain(&mut child, program, true)?;
     let stderr = take_drain(&mut child, program, false)?;
     let started = Instant::now();
-    // Poll until both readers have reached end of file, or the deadline passes.
-    // A direct child that has exited does not mean its pipes are closed: a
-    // descendant in the group can still hold one. Stopping when the child exits
-    // would let `join` wait past the deadline.
+    // Poll until the child has exited *and* both readers have reached end of
+    // file, or the deadline passes. Neither condition alone is enough: a
+    // descendant can hold a pipe after the direct child exits, and a child can
+    // close both streams and keep working, so stopping on either one would
+    // either outlast the deadline or kill a live child.
     let mut overflowed = false;
+    let mut exited = false;
     loop {
         if stdout.overflowed() || stderr.overflowed() {
             overflowed = true;
             break;
         }
-        if stdout.finished() && stderr.finished() {
+        if !exited {
+            exited = child
+                .try_wait()
+                .map_err(|error| format!("cannot wait for {}: {error}", program.display()))?
+                .is_some();
+        }
+        if exited && stdout.finished() && stderr.finished() {
             break;
         }
         if started.elapsed() >= deadline {
@@ -131,8 +139,10 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
         }
         thread::sleep(POLL);
     }
-    // Stop the whole group so a child that exceeded the cap, or one that lingers
-    // after its parent, cannot keep a pipe or the process open; then reap it.
+    // The child has exited (or a stream tripped the cap). Stop the group so a
+    // descendant that still holds a pipe cannot keep the process open; the
+    // direct child is unaffected because it has already exited, so this cannot
+    // truncate a live child's work.
     stop(&mut child);
     let status = child
         .wait()
@@ -221,8 +231,10 @@ fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drai
 /// pid. A negative pseudo-PID addresses that group, so a grandchild still
 /// holding a pipe is signalled too. `TERM` lets the tool clean up, and `KILL`
 /// follows so a process that ignores `TERM` cannot linger and hold a pipe.
-/// Errors are ignored: a process may already have exited, and the caller reaps
-/// the direct child regardless.
+/// Callers reach this only after the direct child has exited or overrun the
+/// deadline, so a live child's work is never truncated. Errors are ignored: a
+/// process may already have exited, and the caller reaps the direct child
+/// regardless.
 fn stop(child: &mut Child) {
     if let Ok(gid) = i32::try_from(child.id()) {
         for signal in ["-TERM", "-KILL"] {

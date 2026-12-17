@@ -362,4 +362,184 @@ here depends on `Classical.choice`, and nothing outside `propext` and
 #guard_msgs in
 #print axioms Rule.atoms_length_pos
 
+/-- info: 'Polean.TenantWrite.Checks.baseline_allows_admin_locked' does not depend on any axioms -/
+#guard_msgs in
+#print axioms baseline_allows_admin_locked
+
+/-- info: 'Polean.TenantWrite.Checks.baseline_allows_owner_unlocked' does not depend on any axioms -/
+#guard_msgs in
+#print axioms baseline_allows_owner_unlocked
+
+/-- info: 'Polean.TenantWrite.Checks.baseline_denies_owner_locked' does not depend on any axioms -/
+#guard_msgs in
+#print axioms baseline_denies_owner_locked
+
+/-- info: 'Polean.TenantWrite.Checks.baseline_denies_read' does not depend on any axioms -/
+#guard_msgs in
+#print axioms baseline_denies_read
+
+/-- info: 'Polean.TenantWrite.Checks.empty_policy_denies' does not depend on any axioms -/
+#guard_msgs in
+#print axioms empty_policy_denies
+
+/-- info: 'Polean.TenantWrite.Checks.empty_policy_denies_all' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms empty_policy_denies_all
+
+/-- info: 'Polean.TenantWrite.Checks.weakened_allows_cross_tenant' does not depend on any axioms -/
+#guard_msgs in
+#print axioms weakened_allows_cross_tenant
+
+/-- info: 'Polean.TenantWrite.Checks.contradictory_denies' does not depend on any axioms -/
+#guard_msgs in
+#print axioms contradictory_denies
+
+/-- info: 'Polean.TenantWrite.Checks.reordered_agrees' does not depend on any axioms -/
+#guard_msgs in
+#print axioms reordered_agrees
+
+/-- info: 'Polean.TenantWrite.Checks.duplicated_agrees' does not depend on any axioms -/
+#guard_msgs in
+#print axioms duplicated_agrees
+
+/-- info: 'Polean.TenantWrite.Checks.witness_same_tenant_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_same_tenant_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_same_tenant_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_same_tenant_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_write_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_write_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_write_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_write_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_admin_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_admin_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_admin_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_admin_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_owns_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_owns_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_owns_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_owns_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_locked_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_locked_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_locked_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_locked_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_unlocked_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_unlocked_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_unlocked_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_unlocked_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_same_tenant_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_same_tenant_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_same_tenant_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_same_tenant_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_write_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_write_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_write_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_write_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_admin_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_admin_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_admin_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_admin_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_owns_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_owns_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_owns_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_owns_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_locked_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_locked_true
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_locked_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_locked_false
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_unlocked_false' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_unlocked_false
+
+/-- info: 'Polean.TenantWrite.Checks.all_empty_atoms' does not depend on any axioms -/
+#guard_msgs in
+#print axioms all_empty_atoms
+
+/-- info: 'Polean.TenantWrite.Checks.mixed_empty_tenant_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms mixed_empty_tenant_differs
+
+/-- info: 'Polean.TenantWrite.Checks.capitalised_role_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms capitalised_role_differs
+
+/-- info: 'Polean.TenantWrite.Checks.shouting_role_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms shouting_role_differs
+
+/-- info: 'Polean.TenantWrite.Checks.trailing_space_action_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms trailing_space_action_differs
+
+/-- info: 'Polean.TenantWrite.Checks.capitalised_action_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms capitalised_action_differs
+
+/-- info: 'Polean.TenantWrite.Checks.astral_tenant_equal' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms astral_tenant_equal
+
+/-- info: 'Polean.TenantWrite.Checks.composed_tenant_equal' does not depend on any axioms -/
+#guard_msgs in
+#print axioms composed_tenant_equal
+
+/-- info: 'Polean.TenantWrite.Checks.decomposed_tenant_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms decomposed_tenant_differs
+
+/-- info: 'Polean.TenantWrite.Checks.decomposed_both_equal' does not depend on any axioms -/
+#guard_msgs in
+#print axioms decomposed_both_equal
+
+/-- info: 'Polean.TenantWrite.Checks.alpha_collision_agrees' does not depend on any axioms -/
+#guard_msgs in
+#print axioms alpha_collision_agrees
+
+/-- info: 'Polean.TenantWrite.Checks.alpha_collision_agrees_facts' does not depend on any axioms -/
+#guard_msgs in
+#print axioms alpha_collision_agrees_facts
+
 end Polean.TenantWrite.Checks

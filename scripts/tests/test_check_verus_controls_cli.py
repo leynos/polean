@@ -34,6 +34,7 @@ FAKE_VERUS = '''#!{python}
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -49,11 +50,30 @@ with (here / "calls.log").open("a", encoding="utf-8") as log:
     log.write(json.dumps(record) + "\\n")
 
 mutated = None
-by_digest = {{control["digest"]: control["expects"] for control in manifest["controls"]}}
+mutated_path = None
+by_digest = {{control["digest"]: control for control in manifest["controls"]}}
 for path in sorted(Path.cwd().rglob("*.rs")):
-    if hashlib.sha256(path.read_bytes()).hexdigest() in by_digest:
-        mutated = by_digest[hashlib.sha256(path.read_bytes()).hexdigest()]
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest in by_digest:
+        mutated = by_digest[digest]["expects"]
+        mutated_path = path
         break
+
+DECLARATION = re.compile(
+    r"^\\s*(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:proof|spec|open\\s+spec)\\s+)?fn\\s+(\\w+)"
+)
+
+def located_block(obligation):
+    """Point at the declaration of `obligation` anywhere in the staged tree."""
+    for candidate in sorted(Path.cwd().rglob("*.rs")):
+        text = candidate.read_text(encoding="utf-8")
+        for number, line in enumerate(text.splitlines(), 1):
+            match = DECLARATION.match(line)
+            if match and match.group(1) == obligation:
+                relative = os.path.relpath(candidate, Path.cwd())
+                return f"  --> {{relative}}:{{number}}:1"
+    relative = os.path.relpath(mutated_path, Path.cwd())
+    return f"  --> {{relative}}:1:1"
 
 if mode == "baseline-failure":
     print("error: the baseline is broken")
@@ -67,13 +87,16 @@ if mutated is not None and mode == "unrelated":
     print("verification results:: 59 verified, 1 errors")
     sys.exit(1)
 if mutated is not None and mode == "scattered":
+    control = by_digest[hashlib.sha256(mutated_path.read_bytes()).hexdigest()]
     for expected in mutated:
         print(f"error: {{expected}}")
+        print(located_block(control["obligation"]))
     print("verification results:: 58 verified, 1 errors")
     sys.exit(1)
 if mutated is not None:
+    control = by_digest[hashlib.sha256(mutated_path.read_bytes()).hexdigest()]
     print("error: rejected at the control's obligation: " + " ".join(mutated))
-    print("  --> verus/staged_spec.rs:1:1")
+    print(located_block(control["obligation"]))
     print("verification results:: 58 verified, 1 errors")
     sys.exit(1)
 print("verification results:: 59 verified, 0 errors")
@@ -97,6 +120,7 @@ def fake_tools(tmp_path: Path) -> Path:
                     controls.apply_control(ROOT, control).encode("utf-8")
                 ).hexdigest(),
                 "expects": list(control.expects),
+                "obligation": control.obligation,
             }
             for control in controls.CONTROLS
         ]
@@ -279,6 +303,6 @@ def test_reports_expectations_split_across_diagnostics(fake_tools: Path) -> None
     )
 
     assert result.returncode == 1, "a scattered match cannot pass a control"
-    assert "no single diagnostic contains them all" in result.stderr, (
-        "the diagnostic explains that no one obligation held every expectation"
+    assert "no located diagnostic at" in result.stderr, (
+        "the diagnostic explains that no one located obligation held every expectation"
     )
