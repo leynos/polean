@@ -22,33 +22,53 @@ fn outcome(success: bool, stdout: &[u8], stderr: &[u8], overflowed: bool) -> Bou
 }
 
 /// A quiet, zero-exit compile with its object file is the only accepted case.
+///
+/// Each row is `(success, stdout, stderr, overflowed, artefact)` and the second
+/// case is the expected classification. Grouping the row keeps the case arity
+/// under the repository's four-argument limit while every axis stays named.
 #[rstest]
-#[case::accepted(true, &[] as &[u8], &[] as &[u8], false, true, Ok(()))]
-#[case::absent_artefact(true, &[], &[], false, false, Err(Rejection::Failed))]
-#[case::failed_exit(false, &[], &[], false, true, Err(Rejection::Failed))]
-#[case::stdout_bytes(true, b"ok", &[], false, true, Err(Rejection::StdoutNotEmpty))]
-#[case::stderr_bytes(true, &[], b"warn", false, true, Err(Rejection::StderrNotEmpty))]
-#[case::overflowed(true, &[], &[], true, true, Err(Rejection::StdoutNotEmpty))]
-#[case::overflowed_absent(true, &[], &[], true, false, Err(Rejection::StdoutNotEmpty))]
+#[case::accepted((true, b"" as &[u8], b"" as &[u8], false, true), Ok(()))]
+#[case::absent_artefact(
+    (true, b"" as &[u8], b"" as &[u8], false, false),
+    Err(Rejection::Failed)
+)]
+#[case::failed_exit(
+    (false, b"" as &[u8], b"" as &[u8], false, true),
+    Err(Rejection::Failed)
+)]
+#[case::stdout_bytes(
+    (true, b"ok" as &[u8], b"" as &[u8], false, true),
+    Err(Rejection::StdoutNotEmpty)
+)]
+#[case::stderr_bytes(
+    (true, b"" as &[u8], b"warn" as &[u8], false, true),
+    Err(Rejection::StderrNotEmpty)
+)]
+#[case::overflowed(
+    (true, b"" as &[u8], b"" as &[u8], true, true),
+    Err(Rejection::StdoutNotEmpty)
+)]
+#[case::overflowed_absent(
+    (true, b"" as &[u8], b"" as &[u8], true, false),
+    Err(Rejection::StdoutNotEmpty)
+)]
 fn the_compile_matrix(
-    #[case] success: bool,
-    #[case] stdout: &[u8],
-    #[case] stderr: &[u8],
-    #[case] overflowed: bool,
-    #[case] artefact: bool,
+    #[case] row: (bool, &[u8], &[u8], bool, bool),
     #[case] expected: Result<(), Rejection>,
 ) {
-    let observed = outcome(success, stdout, stderr, overflowed);
-    assert_eq!(classify_compile(&observed, artefact), expected);
+    let (success, stdout, stderr, overflowed, artefact) = row;
+    assert_eq!(
+        classify_compile(&outcome(success, stdout, stderr, overflowed), artefact),
+        expected
+    );
 }
 
 /// An overflow is a failure even if the run also exited zero and wrote nothing:
 /// the truncated bytes were not observed in full.
 #[test]
 fn an_overflow_outranks_a_clean_exit() {
-    let observed = outcome(true, &[], &[], true);
     assert_eq!(
-        classify_compile(&observed, true),
+        classify_compile(&outcome(true, &[], &[], true), true),
         Err(Rejection::StdoutNotEmpty)
     );
 }

@@ -141,12 +141,12 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     // truncated stream.
     let (stdout_bytes, stdout_tripped) = join(stdout, program)?;
     let (stderr_bytes, stderr_tripped) = join(stderr, program)?;
-    let overflowed = overflowed || stdout_tripped || stderr_tripped;
+    let tripped = overflowed || stdout_tripped || stderr_tripped;
     Ok(Bounded {
-        success: status.success() && !overflowed,
+        success: status.success() && !tripped,
         stdout: stdout_bytes,
         stderr: stderr_bytes,
-        overflowed,
+        overflowed: tripped,
     })
 }
 

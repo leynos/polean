@@ -15,12 +15,22 @@ script supplies the missing negative evidence with two kinds of control:
   leaving the executable code unchanged, and requires Verus to report the
   expected failure kind and source path.
 
-Each control is a textual edit to a copy of one proof tree in a scratch
-directory. The pinned Verus binary runs the unmodified copy first; the copy must
-verify with zero errors, so a control cannot appear to work because the baseline
-is already broken. Every edit's anchor must occur exactly once, so a control
-fails closed when the source it describes has drifted rather than silently
-replacing nothing.
+Each control is one or more textual edits to a copy of one proof tree in a
+scratch directory. A control with several edits applies them together in one
+run, so a co-bug that each edit would mask alone is still exercised. The pinned
+Verus binary runs the unmodified copy first; the copy must verify with zero
+errors, so a control cannot appear to work because the baseline is already
+broken. Every edit's anchor must occur exactly once, so a control fails closed
+when the source it describes has drifted rather than silently replacing
+nothing.
+
+Verus runs with ``--multiple-errors``, so one failing obligation cannot mask the
+next, and a control passes only when every expected substring appears inside a
+single diagnostic block, which is reported with its source location. A passing
+control therefore shows that one obligation at a named location rejected its
+edit for the expected reason. It does not show that the failing item is the one
+the specification was written to defend, and no control here establishes
+refinement between the companion and the Lean model.
 
 Before any control runs, the script scans every proof tree's Rust sources for a
 construct that would make an obligation vacuous or move it outside the kernel:

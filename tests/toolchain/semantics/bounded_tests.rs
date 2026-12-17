@@ -55,43 +55,66 @@ impl Shell {
     fn run(&self, deadline: Duration) -> Result<Bounded, String> { run(&self.job(), deadline) }
 }
 
+/// Require `condition`, returning `message` as the error when it does not hold.
+///
+/// Tests here return `Result` so a failure names the observation, which means
+/// assertions are unavailable under the repository's lint policy.
+fn require(condition: bool, message: &str) -> Result<(), String> {
+    if condition {
+        Ok(())
+    } else {
+        Err(message.to_owned())
+    }
+}
+
+/// Require `actual` to equal `expected`, naming both on failure.
+fn require_equal(actual: &[u8], expected: &[u8], what: &str) -> Result<(), String> {
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what}: expected {:?}, got {:?}",
+            String::from_utf8_lossy(expected),
+            String::from_utf8_lossy(actual)
+        ))
+    }
+}
+
 /// A silent child that exits at once is an accepted success.
 #[test]
 fn a_quiet_child_succeeds() -> Result<(), String> {
     let outcome = Shell::new("exit 0").run(BRIEF)?;
-    assert!(outcome.success, "a zero exit is a success");
-    assert!(!outcome.overflowed, "nothing overflowed");
-    assert!(outcome.stdout.is_empty(), "no bytes were written");
-    Ok(())
+    require(outcome.success, "a zero exit is a success")?;
+    require(!outcome.overflowed, "nothing overflowed")?;
+    require(outcome.stdout.is_empty(), "no bytes were written")
 }
 
 /// The child's output is captured, not lost.
 #[test]
 fn the_child_output_is_captured() -> Result<(), String> {
     let outcome = Shell::new("printf hello; printf oops >&2").run(BRIEF)?;
-    assert!(outcome.success, "a zero exit is a success");
-    assert_eq!(outcome.stdout, b"hello", "standard output is captured");
-    assert_eq!(outcome.stderr, b"oops", "standard error is captured");
-    Ok(())
+    require(outcome.success, "a zero exit is a success")?;
+    require_equal(&outcome.stdout, b"hello", "standard output is captured")?;
+    require_equal(&outcome.stderr, b"oops", "standard error is captured")
 }
 
 /// A child that outlives the deadline is stopped and reported, not waited for.
 #[test]
-fn a_slow_child_is_stopped_at_the_deadline() {
+fn a_slow_child_is_stopped_at_the_deadline() -> Result<(), String> {
     let started = Instant::now();
     let outcome = Shell::new("sleep 30").run(BRIEF);
     let elapsed = started.elapsed();
-    let error = outcome.err().unwrap_or_else(|| {
-        "a child that outlives the deadline must be reported as an error".to_owned()
-    });
-    assert!(
+    let error = outcome
+        .err()
+        .ok_or("a child that outlives the deadline must be reported as an error")?;
+    require(
         error.contains("did not finish within"),
-        "the diagnostic names the deadline, got: {error}"
-    );
-    assert!(
+        &format!("the diagnostic names the deadline, got: {error}"),
+    )?;
+    require(
         elapsed < Duration::from_secs(10),
-        "the group was signalled rather than waited for; took {elapsed:?}"
-    );
+        &format!("the group was signalled rather than waited for; took {elapsed:?}"),
+    )
 }
 
 /// A descendant that survives its parent and holds the pipe open is still
@@ -101,18 +124,18 @@ fn a_slow_child_is_stopped_at_the_deadline() {
 /// keeps them open. A runner that stopped polling when the direct child exited
 /// would join the readers only when `sleep` finished, far past the deadline.
 #[test]
-fn a_descendant_holding_the_pipe_cannot_outlast_the_deadline() {
+fn a_descendant_holding_the_pipe_cannot_outlast_the_deadline() -> Result<(), String> {
     let started = Instant::now();
     let outcome = Shell::new("sleep 30 & exit 0").run(BRIEF);
     let elapsed = started.elapsed();
-    assert!(
+    require(
         outcome.is_err(),
-        "a pipe held past the deadline is a timeout, not a success"
-    );
-    assert!(
+        "a pipe held past the deadline is a timeout, not a success",
+    )?;
+    require(
         elapsed < Duration::from_secs(10),
-        "the deadline bounded the run despite the live descendant; took {elapsed:?}"
-    );
+        &format!("the deadline bounded the run despite the live descendant; took {elapsed:?}"),
+    )
 }
 
 /// A stream that reaches the cap stops the group and is reported, not accepted.
@@ -125,19 +148,19 @@ fn an_overflowing_child_is_stopped() -> Result<(), String> {
     let script = "head -c 2000000 /dev/zero; sleep 30";
     let outcome = Shell::new(script).run(BRIEF)?;
     let elapsed = started.elapsed();
-    assert!(outcome.overflowed, "the cap was reported as an overflow");
-    assert!(
+    require(outcome.overflowed, "the cap was reported as an overflow")?;
+    require(
         !outcome.success,
-        "an overflowing run is not a success even on a zero exit"
-    );
-    assert_eq!(
-        outcome.stdout.len(),
-        STREAM_CAP,
-        "the captured prefix is exactly the cap"
-    );
-    assert!(
+        "an overflowing run is not a success even on a zero exit",
+    )?;
+    if outcome.stdout.len() != STREAM_CAP {
+        return Err(format!(
+            "the captured prefix should be exactly the cap {STREAM_CAP}, got {}",
+            outcome.stdout.len()
+        ));
+    }
+    require(
         elapsed < Duration::from_secs(10),
-        "the group was stopped at the cap rather than waited for; took {elapsed:?}"
-    );
-    Ok(())
+        &format!("the group was stopped at the cap rather than waited for; took {elapsed:?}"),
+    )
 }

@@ -32,6 +32,9 @@ use crate::{ambient, scratch::Scratch, smoke::pinned_lean, support::path_exists}
 /// loaded one while still reporting a runaway proof promptly.
 pub const DEADLINE: Duration = Duration::from_secs(300);
 
+/// The library's import root, first in [`LIBRARY_OLEANS`].
+const LIBRARY_ROOT_OLEAN: &str = ".lake/build/lib/lean/Polean.olean";
+
 /// The object files a successful `Polean` build must write.
 ///
 /// The library's three modules and its import root are each required. Lake
@@ -39,7 +42,7 @@ pub const DEADLINE: Duration = Duration::from_secs(300);
 /// nothing observable; checking them all stops a stale or partial build from
 /// looking fresh.
 const LIBRARY_OLEANS: &[&str] = &[
-    ".lake/build/lib/lean/Polean.olean",
+    LIBRARY_ROOT_OLEAN,
     ".lake/build/lib/lean/Polean/TenantWrite/Model.olean",
     ".lake/build/lib/lean/Polean/TenantWrite/Semantics.olean",
     ".lake/build/lib/lean/Polean/TenantWrite/Abstraction.olean",
@@ -312,7 +315,7 @@ impl Package {
     /// The path to the library root's object file the build should have
     /// written.
     #[must_use]
-    pub fn olean(&self) -> PathBuf { self.root.join(LIBRARY_OLEANS[0]) }
+    pub fn olean(&self) -> PathBuf { self.root.join(LIBRARY_ROOT_OLEAN) }
 }
 
 /// Require a pinned binary to exist, naming `make tools` when it does not.
