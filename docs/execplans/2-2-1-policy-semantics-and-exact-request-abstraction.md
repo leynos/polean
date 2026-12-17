@@ -4,9 +4,10 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 `Surprises & discoveries`, `Outcomes & retrospective`, `Conformance basis`, and
 `Verification plan` current at each milestone and before stopping.
 
-Status: APPROVED (2026-12-16) — the owner directed implementation of this plan,
-including the separate specification-only Verus companion and the stated
-tolerances, and instructed that it be marked approved before work began.
+Status: COMPLETE (2026-12-17) — approved by the owner on 2026-12-16 and
+implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
+Verus specification companion), and EP-M3 (evidence and documentation). All
+local gates are green on the settled candidate.
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -983,7 +984,18 @@ uncompleted obligations visibly unchecked.
     zero errors, 30/30 controls rejected) and `make test-scripts`
     (206 passed) after extending the Makefile target tests for the fifth
     proof entry point.
-- [ ] EP-M3: complete evidence, documentation reconciliation and roadmap update.
+- [x] EP-M3: complete evidence, documentation reconciliation and roadmap update.
+  - [x] (2026-12-17) All five local commit gates green on the settled candidate
+    `7e6e7e2`, run once in sequence by the scrutineer: `check-fmt`,
+    `markdownlint`, `typecheck` (`Finished dev profile`), and `lint` (interrogate,
+    Whitaker, yamllint, actionlint, rustdoc and clippy all pass), and `test`
+    (warmup `1 passed`; default nextest `501 tests run: 501 passed`, 52 skipped;
+    all doctests ran). Logs: `/tmp/{check-fmt,markdownlint,typecheck,lint,test}-polean-2-2-1-r4.out`.
+    The r4 `make test` warmup took 1027 s and the full suite 351 s, both queued
+    on the heavily contended compile admission; neither was a failure.
+  - [x] (2026-12-17) Updated the technical design (§5 normative table and
+    implementation note), repository layout, developer and user guides,
+    `docs/contents.md`, the Lean README, and ADR 0010.
 
 ## Surprises & discoveries
 
