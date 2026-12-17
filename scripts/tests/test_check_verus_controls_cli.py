@@ -66,9 +66,14 @@ if mutated is not None and mode == "unrelated":
     print("error: an unrelated obligation failed")
     print("verification results:: 59 verified, 1 errors")
     sys.exit(1)
+if mutated is not None and mode == "scattered":
+    for expected in mutated:
+        print(f"error: {{expected}}")
+    print("verification results:: 58 verified, 1 errors")
+    sys.exit(1)
 if mutated is not None:
-    print(" ".join(mutated))
-    print("error: rejected at the control's obligation")
+    print("error: rejected at the control's obligation: " + " ".join(mutated))
+    print("  --> verus/staged_spec.rs:1:1")
     print("verification results:: 58 verified, 1 errors")
     sys.exit(1)
 print("verification results:: 59 verified, 0 errors")
@@ -156,7 +161,11 @@ def test_runs_the_baseline_and_every_control(fake_tools: Path) -> None:
     assert all(call["z3"] == str(z3) for call in recorded), (
         "the runner forwards the pinned Z3 path"
     )
-    entries = {call["argv"][0] for call in recorded}
+    assert all(
+        call["argv"][:2] == ["--multiple-errors", str(controls.MULTIPLE_ERRORS)]
+        for call in recorded
+    ), "every run reports every failing obligation, not only the first"
+    entries = {call["argv"][-1] for call in recorded}
     assert entries == {tree.entry.as_posix() for tree in controls.TREES}, (
         "the runner names each staged proof entry point"
     )
@@ -164,7 +173,7 @@ def test_runs_the_baseline_and_every_control(fake_tools: Path) -> None:
         staged = {
             Path(call["cwd"])
             for call in recorded
-            if call["argv"][0] == tree.entry.as_posix()
+            if call["argv"][-1] == tree.entry.as_posix()
         }
         assert len(staged) == 1, (
             "every run of one tree uses the same staged root, so each control "
@@ -254,4 +263,22 @@ def test_reports_an_unrelated_rejection(fake_tools: Path) -> None:
     assert result.returncode == 1, "an unrelated failure cannot pass a control"
     assert "the output lacks" in result.stderr, (
         "the diagnostic names the missing obligation"
+    )
+
+
+def test_reports_expectations_split_across_diagnostics(fake_tools: Path) -> None:
+    """Expectations that appear only in separate diagnostics are not attributed."""
+    result = run_controls(
+        "--root",
+        ROOT,
+        "--verus",
+        fake_tools / "verus",
+        "--z3",
+        z3_binary(fake_tools),
+        mode="scattered",
+    )
+
+    assert result.returncode == 1, "a scattered match cannot pass a control"
+    assert "no single diagnostic contains them all" in result.stderr, (
+        "the diagnostic explains that no one obligation held every expectation"
     )

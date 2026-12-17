@@ -105,42 +105,43 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     let stdout = take_drain(&mut child, program, true)?;
     let stderr = take_drain(&mut child, program, false)?;
     let started = Instant::now();
-    let timed_out = loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break false,
-            Ok(None) => {}
-            Err(error) => {
-                stop(&mut child);
-                return Err(format!("cannot wait for {}: {error}", program.display()));
-            }
+    // Poll until both readers have reached end of file, or the deadline passes.
+    // A direct child that has exited does not mean its pipes are closed: a
+    // descendant in the group can still hold one. Stopping when the child exits
+    // would let `join` wait past the deadline.
+    let mut overflowed = false;
+    loop {
+        if stdout.overflowed() || stderr.overflowed() {
+            overflowed = true;
+            break;
         }
-        if stdout.tripped() || stderr.tripped() {
-            break false;
+        if stdout.finished() && stderr.finished() {
+            break;
         }
         if started.elapsed() >= deadline {
-            break true;
+            stop(&mut child);
+            let (out, _) = join(stdout, program)?;
+            let (err, _) = join(stderr, program)?;
+            return Err(format!(
+                "{} did not finish within {deadline:?}:\nstdout:\n{}\nstderr:\n{}",
+                program.display(),
+                String::from_utf8_lossy(&out),
+                String::from_utf8_lossy(&err)
+            ));
         }
         thread::sleep(POLL);
-    };
-    if timed_out {
-        stop(&mut child);
-        let (stdout, _) = join(stdout, program)?;
-        let (stderr, _) = join(stderr, program)?;
-        return Err(format!(
-            "{} did not finish within {deadline:?}:\nstdout:\n{}\nstderr:\n{}",
-            program.display(),
-            String::from_utf8_lossy(&stdout),
-            String::from_utf8_lossy(&stderr)
-        ));
     }
+    // Stop the whole group so a child that exceeded the cap, or one that lingers
+    // after its parent, cannot keep a pipe or the process open; then reap it.
+    stop(&mut child);
     let status = child
         .wait()
         .map_err(|error| format!("cannot wait for {}: {error}", program.display()))?;
-    // The flag is read after the reader has drained, so a child that exited
-    // before the runner saw its cap flag cannot hide a truncated stream.
+    // Read each flag after its reader has drained, so a fast exit cannot hide a
+    // truncated stream.
     let (stdout_bytes, stdout_tripped) = join(stdout, program)?;
     let (stderr_bytes, stderr_tripped) = join(stderr, program)?;
-    let overflowed = stdout_tripped || stderr_tripped;
+    let overflowed = overflowed || stdout_tripped || stderr_tripped;
     Ok(Bounded {
         success: status.success() && !overflowed,
         stdout: stdout_bytes,
@@ -153,13 +154,18 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
 struct Drain {
     /// Set when the reader stopped at the cap.
     flag: Arc<AtomicBool>,
+    /// Set when the reader reached end of file or the cap.
+    done: Arc<AtomicBool>,
     /// The reader thread's handle.
     handle: thread::JoinHandle<std::io::Result<Vec<u8>>>,
 }
 
 impl Drain {
     /// Whether the reader stopped at the cap.
-    fn tripped(&self) -> bool { self.flag.load(Ordering::Relaxed) }
+    fn overflowed(&self) -> bool { self.flag.load(Ordering::Relaxed) }
+
+    /// Whether the reader has reached end of file or the cap.
+    fn finished(&self) -> bool { self.done.load(Ordering::Relaxed) }
 }
 
 /// Take one piped stream from `child` and start draining it.
@@ -184,25 +190,29 @@ fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drai
         )
     })?;
     let flag = Arc::new(AtomicBool::new(false));
+    let done = Arc::new(AtomicBool::new(false));
     let reader_flag = Arc::clone(&flag);
+    let reader_done = Arc::clone(&done);
     let handle = thread::spawn(move || {
         let mut buffer = Vec::new();
         let mut chunk = [0_u8; 8192];
         loop {
             let read = pipe.read(&mut chunk)?;
             if read == 0 {
+                reader_done.store(true, Ordering::Relaxed);
                 return Ok(buffer);
             }
             let room = STREAM_CAP.saturating_sub(buffer.len());
             if read > room {
                 buffer.extend(chunk.iter().take(room).copied());
                 reader_flag.store(true, Ordering::Relaxed);
+                reader_done.store(true, Ordering::Relaxed);
                 return Ok(buffer);
             }
             buffer.extend(chunk.iter().take(read).copied());
         }
     });
-    Ok(Drain { flag, handle })
+    Ok(Drain { flag, done, handle })
 }
 
 /// Stop the child's whole process group and reap the direct child.
@@ -258,3 +268,7 @@ fn join(drain: Drain, program: &Path) -> Result<(Vec<u8>, bool), String> {
         },
     )
 }
+
+#[cfg(test)]
+#[path = "bounded_tests.rs"]
+mod tests;

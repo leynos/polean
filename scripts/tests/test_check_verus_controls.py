@@ -30,17 +30,37 @@ def test_every_anchor_occurs_exactly_once_in_the_tracked_source(
 ) -> None:
     """The control describes the source as it is committed."""
     source = (ROOT / control.path).read_text(encoding="utf-8")
-    assert source.count(control.anchor) == 1, (
-        f"control {control.name} must name exactly one anchor in {control.path}"
-    )
+    for edit in controls.control_edits(control):
+        assert source.count(edit.anchor) == 1, (
+            f"control {control.name} must name exactly one anchor in {control.path}"
+        )
 
 
 @pytest.mark.parametrize("control", controls.CONTROLS, ids=lambda c: c.name)
 def test_every_control_changes_the_source(control: controls.Control) -> None:
     """The edit is a real change, not a rewrite to the same text."""
-    assert control.anchor != control.replacement, (
-        f"control {control.name} must change the source"
+    for edit in controls.control_edits(control):
+        assert edit.anchor != edit.replacement, (
+            f"control {control.name} must change the source"
+        )
+
+
+def test_apply_control_applies_every_edit_together(tmp_path: Path) -> None:
+    """A co-bug control flips both arms of the specification in one run."""
+    control = next(
+        control
+        for control in controls.CONTROLS
+        if control.name == "unlocked-cobug-both-evaluators"
     )
+    path = tmp_path / control.path
+    path.parent.mkdir(parents=True)
+    path.write_text((ROOT / control.path).read_text(encoding="utf-8"), encoding="utf-8")
+
+    changed = controls.apply_control(tmp_path, control)
+
+    for edit in controls.control_edits(control):
+        assert edit.replacement in changed, "every edit's replacement is written"
+        assert edit.anchor not in changed, "every edit's anchor is replaced"
 
 
 @pytest.mark.parametrize("control", controls.CONTROLS, ids=lambda c: c.name)
@@ -131,20 +151,56 @@ def test_require_baseline_rejects_a_missing_summary() -> None:
 
 
 def test_require_rejection_accepts_a_failure_at_the_obligation() -> None:
-    """A rejection naming the target obligation is the expected evidence."""
+    """A single diagnostic naming the target obligation is the expected evidence."""
     control = controls.CONTROLS[0]
     evidence = " ".join(control.expects)
     obligation = controls.require_rejection(
         control,
         completed(
             1,
-            f"error: {evidence}\n",
+            f"error: {evidence}\n  --> verus/lemmas.rs:32:13\n",
             "verification results:: 58 verified, 1 errors\n",
         ),
     )
-    assert obligation == " + ".join(control.expects), (
-        "the evidence line names every expected obligation"
+    assert obligation == f"{' + '.join(control.expects)} at verus/lemmas.rs:32:13", (
+        "the evidence line names every expected obligation and its location"
     )
+
+
+def test_require_rejection_rejects_expectations_split_across_diagnostics() -> None:
+    """Two diagnostics that each hold one expectation do not attribute the control."""
+    control = next(
+        control
+        for control in controls.CONTROLS
+        if len(control.expects) > 1 and control.expects[0] != control.expects[1]
+    )
+    scattered = "".join(f"error: {expected}\n" for expected in control.expects)
+    with pytest.raises(controls.ControlError, match="no single diagnostic"):
+        controls.require_rejection(
+            control,
+            completed(
+                1,
+                f"{scattered}verification results:: 58 verified, 1 errors\n",
+            ),
+        )
+
+
+def test_diagnostics_split_on_each_error_block() -> None:
+    """Every diagnostic begins at its own `error:` line and keeps its location."""
+    output = (
+        "error: postcondition not satisfied\n"
+        "  --> verus/lemmas.rs:32:13\n"
+        "\n"
+        "error: assertion failed\n"
+        "  --> verus/witnesses.rs:55:12\n"
+        "\n"
+        "verification results:: 22 verified, 4 errors\n"
+    )
+    blocks = controls.diagnostics(output)
+    assert len(blocks) == 2, "the summary is not a diagnostic"
+    assert "postcondition not satisfied" in blocks[0], "the first block keeps its kind"
+    assert "verus/lemmas.rs:32:13" in blocks[0], "the first block keeps its location"
+    assert "assertion failed" in blocks[1], "the second block keeps its kind"
 
 
 def test_require_rejection_rejects_an_accepted_defect() -> None:

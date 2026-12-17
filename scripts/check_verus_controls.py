@@ -67,6 +67,15 @@ RESULTS = re.compile(r"verification results:: (\d+) verified, (\d+) errors")
 #: Verus errors name the function whose obligation failed.
 ERROR = re.compile(r"^error", re.MULTILINE)
 
+#: The number of failing obligations Verus reports before it gives up. One
+#: failing function would otherwise mask the next, and a control could then be
+#: credited to the first error rather than the obligation it targets. Twenty is
+#: comfortably above the two to sixteen errors a control produces here.
+MULTIPLE_ERRORS = 20
+
+#: The location line of one diagnostic, as in `--> verus/lemmas.rs:32:13`.
+LOCATION = re.compile(r"^\s*-->\s*(\S+)$", re.MULTILINE)
+
 
 @dataclass(frozen=True)
 class ProofTree:
@@ -147,14 +156,26 @@ FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 
 @dataclass(frozen=True)
+class Edit:
+    """One anchored textual edit within a control's file."""
+
+    anchor: str
+    replacement: str
+
+
+@dataclass(frozen=True)
 class Control:
-    """One negative control: an edit and the failure a verifier must report.
+    """One negative control: one or more edits and the failure Verus must report.
+
+    A control with a single edit is the ordinary case. A co-bug control applies
+    every edit together in one run, so a defect that each edit would mask on its
+    own (both evaluator arms flipped together, say) is still exercised.
 
     ``expects`` is a tuple of substrings that must all appear somewhere in the
     verifier output. They are searched for independently over the combined
     output, so a match shows the expected failure kind and source path both
-    appear; it does not show the two belong to the same diagnostic, and it does
-    not name an individual obligation. See :func:`require_rejection`.
+    appear; it does not show the two belong to the same diagnostic. See
+    :func:`require_rejection`.
     """
 
     tree: ProofTree
@@ -164,6 +185,7 @@ class Control:
     anchor: str
     replacement: str
     expects: tuple[str, ...]
+    extra_edits: tuple[Edit, ...] = ()
 
 
 CONTROLS: tuple[Control, ...] = (
@@ -679,6 +701,32 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         tree=POLICY_SEMANTICS,
         kind="spec",
+        name="unlocked-cobug-both-evaluators",
+        path=PROOF_DIR / "policy_semantics_spec.rs",
+        anchor="""        Atom::Unlocked => !r.resource_locked,
+""",
+        replacement="""        // NEGATIVE CONTROL: the request arm of `unlocked` flips.
+        Atom::Unlocked => r.resource_locked,
+""",
+        expects=(
+            "postcondition not satisfied",
+            "lemma_locked_unlocked_exclusive",
+        ),
+        extra_edits=(
+            Edit(
+                anchor="""        Atom::Unlocked => !f.locked,
+""",
+                replacement="""        // NEGATIVE CONTROL: the fact arm flips with the request arm, so
+        // `alpha` and the two folds agree on the co-bug. Only a complement
+        // statement or a true/false witness pair can reject it.
+        Atom::Unlocked => f.locked,
+""",
+            ),
+        ),
+    ),
+    Control(
+        tree=POLICY_SEMANTICS,
+        kind="spec",
         name="empty-policy-allows",
         path=PROOF_DIR / "policy_semantics_spec.rs",
         anchor="""    if index >= rules.len() {
@@ -719,25 +767,36 @@ def verus_paths(root: Path) -> tuple[Path, Path]:
     )
 
 
-def apply_control(root: Path, control: Control) -> str:
-    """Return ``control.path``'s text with the control's single edit applied.
+def control_edits(control: Control) -> tuple[Edit, ...]:
+    """Every edit a control applies, the primary one first."""
+    primary = Edit(anchor=control.anchor, replacement=control.replacement)
+    return (primary, *control.extra_edits)
 
-    The anchor must occur exactly once. Zero occurrences means the source has
-    drifted from what the control describes; more than one means the edit would
-    not be the bounded change the control claims, so both fail closed.
+
+def apply_control(root: Path, control: Control) -> str:
+    """Return ``control.path``'s text with every one of the control's edits applied.
+
+    Each anchor must occur exactly once in the file as it stands when that edit
+    is applied. Zero occurrences means the source has drifted from what the
+    control describes; more than one means the edit would not be the bounded
+    change the control claims, so both fail closed. Edits are applied in order,
+    so a later edit's anchor may match text an earlier edit inserted, and a
+    co-bug control can flip two arms of one evaluator together.
     """
     path = root / control.path
     try:
         source = path.read_text(encoding="utf-8")
     except OSError as error:
         raise ControlError(f"cannot read {control.path}: {error}") from error
-    found = source.count(control.anchor)
-    if found != 1:
-        raise ControlError(
-            f"control {control.name}: expected one anchor in {control.path}, "
-            f"found {found}"
-        )
-    return source.replace(control.anchor, control.replacement, 1)
+    for edit in control_edits(control):
+        found = source.count(edit.anchor)
+        if found != 1:
+            raise ControlError(
+                f"control {control.name}: expected one anchor in {control.path}, "
+                f"found {found}"
+            )
+        source = source.replace(edit.anchor, edit.replacement, 1)
+    return source
 
 
 def stage(root: Path, scratch: Path, tree: ProofTree) -> None:
@@ -761,7 +820,10 @@ def run_verus(
     environment["VERUS_Z3_PATH"] = str(z3)
     try:
         return subprocess.run(
-            [str(verus), str(entry)],
+            # Report every failing obligation, not just the first, so a control
+            # can be attributed to the obligation it targets rather than to
+            # whichever error Verus happened to stop at.
+            [str(verus), "--multiple-errors", str(MULTIPLE_ERRORS), str(entry)],
             cwd=scratch,
             env=environment,
             capture_output=True,
@@ -792,17 +854,33 @@ def require_baseline(control_run: subprocess.CompletedProcess[str]) -> None:
         )
 
 
+def diagnostics(output: str) -> list[str]:
+    """Split Verus's output into its individual error blocks.
+
+    Verus prints one block per failing obligation, each beginning with a line
+    that starts `error:`. Splitting there keeps a block's kind, source location
+    and any expression it quotes together, so a match over a block is a match
+    over one obligation rather than a coincidence of unrelated lines.
+    """
+    blocks: list[str] = []
+    for line in output.splitlines(keepends=True):
+        if line.startswith("error:") or not blocks:
+            blocks.append(line)
+        else:
+            blocks[-1] += line
+    return [block for block in blocks if block.strip()]
+
+
 def require_rejection(
     control: Control, control_run: subprocess.CompletedProcess[str]
 ) -> str:
-    """Require Verus to reject the edited proof with the expected diagnostic.
+    """Require Verus to reject the edited proof at one diagnostic naming the target.
 
-    The match is textual and each expected item is searched for independently
-    over the combined output. A control therefore shows that its edit was
-    detected and that the expected failure kind and source path both appear
-    somewhere; it does not show the two belong to the same diagnostic, and it
-    does not show the first failing obligation is the one the specification
-    intended to defend.
+    Every expected substring must appear within a single error block, so a
+    control shows that one obligation failed for the expected reason at the
+    expected location. It still does not show that the failing item is the one
+    the specification was written to defend; it shows only that the edit was
+    detected at a named obligation, not scattered across unrelated failures.
     """
     output = control_run.stdout + control_run.stderr
     if control_run.returncode == 0:
@@ -814,13 +892,27 @@ def require_rejection(
                 f"control {control.name}: Verus failed without reporting an "
                 f"error (exit {control_run.returncode})"
             )
-    missing = [expected for expected in control.expects if expected not in output]
-    if missing:
-        raise ControlError(
-            f"control {control.name}: Verus failed, but the output lacks "
-            f"{', '.join(repr(item) for item in missing)}"
+    attributed = [
+        block
+        for block in diagnostics(output)
+        if all(expected in block for expected in control.expects)
+    ]
+    if not attributed:
+        everywhere = {expected: (expected in output) for expected in control.expects}
+        missing = [item for item, present in everywhere.items() if not present]
+        absent = (
+            f"the output lacks {', '.join(repr(item) for item in missing)}"
+            if missing
+            else "no single diagnostic contains them all"
         )
-    return " + ".join(control.expects)
+        raise ControlError(
+            f"control {control.name}: Verus failed, but {absent}; a control is "
+            "attributed only to one failing obligation"
+        )
+    (block,) = attributed[:1]
+    location = LOCATION.search(block)
+    where = location.group(1) if location else "an unnamed location"
+    return " + ".join(control.expects) + f" at {where}"
 
 
 RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')

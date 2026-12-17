@@ -976,14 +976,28 @@ uncompleted obligations visibly unchecked.
   - [x] (2026-12-16) Wrote
         `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
     the pinned Verus verifies 25 obligations with 0 errors and no warnings.
-  - [x] (2026-12-16) Confirmed the three semantic controls
-    (`head-atom-dropped`, `unlocked-becomes-locked`, `empty-policy-allows`)
-    each fail at a named obligation, and registered them in
-    `scripts/check_verus_controls.py` with a new `policy-semantics` proof tree.
+  - [x] (2026-12-16) Confirmed the semantic controls
+    (`head-atom-dropped`, `unlocked-becomes-locked`,
+    `unlocked-request-arm-locked`, `unlocked-cobug-both-evaluators`,
+    `empty-policy-allows`) each fail at a named obligation, and registered them
+    in `scripts/check_verus_controls.py` with a new `policy-semantics` proof
+    tree. The co-bug control applies both `unlocked` arms as one two-edit
+    mutation, so the abstraction equality cannot hide the defect.
   - [x] (2026-12-16) Ran the full registered `make verus` (all five trees,
     zero errors, 30/30 controls rejected) and `make test-scripts`
     (206 passed) after extending the Makefile target tests for the fifth
     proof entry point.
+  - [x] (2026-12-17) Addressed the completeness re-assessment's remaining
+    harness and evidence findings: the runner's deadline now holds until both
+    readers finish and the group is stopped on overflow, with `/bin/sh`
+    regression tests for a pipe-holding descendant, a post-cap process and a
+    slow child; the fixtures compilation obeys the same silent-output and
+    artefact contract as the checks, tabled in `report_tests.rs`; a zero-test
+    selection fails `make lean-semantics`, tested in
+    `test_lean_semantics_target.py`; the Verus controls run with
+    `--multiple-errors 20` and require every expectation inside a single
+    diagnostic, and a two-edit co-bug control was added; the additional exact
+    type uses and axiom guards are in `SemanticsChecks.lean`.
 - [x] EP-M3: complete evidence, documentation reconciliation and roadmap update.
   - [x] (2026-12-17) All five local commit gates green on the settled candidate
     `7e6e7e2`, run once in sequence by the scrutineer: `check-fmt`,
@@ -1049,6 +1063,20 @@ uncompleted obligations visibly unchecked.
   on a fresh target directory causes; restoring Cargo's standard marker, or
   running `typecheck` before `lint`, fixes it. Both are recorded in the PR #76
   ledger memory.
+- Verus stops at the first failing obligation by default, so a control could be
+  credited to whichever error it happened to hit. Running with
+  `--multiple-errors 20` makes every failing item appear, and requiring all of
+  a control's expected substrings inside one `error:` block turns the match
+  from "present somewhere" into "attributed to one diagnostic, at a named
+  location".
+- A direct child that exits does not close its pipes: a background grandchild
+  inherits them. A bounded runner must keep the deadline poll alive until the
+  reader threads reach end of file, and must stop the whole process group on a
+  stream cap, or `wait` has no bound. Both are now regression-tested against
+  `/bin/sh` writing and forking.
+- `make lean-semantics` guards against a zero-work selection by counting the
+  filtered `--list` first; a filtered `cargo test` that matches nothing exits
+  zero and would otherwise report a silent pass.
 
 ## Decision log
 
@@ -1102,10 +1130,10 @@ boundary retain useful coverage without the proposed emitter/parser.
 The Lean semantics and the Verus specification companion are both implemented
 and checked. `abstraction_preserves` has its exact unconditional type and
 depends only on `propext`; the executable/declarative equivalences hold in both
-directions; and 30/30 Verus controls, including the three new semantic ones,
-are rejected at named obligations. The development harness reports 8/8 tests
-and the observation boundary 15/15 under `make test`. Size is well within the
-approved tolerances.
+directions; and 32/32 Verus controls, including the five semantic ones, are
+rejected at named obligations, each attributed to a single diagnostic by
+location. The development harness reports 8/8 tests and the observation
+boundary 15/15 under `make test`. Size is well within the approved tolerances.
 
 The principal execution lesson was that the harness, not the proof, needed the
 most care: Lean rejects an input outside its `--root`, so a mutated checks file
@@ -1200,8 +1228,28 @@ Do not replace failed logs with a summary saying “all checks pass”.
   - `spec:unlocked-becomes-locked: rejected; postcondition not satisfied + policy_semantics_lemmas.rs`
   - `spec:empty-policy-allows: rejected; postcondition not satisfied + policy_semantics_lemmas.rs`
 
-  Log:
-  `/tmp/verus-polean-2-2-1-policy-semantics-and-exact-request-abstraction.out`.
+- Re-run (2026-12-17) after the multi-edit and attribution changes, with the
+  co-bug control added: `make verus` verified all five trees with zero errors
+  (admission 89, settlement 64, capture 29, policy-canonical 106,
+  policy-semantics 26) and rejected all 32 controls, each now reported with the
+  location of the single diagnostic that carried every expectation:
+  - `body:head-atom-dropped`, located at
+    `verus/policy_semantics_lemmas.rs:45:13`.
+  - `spec:unlocked-becomes-locked` and `spec:unlocked-request-arm-locked`,
+    both located at `verus/policy_semantics_lemmas.rs:25:13`.
+  - `spec:unlocked-cobug-both-evaluators`, located at
+    `verus/policy_semantics_lemmas.rs:32:13` and naming
+    `lemma_locked_unlocked_exclusive`.
+  - `spec:empty-policy-allows`, located at
+    `verus/policy_semantics_lemmas.rs:58:13`.
+
+  All five `--no-cheating` runs also verified with zero errors. Log:
+  `/tmp/verus-polean-2-2-1-policy-semantics-and-exact-request-abstraction-r9.out`.
+- `make lean-semantics` re-run with the added exact-type uses and axiom guards
+  reported `test result: ok. 8 passed; 0 failed`, exit 0. Log:
+  `/tmp/lean-semantics-polean-2-2-1-policy-semantics-and-exact-request-abstraction-r9b.out`.
+- `make test-scripts` (through `uv run --python 3.14`) passed 221 tests,
+  including the new zero-selection guard tests.
 
 ### Size measurement (2026-12-16)
 

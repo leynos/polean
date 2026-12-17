@@ -19,7 +19,8 @@ use std::{
 
 use super::{
     bounded::{self, Bounded},
-    observation::{self, Rejection},
+    observation::Rejection,
+    report::{Report, report_fresh_compile, report_from_build},
     staging::{self, Mutation, MutationTarget},
 };
 use crate::{ambient, scratch::Scratch, smoke::pinned_lean, support::path_exists};
@@ -76,37 +77,6 @@ pub struct Package {
     examples: PathBuf,
     /// The checks source the package compiles, after any mutation.
     checks: Option<String>,
-}
-
-/// The observed outcome of building the library and running the fixed checks.
-pub struct Report {
-    /// Why the build or check is not an accepted silent success, if it is not.
-    pub outcome: Result<(), Rejection>,
-    /// Standard output of the check, or of the build when the build failed.
-    pub stdout: Vec<u8>,
-    /// Standard error of the check, or of the build when the build failed.
-    pub stderr: Vec<u8>,
-}
-
-impl Report {
-    /// An accepted report carrying `outcome`'s diagnostic bytes.
-    fn accepted(outcome: &Bounded) -> Self {
-        Self {
-            outcome: Ok(()),
-            stdout: outcome.stdout.clone(),
-            stderr: outcome.stderr.clone(),
-        }
-    }
-
-    /// The combined streams as text, for the evidence ledger.
-    #[must_use]
-    pub fn diagnostics(&self) -> String {
-        format!(
-            "stdout:\n{}\nstderr:\n{}",
-            String::from_utf8_lossy(&self.stdout),
-            String::from_utf8_lossy(&self.stderr)
-        )
-    }
 }
 
 impl Package {
@@ -259,21 +229,20 @@ impl Package {
     /// # Errors
     ///
     /// Returns a diagnostic only when the process cannot start; a failed
-    /// compilation is reported as `Ok(Some(report))`.
+    /// compilation is reported as `Ok(Some(report))`. The direct fixtures
+    /// compilation obeys the same silent-output contract as the checks: a
+    /// successful exit that wrote to either stream is not fresh evidence.
     fn compile_fixtures(&self) -> Result<Option<Report>, String> {
         let library = self.library_path();
         let environment = [("LEAN_PATH", Path::new(&library))];
         let (outcome, olean) = self.compile("SemanticsFixtures", &environment)?;
-        if outcome.success && !outcome.overflowed {
-            if path_exists(&olean).map_err(|error| format!("PROOF: {error}"))? {
-                return Ok(None);
-            }
-            return Ok(Some(missing_output(&outcome, &olean)));
-        }
-        Ok(Some(report_from_build(&outcome)))
+        let present = path_exists(&olean).map_err(|error| format!("PROOF: {error}"))?;
+        let report = report_fresh_compile(&outcome, &olean, present);
+        Ok(report.outcome.is_err().then_some(report))
     }
 
-    /// Compile the checks module and classify its silent-success contract.
+    /// Compile the checks module against the silent-success contract and its
+    /// required object file.
     fn compile_checks(&self) -> Result<Report, String> {
         let library = self.library_path();
         let outputs = self.outputs.display().to_string();
@@ -281,12 +250,8 @@ impl Package {
         let environment = [("LEAN_PATH", Path::new(&path))];
         self.apply_checks_mutation()?;
         let (outcome, olean) = self.compile("SemanticsChecks", &environment)?;
-        if outcome.success && !outcome.overflowed {
-            if !path_exists(&olean).map_err(|error| format!("PROOF: {error}"))? {
-                return Ok(missing_output(&outcome, &olean));
-            }
-        }
-        Ok(report_from_check(&outcome))
+        let present = path_exists(&olean).map_err(|error| format!("PROOF: {error}"))?;
+        Ok(report_fresh_compile(&outcome, &olean, present))
     }
 
     /// Write a mutated checks file into the staged examples tree, if any.
@@ -359,49 +324,4 @@ fn require(path: &Path) -> Result<(), String> {
         "SETUP: {} is missing; run `make tools`",
         path.display()
     ))
-}
-
-/// Report a successful run that wrote no object file as a failure.
-///
-/// A zero exit with no artefact built nothing observable, so a stale or empty
-/// compilation cannot be accepted as fresh evidence.
-fn missing_output(outcome: &Bounded, olean: &Path) -> Report {
-    Report {
-        outcome: Err(Rejection::Failed),
-        stdout: outcome.stdout.clone(),
-        stderr: format!(
-            "{}\nthe compile reported success but {} is absent; it built nothing",
-            String::from_utf8_lossy(&outcome.stderr),
-            olean.display()
-        )
-        .into_bytes(),
-    }
-}
-
-/// Report a failed build as the reason the checks could not run.
-fn report_from_build(outcome: &Bounded) -> Report {
-    Report {
-        outcome: Err(if outcome.overflowed {
-            Rejection::StdoutNotEmpty
-        } else {
-            Rejection::Failed
-        }),
-        stdout: outcome.stdout.clone(),
-        stderr: outcome.stderr.clone(),
-    }
-}
-
-/// Classify one check outcome. A stream that reached its cap is a failure even
-/// on a zero exit: the truncated bytes were not observed in full.
-fn report_from_check(outcome: &Bounded) -> Report {
-    let result = if outcome.overflowed {
-        Err(Rejection::StdoutNotEmpty)
-    } else {
-        observation::accept_silent_success(outcome.success, &outcome.stdout, &outcome.stderr)
-    };
-    Report {
-        outcome: result,
-        stdout: outcome.stdout.clone(),
-        stderr: outcome.stderr.clone(),
-    }
 }

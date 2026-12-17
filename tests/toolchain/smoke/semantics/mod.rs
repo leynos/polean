@@ -22,10 +22,7 @@ use std::sync::OnceLock;
 
 use rstest::rstest;
 
-use crate::semantics::{
-    controls,
-    package::{Package, Report},
-};
+use crate::semantics::{controls, package::Package, report::Report};
 
 /// The clean package's report, built once and shared.
 ///

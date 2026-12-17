@@ -431,24 +431,29 @@ boundary's stream-capture kernel through `#[path]`, and
 `src/ir/model/` through `#[path]`, and `verus/policy_semantics.rs`, the
 tenant-write specification companion. Before running them it scans every proof
 tree's Rust sources for forbidden constructs, and afterwards it replays the
-thirty-one negative controls that `scripts/check_verus_controls.py` holds. Each
+thirty-two negative controls that `scripts/check_verus_controls.py` holds. Each
 control requires a non-zero Verus exit, an error, and the expected output
-substrings, and each substring is searched for independently over the combined
-output. A passing control shows that its edit was detected and that the
-expected failure kind and source path appear somewhere; it does not show that
-the intended obligation rejected the defect. `make verus` is on-demand:
-`make all` needs no solver, network connection, or several gigabytes of disk
-for Verus, while the separate proofs workflow runs the same target in CI. The
-recognizer proof establishes the kernel's byte-level soundness for sources of
-any length; its completeness result is stated only for a canonical-token
-predicate, a sufficient condition rather than a characterization of every
-accepted input. The settlement proof establishes what acceptance means for a
-report settlement is given; it does not establish that the worker told the
-truth. The capture proof establishes that the stream capture keeps at most the
-cap, keeps the stream's first bytes, and trips exactly when the stream is
-longer. The canonical-encoding proof establishes that `src/ir/model/`'s encoder
-returns exactly `render`, that the encoding is injective over every atom
-sequence, and that the document's byte vocabulary is fixed.
+substrings, all appearing within one diagnostic. Verus runs with
+`--multiple-errors 20`, so one failing obligation cannot mask the next and a
+control is credited only to a single error block that names its kind, source
+and location. A passing control therefore shows that one obligation rejected
+its edit for the expected reason; it still does not show that the failing item
+is the one the specification was written to defend. A co-bug control applies
+two edits together in one run, so a defect that each arm would mask alone — both
+`unlocked` evaluator arms flipped, say — is still exercised. `make verus` is
+on-demand: `make all` needs no solver, network connection, or several gigabytes
+of disk for Verus, while the separate proofs workflow runs the same target in
+CI. The recognizer proof establishes the kernel's byte-level soundness for
+sources of any length; its completeness result is stated only for a
+canonical-token predicate, a sufficient condition rather than a
+characterization of every accepted input. The settlement proof establishes what
+acceptance means for a report settlement is given; it does not establish that
+the worker told the truth. The capture proof establishes that the stream
+capture keeps at most the cap, keeps the stream's first bytes, and trips
+exactly when the stream is longer. The canonical-encoding proof establishes that
+`src/ir/model/`'s encoder returns exactly `render`, that the encoding is
+injective over every atom sequence, and that the document's byte vocabulary is
+fixed.
 
 None of the four establishes that the AST walk maps Regorus faithfully, that
 the renderer chooses the right tokens, or that Rego means what the model means.

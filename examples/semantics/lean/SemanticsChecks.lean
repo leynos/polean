@@ -47,6 +47,25 @@ example : ∀ (a : Atom) (r : Request),
     (requestAtom a r = true ↔ RequestAtomHolds a r) :=
   requestAtom_eq_true_iff
 
+/-- Body extensionality, at its exact type: a shared membership relation decides
+alike, with no order or multiplicity premise. -/
+example : ∀ (left right : List Atom) (request : Request),
+    (∀ atom, atom ∈ left ↔ atom ∈ right) →
+      left.all (fun atom => requestAtom atom request) =
+        right.all (fun atom => requestAtom atom request) :=
+  evalRequest_body_extensional
+
+/-- Duplicate-atom insensitivity, at its exact type. -/
+example : ∀ (atom : Atom) (tail : List Atom) (request : Request),
+    evalRequest ⟨[⟨atom, atom :: tail⟩]⟩ request = evalRequest ⟨[⟨atom, tail⟩]⟩ request :=
+  evalRequest_duplicate_atom
+
+/-- The declarative abstraction correspondence, at its exact type. -/
+example : ∀ (policy : Policy) (request : Request),
+    (PolicyHolds (fun atom => RequestAtomHolds atom request) policy ↔
+      PolicyHolds (fun atom => FactAtomHolds atom (alpha request)) policy) :=
+  declarative_abstraction_preserves
+
 /-! ## Policy decisions -/
 
 /-- The baseline allows a same-tenant administrator write of a locked resource. -/
@@ -310,6 +329,34 @@ here depends on `Classical.choice`, and nothing outside `propext` and
 /-- info: 'Polean.TenantWrite.Checks.decomposed_reversed_differs' does not depend on any axioms -/
 #guard_msgs in
 #print axioms decomposed_reversed_differs
+
+/-- info: 'Polean.TenantWrite.Checks.seventeen_rules_holds' does not depend on any axioms -/
+#guard_msgs in
+#print axioms seventeen_rules_holds
+
+/-- info: 'Polean.TenantWrite.evalRequest_body_extensional' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalRequest_body_extensional
+
+/-- info: 'Polean.TenantWrite.evalRequest_duplicate_atom' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalRequest_duplicate_atom
+
+/-- info: 'Polean.TenantWrite.declarative_abstraction_preserves' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms declarative_abstraction_preserves
+
+/-- info: 'Polean.TenantWrite.requestAtom_locked_unlocked_exclusive' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms requestAtom_locked_unlocked_exclusive
+
+/-- info: 'Polean.TenantWrite.factAtom_locked_unlocked_exclusive' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms factAtom_locked_unlocked_exclusive
+
+/-- info: 'Polean.TenantWrite.requestAtomHolds_iff_factAtomHolds_alpha' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms requestAtomHolds_iff_factAtomHolds_alpha
 
 /-- info: 'Polean.TenantWrite.Rule.atoms_length_pos' depends on axioms: [propext] -/
 #guard_msgs in
