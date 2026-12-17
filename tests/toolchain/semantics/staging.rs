@@ -99,7 +99,12 @@ pub fn copy_package(destination: &Path) -> Result<(), String> {
 /// Returns a diagnostic when a source is missing or a write fails.
 pub fn copy_examples(destination: &Path) -> Result<(), String> {
     let source = repository_path("examples/semantics/lean");
-    copy_path(&source, destination)
+    let names = ambient::read_dir_names(&source)
+        .map_err(|error| format!("SETUP: cannot list {}: {error}", source.display()))?;
+    for name in names {
+        copy_path(&source.join(&name), &destination.join(&name))?;
+    }
+    Ok(())
 }
 
 /// Copy a file, or a directory and everything beneath it, excluding `.lake`.
