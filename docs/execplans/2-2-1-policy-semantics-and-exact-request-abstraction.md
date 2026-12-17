@@ -1003,6 +1003,12 @@ uncompleted obligations visibly unchecked.
     `SemanticsChecks.lean` now has an axiom guard, including the witness roots
     (`baseline_allows_admin_locked`, `contradictory_denies` and the rest),
     observed silently within `[propext, Quot.sound]`.
+  - [x] (2026-12-17) Strengthened the early-kill regression test after the third
+    reconciliation: redirecting a single command's streams left the parent
+    shell's inherited pipes open, so the readers never reached end of file while
+    the child lived. The shell now closes its own descriptors with `exec`
+    before sleeping. Verified by mutation — removing the runner's exit-wait
+    makes the test fail, and the present runner makes it pass.
   - [x] (2026-12-17) Addressed the completeness re-assessment's remaining
     harness and evidence findings: the runner's deadline now holds until both
     readers finish and the group is stopped on overflow, with `/bin/sh`
@@ -1014,6 +1020,11 @@ uncompleted obligations visibly unchecked.
     `--multiple-errors 20` and require every expectation inside a single
     diagnostic, and a two-edit co-bug control was added; the additional exact
     type uses and axiom guards are in `SemanticsChecks.lean`.
+  - [x] (2026-12-17) All five local commit gates green at `05a483c`: r15
+    re-ran `check-fmt`, `markdownlint`, `typecheck`, `lint` and `test` once in
+    sequence, all exit 0 (warmup 1/1, nextest 515/515 with 52 skipped,
+    doctests 7/7). Logs:
+    `/tmp/{check-fmt,markdownlint,typecheck,lint,test}-polean-2-2-1-r15.out`.
   - [x] (2026-12-17) All five local commit gates green at `35ba25a`: r10 found
     six denied clippy lints in the new test modules and the
     `target/CACHEDIR.TAG` trap in `make test`; both are fixed (a shadowed
