@@ -174,7 +174,7 @@ def test_require_baseline_rejects_a_missing_summary() -> None:
         controls.require_baseline(completed(1, "error: cannot find crate\n"))
 
 
-def _staged_with(tmp_path: Path, name: str, text: str) -> Path:
+def _staged_with(tmp_path: Path, text: str) -> Path:
     """Write one staged source file and return its directory root."""
     path = tmp_path / "verus" / "lemmas.rs"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -188,7 +188,7 @@ def test_require_rejection_accepts_a_failure_at_the_obligation(
     """A located diagnostic inside the named obligation is the expected evidence."""
     control = controls.CONTROLS[0]
     source = f"pub proof fn {control.obligation}(x: int)\n    ensures x == 1,\n{{\n}}\n"
-    scratch = _staged_with(tmp_path, control.name, source)
+    scratch = _staged_with(tmp_path, source)
     evidence = " ".join(control.expects)
     obligation = controls.require_rejection(
         control,
@@ -210,7 +210,7 @@ def test_require_rejection_rejects_a_failure_in_another_obligation(
     """A located failure in a different function does not attribute the control."""
     control = controls.CONTROLS[0]
     source = "pub proof fn some_other_lemma(x: int)\n    ensures x == 1,\n{\n}\n"
-    scratch = _staged_with(tmp_path, control.name, source)
+    scratch = _staged_with(tmp_path, source)
     evidence = " ".join(control.expects)
     with pytest.raises(controls.ControlError, match="no located diagnostic at"):
         controls.require_rejection(
@@ -237,7 +237,7 @@ def test_require_rejection_rejects_expectations_split_across_diagnostics(
         f"error: {expected}\n  --> verus/lemmas.rs:1:1\n" for expected in control.expects
     )
     scratch = _staged_with(
-        tmp_path, control.name, f"pub proof fn {control.obligation}() {{}}\n"
+        tmp_path, f"pub proof fn {control.obligation}() {{}}\n"
     )
     with pytest.raises(controls.ControlError, match="located diagnostic"):
         controls.require_rejection(
@@ -266,6 +266,46 @@ def test_diagnostics_split_on_each_error_block() -> None:
     assert "postcondition not satisfied" in blocks[0], "the first block keeps its kind"
     assert "verus/lemmas.rs:32:13" in blocks[0], "the first block keeps its location"
     assert "assertion failed" in blocks[1], "the second block keeps its kind"
+
+
+def test_diagnostics_end_an_error_before_a_standalone_warning() -> None:
+    """A located warning after an unlocated error is not part of that error."""
+    output = (
+        "error: postcondition not satisfied\n"
+        "\n"
+        "warning: unused variable\n"
+        "  --> verus/lemmas.rs:10:5\n"
+        "\n"
+        "verification results:: 22 verified, 1 errors\n"
+    )
+    blocks = controls.diagnostics(output)
+    assert len(blocks) == 1, "the warning is not an error record"
+    assert "verus/lemmas.rs:10:5" not in blocks[0], (
+        "a warning's location must not attach to the error before it"
+    )
+
+
+def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
+    tmp_path: Path,
+) -> None:
+    """A standalone warning cannot attribute a control to an obligation."""
+    control = next(
+        control
+        for control in controls.CONTROLS
+        if control.obligation == "skip_comment"
+    )
+    source = "pub proof fn skip_comment() {\n}\n"
+    scratch = _staged_with(tmp_path, source)
+    evidence = " ".join(control.expects)
+    output = (
+        f"error: {evidence}\n"
+        "\n"
+        "warning: unused variable\n"
+        "  --> verus/lemmas.rs:1:1\n"
+        "verification results:: 58 verified, 1 errors\n"
+    )
+    with pytest.raises(controls.ControlError, match="no diagnostic named a source"):
+        controls.require_rejection(control, completed(1, output), scratch)
 
 
 def test_require_rejection_rejects_an_accepted_defect(tmp_path: Path) -> None:

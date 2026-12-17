@@ -160,9 +160,15 @@ FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("axiom fn", re.compile(r"\baxiom\s+fn\b")),
     (
         # An uninterpreted declaration asserts a property without a body or a
-        # proof, so it can smuggle in an unproved fact.
+        # proof, so it can smuggle in an unproved fact. Match declaration
+        # syntax, including the internal attribute the macro expands it to,
+        # rather than any occurrence of the word: an ordinary identifier named
+        # `uninterpreted` is not a declaration.
         "uninterpreted declaration",
-        re.compile(r"\buninterp(?:reted)?\b"),
+        re.compile(
+            r"\buninterp\s+(?:(?:open|closed|spec|proof|exec)\s+)*fn\b"
+            r"|#\s*\[\s*verus\s*::\s*internal\s*\(\s*uninterp\s*\)\s*\]"
+        ),
     ),
 )
 
@@ -814,7 +820,19 @@ def verus_paths(root: Path) -> tuple[Path, Path]:
 
 
 def control_edits(control: Control) -> tuple[Edit, ...]:
-    """Every edit a control applies, the primary one first."""
+    """Every edit a control applies, the primary one first.
+
+    Parameters
+    ----------
+    control:
+        The control whose edits are collected.
+
+    Returns
+    -------
+    tuple[Edit, ...]
+        The primary edit followed by ``control.extra_edits``, in application
+        order.
+    """
     primary = Edit(anchor=control.anchor, replacement=control.replacement)
     return (primary, *control.extra_edits)
 
@@ -822,12 +840,32 @@ def control_edits(control: Control) -> tuple[Edit, ...]:
 def apply_control(root: Path, control: Control) -> str:
     """Return ``control.path``'s text with every one of the control's edits applied.
 
-    Each anchor must occur exactly once in the file as it stands when that edit
-    is applied. Zero occurrences means the source has drifted from what the
-    control describes; more than one means the edit would not be the bounded
-    change the control claims, so both fail closed. Edits are applied in order,
-    so a later edit's anchor may match text an earlier edit inserted, and a
-    co-bug control can flip two arms of one evaluator together.
+    The text is read from ``root / control.path``, the source or staged tree
+    the caller names; no other snapshot is consulted. Each anchor must occur
+    exactly once in the file as it stands when that edit is applied. Zero
+    occurrences means the source has drifted from what the control describes;
+    more than one means the edit would not be the bounded change the control
+    claims, so both fail closed. Edits are applied in order, so a later edit's
+    anchor may match text an earlier edit inserted, and a co-bug control can
+    flip two arms of one evaluator together.
+
+    Parameters
+    ----------
+    root:
+        The directory holding the source or staged proof tree.
+    control:
+        The control whose edits are applied.
+
+    Returns
+    -------
+    str
+        The edited file text; the file on disk is not changed.
+
+    Raises
+    ------
+    ControlError
+        If the file cannot be read, or an edit's anchor does not occur exactly
+        once.
     """
     path = root / control.path
     try:
@@ -900,29 +938,56 @@ def require_baseline(control_run: subprocess.CompletedProcess[str]) -> None:
         )
 
 
+DIAGNOSTIC = re.compile(r"^(?:error|warning|note|help):")
+
+
 def diagnostics(output: str) -> list[str]:
-    """Split Verus's output into its individual error blocks.
+    """Split Verus's output into its individual error records.
 
-    Verus prints one block per failing obligation, each beginning with a line
-    that starts `error:`. Splitting there keeps a block's kind, source location
-    and any expression it quotes together, so a match over a block is a match
-    over one obligation rather than a coincidence of unrelated lines.
+    Verus prints one top-level diagnostic per failing obligation or note, each
+    beginning with a line that starts ``error:``, ``warning:``, ``note:`` or
+    ``help:``. Every such line begins a new record, and the lines that follow,
+    including indented notes and source labels, belong to that record. Only
+    ``error:`` records are returned: a standalone warning or note can carry its
+    own source location, and crediting a control to it would attribute a
+    failure to an obligation no error named.
 
-    Only a block that begins with `error:` is a diagnostic. Text before the
-    first error, such as the summary or a warning, is preamble and never a
-    block: it cannot attribute a control.
+    Parameters
+    ----------
+    output:
+        The combined standard output and standard error of one Verus run.
+
+    Returns
+    -------
+    list[str]
+        The ``error:`` records, each with its own kind, location and quoted
+        expression; empty when the run reported no error.
     """
-    blocks: list[str] = []
+    records: list[str] = []
     for line in output.splitlines(keepends=True):
-        if line.startswith("error:"):
-            blocks.append(line)
-        elif blocks:
-            blocks[-1] += line
-    return [block for block in blocks if block.strip()]
+        if DIAGNOSTIC.match(line):
+            records.append(line)
+        elif records:
+            records[-1] += line
+    return [
+        record for record in records if record.strip() and record.startswith("error:")
+    ]
 
 
 def located(block: str) -> str | None:
-    """The source location a diagnostic names, or `None` if it names none."""
+    """The source location a diagnostic names, or ``None`` if it names none.
+
+    Parameters
+    ----------
+    block:
+        One diagnostic record, as produced by :func:`diagnostics`.
+
+    Returns
+    -------
+    str | None
+        The first ``-->`` location in the record, as ``path:line:column``, or
+        ``None`` when the record carries no location line.
+    """
     location = LOCATION.search(block)
     return location.group(1) if location else None
 
@@ -934,12 +999,26 @@ DECLARATION = re.compile(
 
 
 def enclosing_function(scratch: Path, location: str) -> str | None:
-    """The name of the function whose declaration encloses `location`.
+    """The name of the function whose declaration encloses ``location``.
 
     A Verus diagnostic points at the failing obligation's ensures clause or
-    assertion inside some function, so the nearest preceding `fn` declaration in
-    that staged file names the obligation that failed. The file is read from the
-    scratch copy, which is what Verus checked.
+    assertion inside some function, so the nearest preceding ``fn`` declaration
+    in that staged file names the obligation that failed. The file is read from
+    the scratch copy, which is what Verus checked.
+
+    Parameters
+    ----------
+    scratch:
+        The staged proof tree root Verus checked.
+    location:
+        A ``path:line:column`` location as reported by :func:`located`.
+
+    Returns
+    -------
+    str | None
+        The enclosing function's name, or ``None`` when the location is
+        malformed, the staged file cannot be read, or no declaration precedes
+        the location.
     """
     parts = location.rsplit(":", 2)
     if len(parts) != 3:
@@ -967,14 +1046,36 @@ def require_rejection(
 ) -> str:
     """Require Verus to reject the edited proof at the control's own obligation.
 
-    Every expected substring must appear within a single `error:` block that
+    Every expected substring must appear within a single ``error:`` record that
     also names a source location, and the function enclosing that location must
-    be ``control.obligation``. A block without a location, a match split across
-    blocks, or a failure in some other function is rejected: a control shows
+    be ``control.obligation``. A record without a location, a match split across
+    records, or a failure in some other function is rejected: a control shows
     that its intended obligation failed, not merely that something did. This
     still does not show that the obligation's statement is the one the
     specification was written to defend, and establishes no refinement between
     the companion and the Lean model.
+
+    Parameters
+    ----------
+    control:
+        The control that was applied.
+    control_run:
+        The completed Verus process for the edited staged tree.
+    scratch:
+        The staged tree root the process checked, read to resolve locations.
+
+    Returns
+    -------
+    str
+        The evidence phrase naming the expectations, the located diagnostic
+        and the enclosing obligation.
+
+    Raises
+    ------
+    ControlError
+        If Verus accepted the defect, failed without reporting an error, or
+        reported no located ``error:`` record at the control's obligation that
+        contained every expected substring.
     """
     output = control_run.stdout + control_run.stderr
     if control_run.returncode == 0:
@@ -1012,7 +1113,25 @@ def explain_unattributed(
     located_blocks: list[str],
     scratch: Path,
 ) -> str:
-    """Explain why no located block attributed the control to its obligation."""
+    """Explain why no located block attributed the control to its obligation.
+
+    Parameters
+    ----------
+    control:
+        The control that was not attributed.
+    output:
+        The combined Verus output for the run.
+    located_blocks:
+        The located ``error:`` records found in ``output``.
+    scratch:
+        The staged tree root, used to resolve a record's location.
+
+    Returns
+    -------
+    str
+        A diagnostic naming the missing expectations, the absence of a
+        location, or the functions that the matching records did name.
+    """
     missing = [expected for expected in control.expects if expected not in output]
     if missing:
         return f"the output lacks {', '.join(repr(item) for item in missing)}"

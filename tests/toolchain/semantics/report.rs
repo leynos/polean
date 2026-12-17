@@ -94,11 +94,18 @@ fn absence_note(outcome: &Bounded, olean: &Path, olean_present: bool) -> Vec<u8>
     if olean_present {
         return outcome.stderr.clone();
     }
-    format!(
-        "{captured}\nthe compile reported success but {} is absent; it built nothing",
-        olean.display()
-    )
-    .into_bytes()
+    let reason = if outcome.success {
+        format!(
+            "the compile reported success but {} is absent; it built nothing",
+            olean.display()
+        )
+    } else {
+        format!(
+            "the compile failed and {} is absent; it built nothing",
+            olean.display()
+        )
+    };
+    format!("{captured}\n{reason}").into_bytes()
 }
 
 #[cfg(test)]

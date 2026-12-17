@@ -13,6 +13,7 @@ semantics themselves, which is the real lane's business.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -25,18 +26,27 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = 8
 
-#: A `cargo` stand-in that answers `--list` with a fixed number of test names.
+#: A `cargo` stand-in that counts tests for `--list`, logs every invocation,
+#: and can fail an execution run to prove the recipe propagates that failure.
 FAKE_CARGO = '''#!{python}
-"""Count tests as a filtered `cargo test --list` would, then report success."""
+"""Log each invocation and answer `--list` with a fixed number of test names."""
 
+import json
 import os
 import sys
 
+log_path = os.environ.get("FAKE_CARGO_LOG")
+if log_path:
+    with open(log_path, "a", encoding="utf-8") as log:
+        log.write(json.dumps(sys.argv[1:]) + "\\n")
 names = int(os.environ.get("FAKE_TEST_COUNT", "0"))
 if "--list" in sys.argv:
     for index in range(names):
         print(f"smoke::semantics::case_{{index}}: test")
     sys.exit(0)
+if os.environ.get("FAKE_TEST_FAIL") == "1":
+    print("error: simulated semantics test failure", file=sys.stderr)
+    sys.exit(101)
 sys.exit(0)
 '''
 
@@ -75,11 +85,22 @@ def stand_in(tmp_path: Path) -> Path:
     return bin_dir
 
 
-def make(tmp_path: Path, bin_dir: Path, count: int) -> subprocess.CompletedProcess[str]:
+def make(
+    tmp_path: Path,
+    bin_dir: Path,
+    count: int,
+    *,
+    fail: bool = False,
+) -> subprocess.CompletedProcess[str]:
     """Run the target with the stand-in counting `count` selected tests."""
     environment = dict(os.environ)
     environment["PATH"] = os.pathsep.join([str(bin_dir), environment.get("PATH", "")])
     environment["FAKE_TEST_COUNT"] = str(count)
+    environment["FAKE_CARGO_LOG"] = str(bin_dir / "calls.log")
+    if fail:
+        environment["FAKE_TEST_FAIL"] = "1"
+    else:
+        environment.pop("FAKE_TEST_FAIL", None)
     executable = shutil.which("make")
     assert executable, "the test needs make on PATH"
     return subprocess.run(
@@ -90,6 +111,18 @@ def make(tmp_path: Path, bin_dir: Path, count: int) -> subprocess.CompletedProce
         check=False,
         env=environment,
     )
+
+
+def cargo_calls(bin_dir: Path) -> list[list[str]]:
+    """The argument vectors recorded by the cargo stand-in."""
+    log = bin_dir / "calls.log"
+    if not log.is_file():
+        return []
+    return [
+        json.loads(line)
+        for line in log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 def test_the_recipe_counts_the_selection_before_running_it() -> None:
@@ -123,4 +156,25 @@ def test_a_full_selection_runs_the_lane(tmp_path: Path, stand_in: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert f"lean-semantics: {EXPECTED} tests selected" in result.stdout, (
         "the guard reports the count it accepted"
+    )
+    recorded = cargo_calls(stand_in)
+    listings = [call for call in recorded if "--list" in call]
+    runs = [call for call in recorded if "--list" not in call]
+    assert len(listings) == 1, "the guard lists the selection once"
+    assert len(runs) == 1, "the recipe executes the selected tests once"
+    assert "--ignored" in runs[0], "the execution selects ignored smoke tests"
+    assert "--test-threads=1" in runs[0], "the lane runs on one test thread"
+    assert "smoke::semantics::" in runs[0], (
+        "the execution runs the same selection the guard counted"
+    )
+
+
+def test_an_execution_failure_fails_the_target(
+    tmp_path: Path, stand_in: Path
+) -> None:
+    """A failing semantics run is not masked by the guard's success."""
+    result = make(tmp_path, stand_in, count=EXPECTED, fail=True)
+    assert result.returncode != 0, "a failing run must fail the target"
+    assert "simulated semantics test failure" in result.stderr, (
+        "the stand-in's failure is reported"
     )

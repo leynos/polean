@@ -41,6 +41,7 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 manifest = json.loads((here / "controls.json").read_text(encoding="utf-8"))
 mode = os.environ.get("FAKE_VERUS_MODE", "success")
+where = os.environ.get("FAKE_VERUS_LOCATION", "declaration")
 record = {{
     "argv": sys.argv[1:],
     "cwd": str(Path.cwd()),
@@ -63,17 +64,45 @@ DECLARATION = re.compile(
     r"^\\s*(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:proof|spec|open\\s+spec)\\s+)?fn\\s+(\\w+)"
 )
 
-def located_block(obligation):
-    """Point at the declaration of `obligation` anywhere in the staged tree."""
+def relative(candidate):
+    """The candidate's path relative to the staged root, in posix form."""
+    return candidate.relative_to(Path.cwd()).as_posix()
+
+def located_block(obligation, kind=None):
+    """Point at `obligation`: its declaration, ensures clause or body."""
+    kind = kind or where
+    for candidate in sorted(Path.cwd().rglob("*.rs")):
+        lines = candidate.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            match = DECLARATION.match(line)
+            if match and match.group(1) == obligation:
+                target = number
+                if kind == "ensures":
+                    for offset in range(number, min(len(lines), number + 80)):
+                        if "ensures" in lines[offset]:
+                            target = offset + 1
+                            break
+                elif kind == "body":
+                    for offset in range(number, min(len(lines), number + 120)):
+                        if lines[offset].strip() == "{{":
+                            target = min(offset + 2, len(lines))
+                            if target <= len(lines) and DECLARATION.match(
+                                lines[target - 1]
+                            ):
+                                target = offset + 1
+                            break
+                return f"  --> {{relative(candidate)}}:{{target}}:1"
+    return f"  --> {{relative(mutated_path)}}:1:1"
+
+def neighbour_block(obligation):
+    """Point inside a function other than `obligation`."""
     for candidate in sorted(Path.cwd().rglob("*.rs")):
         text = candidate.read_text(encoding="utf-8")
         for number, line in enumerate(text.splitlines(), 1):
             match = DECLARATION.match(line)
-            if match and match.group(1) == obligation:
-                relative = os.path.relpath(candidate, Path.cwd())
-                return f"  --> {{relative}}:{{number}}:1"
-    relative = os.path.relpath(mutated_path, Path.cwd())
-    return f"  --> {{relative}}:1:1"
+            if match and match.group(1) != obligation:
+                return f"  --> {{relative(candidate)}}:{{number}}:1"
+    return f"  --> {{relative(mutated_path)}}:1:1"
 
 if mode == "baseline-failure":
     print("error: the baseline is broken")
@@ -91,6 +120,12 @@ if mutated is not None and mode == "scattered":
     for expected in mutated:
         print(f"error: {{expected}}")
         print(located_block(control["obligation"]))
+    print("verification results:: 58 verified, 1 errors")
+    sys.exit(1)
+if mutated is not None and mode == "neighbour":
+    control = by_digest[hashlib.sha256(mutated_path.read_bytes()).hexdigest()]
+    print("error: rejected in a neighbouring function: " + " ".join(mutated))
+    print(neighbour_block(control["obligation"]))
     print("verification results:: 58 verified, 1 errors")
     sys.exit(1)
 if mutated is not None:
@@ -137,11 +172,14 @@ def z3_binary(fake_tools: Path) -> Path:
 
 
 def run_controls(
-    *arguments: str | Path, mode: str = "success"
+    *arguments: str | Path,
+    mode: str = "success",
+    location: str = "declaration",
 ) -> subprocess.CompletedProcess[str]:
     """Run the controls script as the Makefile's recipe would."""
     environment = dict(os.environ)
     environment["FAKE_VERUS_MODE"] = mode
+    environment["FAKE_VERUS_LOCATION"] = location
     return subprocess.run(
         [sys.executable, str(SCRIPT), *(str(argument) for argument in arguments)],
         capture_output=True,
@@ -305,4 +343,48 @@ def test_reports_expectations_split_across_diagnostics(fake_tools: Path) -> None
     assert result.returncode == 1, "a scattered match cannot pass a control"
     assert "no located diagnostic at" in result.stderr, (
         "the diagnostic explains that no one located obligation held every expectation"
+    )
+
+
+@pytest.mark.parametrize("location", ["declaration", "ensures", "body"])
+def test_attributes_locations_inside_the_obligation(
+    fake_tools: Path, location: str
+) -> None:
+    """A diagnostic anywhere in the obligation resolves to its function."""
+    result = run_controls(
+        "--root",
+        ROOT,
+        "--verus",
+        fake_tools / "verus",
+        "--z3",
+        z3_binary(fake_tools),
+        location=location,
+    )
+
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert len(lines) == len(controls.CONTROLS), "one evidence line per control"
+    for control, line in zip(controls.CONTROLS, lines, strict=True):
+        assert line.endswith(f" in {control.obligation}"), (
+            f"the {location} location resolved to the control's obligation: {line}"
+        )
+
+
+def test_rejects_a_location_inside_a_neighbouring_function(
+    fake_tools: Path,
+) -> None:
+    """A rejection located in another function is not credited to the obligation."""
+    result = run_controls(
+        "--root",
+        ROOT,
+        "--verus",
+        fake_tools / "verus",
+        "--z3",
+        z3_binary(fake_tools),
+        mode="neighbour",
+    )
+
+    assert result.returncode == 1, "a neighbouring rejection cannot pass a control"
+    assert "no located diagnostic at" in result.stderr, (
+        "the diagnostic explains that the matching record named another function"
     )

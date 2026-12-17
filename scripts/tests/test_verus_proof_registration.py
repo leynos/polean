@@ -184,7 +184,22 @@ def test_an_uninterpreted_declaration_is_reported(tmp_path: Path) -> None:
     findings = controls.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
-    assert "uninterpreted declaration" in findings[0]
+    assert "uninterpreted declaration" in findings[0], findings[0]
+
+
+def test_an_uninterpreted_identifier_is_not_a_declaration(
+    tmp_path: Path,
+) -> None:
+    """A local named `uninterpreted` is not a declaration modifier."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "fn body() {\n    let uninterpreted = 1;\n}\n", encoding="utf-8"
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert findings == [], findings
 
 
 def test_every_committed_proof_tree_is_free_of_forbidden_constructs() -> None:

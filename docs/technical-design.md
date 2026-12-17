@@ -320,11 +320,13 @@ name the observations, not additional atoms; `unlocked` is the complement of
 | `locked`        | `locked`         | Resource locked equals true           | L            |
 | `unlocked`      | `unlocked`       | Resource locked equals false          | Not L        |
 
+_Table 4: Normative wire-atom meanings and the observations they read._
+
 String comparisons use exact Unicode scalar sequences, including empty strings;
-nothing is normalised, trimmed, case-folded or alias-resolved. The mathematical
+nothing is normalized, trimmed, case-folded or alias-resolved. The mathematical
 request type permits every finite valid string and has no transport cap. The
 seventeen-atom and seventeen-rule examples in the Lean fixtures exist to show
-that the model is not capped at the ingress; they do not authorise those sizes
+that the model is not capped at the ingress; they do not authorize those sizes
 at Rust ingress, which stays at sixteen.
 
 ### Implemented development check
@@ -392,9 +394,11 @@ outside its premises.
 
 Use ordinary kernel-reduced computation, for example a small `decide` proof of
 the finite checker result followed by `check_sound`. Do not use
-`native_decide`, unchecked external solver verdicts, or generated axioms. All
-theorem interfaces here are design signatures, not compiled source supplied
-with this draft.
+`native_decide`, unchecked external solver verdicts, or generated axioms. The
+evaluator and abstraction interfaces are compiled in `lean/Polean/` and checked
+by `make lean-semantics`; `allFacts`, `γ`, `check`, `check_sound`,
+`witness_sound` and the claim definitions remain design signatures, not
+compiled source.
 
 ### 5.1 Compositional semantics and independent invariants after E0
 
@@ -615,7 +619,7 @@ design:
 | Conflict, built-in, or parse error          | `{"errors":[{"code":...}]}`                    | 2    |
 | Missing input                               | empty, with the diagnostic on standard error   | 2    |
 
-_Table 4: Output shapes observed from the pinned OPA binary. These are
+_Table 5: Output shapes observed from the pinned OPA binary. These are
 observations supplied to 2.3.2's typed classifier, not the classifier's design._
 
 Without `--strict-builtin-errors`, a built-in error collapses into `{}` with

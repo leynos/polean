@@ -15,9 +15,10 @@ Planning base: `561ca1d7a030619fef64f75f5498e2230ae8b822`.
 
 Roadmap item: **2.2.1** in [the roadmap](../roadmap.md).
 
-Only this ExecPlan is changed during planning. Neither publication of its draft
-pull request nor completion of its documentation gates authorizes
-implementation. The roadmap checkbox remains unchecked.
+Planning history: while this ExecPlan was a draft, only this ExecPlan was
+changed, and neither publication of the draft pull request nor completion of
+its documentation gates authorized implementation. Implementation is now
+complete and roadmap item 2.2.1 is checked.
 
 ## Purpose / big picture
 
@@ -310,6 +311,8 @@ atoms.
 | `owns_resource` | `ownsResource`   | Subject ID equals resource owner      | O            |
 | `locked`        | `locked`         | Resource locked equals true           | L            |
 | `unlocked`      | `unlocked`       | Resource locked equals false          | Not L        |
+
+_Table 1: The normative six wire atoms and the observations they read._
 
 Use declarative relations, meaning propositions rather than executable folds:
 `RequestAtomHolds` follows the request column; `FactAtomHolds` follows the fact
@@ -903,22 +906,18 @@ are grounds to reassess the model, not to introduce trusted shortcuts.
 ## Owner decisions and approval boundary
 
 The owner alone approves implementation, budget changes, architectural
-deviations and new ADR acceptance. The outstanding immediate action is:
+deviations and new ADR acceptance. The owner approved this ExecPlan for
+implementation on 2026-12-16, including the separate specification-only Verus
+companion and the stated tolerances; EP-M1 began after that approval. Approval
+of this plan was not acceptance of unrelated proposed ADR 0009.
 
-> Approve this ExecPlan for implementation, including the separate
-> specification-only Verus companion and the stated tolerances, or request
-> revisions.
-
-Expected result: the plan becomes `APPROVED` with the actual approval recorded;
-only then may EP-M1 begin. Approval of this plan must not be represented as
-acceptance of unrelated proposed ADR 0009.
-
-No mandatory host-only action blocks planning. If implementation cannot inspect
-Lean/configuration through CodeGraph, the exact additional owner action is to
-authorize direct reading of `lean/` and the named pin files for that purpose.
-If provisioning is denied, report the denied command verbatim and request that
-command specifically. If compiler admission or storage is unhealthy, provide
-the observed status/log and leave recovery to the host operator.
+During planning, no mandatory host-only action blocked the plan. If
+implementation had needed to inspect Lean or configuration through CodeGraph,
+the exact additional owner action would have been to authorize direct reading of
+`lean/` and the named pin files for that purpose. If provisioning had been
+denied, the denied command would have been reported verbatim and requested
+specifically. If compiler admission or storage had been unhealthy, the observed
+status/log would have been provided and recovery left to the host operator.
 
 Other open product questions—real customer policy selection, attribute
 provenance, release budgets, licensing and distribution—remain with their
@@ -972,6 +971,11 @@ uncompleted obligations visibly unchecked.
   - [x] (2026-12-16) Wired the Rust observation boundary, the BDD scenarios and
     `make lean-semantics`; after two harness repairs the lane reports 8 passed,
     0 failed, and the 15 observation tests pass under `make test`.
+  - [x] (2026-12-17) `make toolchain-smoke PYTHON=python3.14` passed 30 tests,
+    0 failed (293 filtered out), including the pinned Lean smoke build that
+    supplies the ADR 0003 Lake evidence for EP-M1 and the eight
+    `smoke::semantics::` tests. Log:
+    `/tmp/toolchain-smoke-polean-2-2-1-r16.out`.
 - [x] EP-M2: separately scoped Verus proof and controls.
   - [x] (2026-12-16) Wrote
         `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
@@ -987,6 +991,14 @@ uncompleted obligations visibly unchecked.
     zero errors, 30/30 controls rejected) and `make test-scripts`
     (206 passed) after extending the Makefile target tests for the fifth
     proof entry point.
+  - [x] (2026-12-17) Re-ran `make verus PYTHON=python3.14` after the
+    diagnostic-splitting and attribution changes: all five entry points
+    verified with zero errors (admission 89, settlement 64, capture 29,
+    policy-canonical 106, policy-semantics 26), all 32 controls were rejected
+    at their declared obligations, and all five `--no-cheating` reruns verified
+    with zero errors. The `make toolchain-smoke` run recorded under EP-M1 ran
+    after the scripts changed: 30 passed, 0 failed. Log:
+    `/tmp/verus-polean-2-2-1-r16.out`.
   - [x] (2026-12-17) All five commit gates green at `42d7cf1`: Whitaker's
     bumpy-road and conditional-branches lints on the rewritten poll loop were
     fixed by moving the per-iteration observations into a `Progress` value.
@@ -995,20 +1007,27 @@ uncompleted obligations visibly unchecked.
     515/515 with 52 skipped, doctests 7/7). Logs:
     `/tmp/{check-fmt,markdownlint,typecheck,lint,test}-polean-2-2-1-r1{3,4}.out`.
   - [x] (2026-12-17) Addressed the second CodeRabbit reconciliation's three
-    findings: the bounded runner now waits for both child exit *and* reader
+    findings: the bounded runner now waits for both child exit _and_ reader
     completion before stopping the group, with a regression test for a child
-    that closes its streams and keeps working; every Verus control declares the
-    `obligation` that must fail and is credited only to a located diagnostic
-    whose enclosing function is that obligation; and every theorem in
-    `SemanticsChecks.lean` now has an axiom guard, including the witness roots
-    (`baseline_allows_admin_locked`, `contradictory_denies` and the rest),
-    observed silently within `[propext, Quot.sound]`.
+    that closes its own standard output and error descriptors with `exec` and
+    keeps working while the runner holds the deadline; every Verus control
+    declares the `obligation` that must fail and is credited only to a located
+    diagnostic whose enclosing function is that obligation; and every theorem
+    in `SemanticsChecks.lean` now has an axiom guard, including the witness
+    roots (`baseline_allows_admin_locked`, `contradictory_denies` and the
+    rest), observed silently within `[propext, Quot.sound]`.
   - [x] (2026-12-17) Strengthened the early-kill regression test after the third
     reconciliation: redirecting a single command's streams left the parent
     shell's inherited pipes open, so the readers never reached end of file while
     the child lived. The shell now closes its own descriptors with `exec`
     before sleeping. Verified by mutation — removing the runner's exit-wait
     makes the test fail, and the present runner makes it pass.
+  - [x] (2026-12-17) Re-ran `make lean-semantics PYTHON=python3.14` and the
+    bounded-runner and report tests after the descriptor-closing test repair:
+    8 passed, 0 failed (`smoke::semantics::`) and 16 passed, 0 failed
+    (`semantics::bounded` and `semantics::report`). Logs:
+    `/tmp/lean-semantics-polean-2-2-1-r16.out` and
+    `/tmp/semantics-bounded-report-polean-2-2-1-r16.out`.
   - [x] (2026-12-17) Addressed the completeness re-assessment's remaining
     harness and evidence findings: the runner's deadline now holds until both
     readers finish and the group is stopped on overflow, with `/bin/sh`
@@ -1116,7 +1135,7 @@ uncompleted obligations visibly unchecked.
   `too-many-arguments` counts: a six-field matrix trips the four-argument bound
   even though `#[case]` rows are data, not call sites. Grouping a row into one
   tuple parameter keeps the axis names in the doc comment and the arity at two.
-- `bounded_tests.rs` in the *unit* target is still built by the Whitaker
+- `bounded_tests.rs` in the _unit_ target is still built by the Whitaker
   `--all-targets` run, and `panic_in_result_fn` forbids `assert!` in a
   `Result`-returning test, so the process tests return `Err` through small
   `require` helpers rather than printing a `String`.
@@ -1152,7 +1171,7 @@ uncompleted obligations visibly unchecked.
 - **D9 — 2026-12-16, implementation:** the ADR number is 0010. The Verus
   companion lives in `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs` and
   is registered as one `policy-semantics` proof tree with three semantic
-  controls. The controls mutate `policy_semantics_spec.rs`; a mutated *library*
+  controls. The controls mutate `policy_semantics_spec.rs`; a mutated _library_
   build failure is attributed through a `Report`, not returned as a setup error.
 - **D10 — 2026-12-16, implementation:** the admitted-proof and
   native-computation controls run in their own disposable package copies with

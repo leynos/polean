@@ -6,9 +6,11 @@
 //! are chosen so each pair of axes — exit status, each stream, the cap, and the
 //! artefact — is exercised on its own.
 
+use std::path::Path;
+
 use rstest::rstest;
 
-use super::classify_compile;
+use super::{absence_note, classify_compile};
 use crate::semantics::{bounded::Bounded, observation::Rejection};
 
 /// One bounded outcome with the given streams, exit status and cap state.
@@ -71,4 +73,24 @@ fn an_overflow_outranks_a_clean_exit() {
         classify_compile(&outcome(true, &[], &[], true), true),
         Err(Rejection::StdoutNotEmpty)
     );
+}
+
+/// An absent artefact after a failed exit must not be described as a success.
+#[test]
+fn a_failed_compile_without_an_artefact_does_not_claim_success() {
+    let olean = Path::new("Polean/TenantWrite/Model.olean");
+    let note = absence_note(&outcome(false, b"", b"error", false), olean, false);
+    let text = String::from_utf8_lossy(&note);
+    assert!(text.contains("the compile failed and"), "{text}");
+    assert!(!text.contains("reported success"), "{text}");
+}
+
+/// A clean exit with no artefact names the silent build as the fault.
+#[test]
+fn a_clean_compile_without_an_artefact_names_the_silent_build() {
+    let olean = Path::new("Polean/TenantWrite/Model.olean");
+    let note = absence_note(&outcome(true, b"", b"", false), olean, false);
+    let text = String::from_utf8_lossy(&note);
+    assert!(text.contains("reported success"), "{text}");
+    assert!(text.contains("it built nothing"), "{text}");
 }
