@@ -127,16 +127,18 @@ fn a_slow_child_is_stopped_at_the_deadline() -> Result<(), String> {
 
 /// A child that closes both streams and keeps working is not killed early.
 ///
-/// The shell redirects its output away, exits its final command only after a
-/// short sleep, and so has both pipes closed while it is still alive. A runner
-/// that treated reader end-of-file as completion would stop the group here and
-/// turn a legitimate zero exit into a signal death.
+/// The shell closes its own standard output and error with `exec`, so the
+/// runner's readers reach end of file while the shell is still alive; it then
+/// sleeps and exits zero. A runner that treated reader end-of-file as
+/// completion would stop the group here and turn a legitimate zero exit into a
+/// signal death. Redirecting only a command's streams would not do: the shell
+/// keeps its inherited pipes open until it exits.
 #[test]
 fn a_child_that_closes_its_streams_is_not_killed_early() -> Result<(), String> {
     let started = Instant::now();
     // A deadline well above the child's own sleep, so this measures the
     // runner's completion rule rather than the deadline.
-    let outcome = Shell::new("sleep 1 >/dev/null 2>&1; exit 0").run(LONG)?;
+    let outcome = Shell::new("exec 1>&- 2>&-; sleep 1; exit 0").run(LONG)?;
     let elapsed = started.elapsed();
     require(outcome.success, "a child that exits zero must succeed")?;
     require(
