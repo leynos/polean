@@ -44,8 +44,22 @@ pub struct Bounded {
     pub overflowed: bool,
 }
 
-/// Run `program` with `arguments`, an empty environment plus `environment`,
-/// failing when it outlives `deadline`.
+/// One child invocation: what to run, how, and where.
+///
+/// Grouping the invocation keeps `run`'s signature small and lets a caller name
+/// the job once rather than carry four loose arguments.
+pub struct Job<'a> {
+    /// The executable to run.
+    pub program: &'a Path,
+    /// The arguments, in order.
+    pub arguments: &'a [&'a str],
+    /// The environment entries to set, after clearing the inherited environment.
+    pub environment: &'a [(&'a str, &'a Path)],
+    /// The working directory.
+    pub cwd: &'a Path,
+}
+
+/// Run `job`, failing when it outlives `deadline`.
 ///
 /// A stream that reaches [`STREAM_CAP`] does not fail this call: the child is
 /// stopped and the outcome records [`Bounded::overflowed`], so the caller can
@@ -55,23 +69,13 @@ pub struct Bounded {
 ///
 /// Returns a diagnostic when the child cannot start, cannot be waited for, or
 /// outlives the deadline.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a child is named by its program, arguments, environment, working directory and \
-              deadline; grouping them would obscure the call sites"
-)]
-pub fn run(
-    program: &Path,
-    arguments: &[&str],
-    environment: &[(&str, &Path)],
-    cwd: &Path,
-    deadline: Duration,
-) -> Result<Bounded, String> {
-    let mut child = Command::new(program)
-        .args(arguments)
-        .current_dir(cwd)
+pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
+    let program = job.program;
+    let mut child = Command::new(job.program)
+        .args(job.arguments)
+        .current_dir(job.cwd)
         .env_clear()
-        .envs(environment.iter().copied())
+        .envs(job.environment.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

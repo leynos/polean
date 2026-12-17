@@ -34,6 +34,19 @@ pub const DEADLINE: Duration = Duration::from_secs(300);
 /// The object file a successful `Polean` build must write.
 const LIBRARY_OLEAN: &str = ".lake/build/lib/lean/Polean.olean";
 
+/// One `lean` compilation: which source, which root, and where to write.
+///
+/// Grouping the three paths keeps [`Package::compile_paths`]'s signature small
+/// and makes the unit named once.
+struct Compile<'a> {
+    /// The source file to compile.
+    source: &'a Path,
+    /// The `--root` the source must lie beneath.
+    root: &'a Path,
+    /// Where `lean` writes the object file.
+    olean: &'a Path,
+}
+
 /// A prepared fresh package and the pinned binaries that operate on it.
 pub struct Package {
     /// The scratch guard, holding the package and outputs. Held so its `Drop`
@@ -201,14 +214,13 @@ impl Package {
     /// Run the pinned Lake build of `Polean`, bounded.
     fn run_lake_build(&self) -> Result<Bounded, String> {
         let directory = self.root.display().to_string();
-        bounded::run(
-            &self.lake,
-            &["--dir", &directory, "build", "Polean"],
-            &[],
-            &self.root,
-            DEADLINE,
-        )
-        .map_err(|error| format!("PROOF: {error}"))
+        let job = bounded::Job {
+            program: &self.lake,
+            arguments: &["--dir", &directory, "build", "Polean"],
+            environment: &[],
+            cwd: &self.root,
+        };
+        bounded::run(&job, DEADLINE).map_err(|error| format!("PROOF: {error}"))
     }
 
     /// Compile the fixtures, then the checks, against the fresh library.
@@ -276,33 +288,30 @@ impl Package {
     fn compile(&self, module: &str, environment: &[(&str, &Path)]) -> Result<Bounded, String> {
         let source = self.examples.join(format!("{module}.lean"));
         let olean = self.outputs.join(format!("{module}.olean"));
-        self.compile_paths(&source, &self.examples, &olean, environment)
+        let unit = Compile {
+            source: &source,
+            root: &self.examples,
+            olean: &olean,
+        };
+        self.compile_paths(&unit, environment)
     }
 
-    /// Compile `source` with `lean`, rooted at `root`, writing `olean`.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a compile is named by its source, root, object file and import path; they are \
-                  all required and none is derivable"
-    )]
+    /// Compile one unit with `lean`.
     fn compile_paths(
         &self,
-        source: &Path,
-        root: &Path,
-        olean: &Path,
+        unit: &Compile<'_>,
         environment: &[(&str, &Path)],
     ) -> Result<Bounded, String> {
-        let root_text = root.display().to_string();
-        let source_text = source.display().to_string();
-        let olean_text = olean.display().to_string();
-        bounded::run(
-            &self.lean,
-            &["-o", &olean_text, "--root", &root_text, &source_text],
+        let root_text = unit.root.display().to_string();
+        let source_text = unit.source.display().to_string();
+        let olean_text = unit.olean.display().to_string();
+        let job = bounded::Job {
+            program: &self.lean,
+            arguments: &["-o", &olean_text, "--root", &root_text, &source_text],
             environment,
-            &self.root,
-            DEADLINE,
-        )
-        .map_err(|error| format!("PROOF: {error}"))
+            cwd: &self.root,
+        };
+        bounded::run(&job, DEADLINE).map_err(|error| format!("PROOF: {error}"))
     }
 
     /// The fresh library's import path.
