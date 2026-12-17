@@ -104,45 +104,25 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
         .map_err(|error| format!("cannot run {}: {error}", program.display()))?;
     let stdout = take_drain(&mut child, program, true)?;
     let stderr = take_drain(&mut child, program, false)?;
-    let started = Instant::now();
+    let mut progress = Progress::new(Instant::now());
     // Poll until the child has exited *and* both readers have reached end of
     // file, or the deadline passes. Neither condition alone is enough: a
     // descendant can hold a pipe after the direct child exits, and a child can
     // close both streams and keep working, so stopping on either one would
     // either outlast the deadline or kill a live child.
-    let mut overflowed = false;
-    let mut exited = false;
-    loop {
-        if stdout.overflowed() || stderr.overflowed() {
-            overflowed = true;
+    let mut timed_out = false;
+    while !progress.finished(&stdout, &stderr) {
+        if progress.overran(&mut child, program, deadline)? {
+            timed_out = true;
             break;
-        }
-        if !exited {
-            exited = child
-                .try_wait()
-                .map_err(|error| format!("cannot wait for {}: {error}", program.display()))?
-                .is_some();
-        }
-        if exited && stdout.finished() && stderr.finished() {
-            break;
-        }
-        if started.elapsed() >= deadline {
-            stop(&mut child);
-            let (out, _) = join(stdout, program)?;
-            let (err, _) = join(stderr, program)?;
-            return Err(format!(
-                "{} did not finish within {deadline:?}:\nstdout:\n{}\nstderr:\n{}",
-                program.display(),
-                String::from_utf8_lossy(&out),
-                String::from_utf8_lossy(&err)
-            ));
         }
         thread::sleep(POLL);
     }
-    // The child has exited (or a stream tripped the cap). Stop the group so a
-    // descendant that still holds a pipe cannot keep the process open; the
-    // direct child is unaffected because it has already exited, so this cannot
-    // truncate a live child's work.
+    // The child has exited (or a stream tripped the cap, or the deadline
+    // passed). Stop the group so a descendant that still holds a pipe cannot
+    // keep the process open; the direct child is unaffected because it has
+    // already exited, so this cannot truncate a live child's work. On a timeout
+    // the direct child may be live, which is why the group is signalled.
     stop(&mut child);
     let status = child
         .wait()
@@ -151,13 +131,73 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     // truncated stream.
     let (stdout_bytes, stdout_tripped) = join(stdout, program)?;
     let (stderr_bytes, stderr_tripped) = join(stderr, program)?;
-    let tripped = overflowed || stdout_tripped || stderr_tripped;
+    let tripped = progress.overflowed || stdout_tripped || stderr_tripped;
+    if timed_out {
+        return Err(format!(
+            "{} did not finish within {deadline:?}:\nstdout:\n{}\nstderr:\n{}",
+            program.display(),
+            String::from_utf8_lossy(&stdout_bytes),
+            String::from_utf8_lossy(&stderr_bytes)
+        ));
+    }
     Ok(Bounded {
         success: status.success() && !tripped,
         stdout: stdout_bytes,
         stderr: stderr_bytes,
         overflowed: tripped,
     })
+}
+
+/// What the poll loop has observed so far.
+struct Progress {
+    /// When the run started.
+    started: Instant,
+    /// Whether the child has exited.
+    exited: bool,
+    /// Whether a stream reached its cap.
+    overflowed: bool,
+}
+
+impl Progress {
+    /// Begin observing a run started at `started`.
+    const fn new(started: Instant) -> Self {
+        Self {
+            started,
+            exited: false,
+            overflowed: false,
+        }
+    }
+
+    /// Poll every source and report whether the run is complete.
+    ///
+    /// A cap trip ends the run whether or not the child has exited: the bytes
+    /// past the cap were not observed, so waiting for more would not help.
+    /// Otherwise the run ends once the child has exited and both readers have
+    /// drained, so a live child that closed its streams is not mistaken for a
+    /// finished one.
+    fn finished(&mut self, stdout: &Drain, stderr: &Drain) -> bool {
+        self.overflowed = stdout.overflowed() || stderr.overflowed();
+        self.overflowed || (self.exited && stdout.finished() && stderr.finished())
+    }
+
+    /// Poll the child and report whether the deadline has passed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic when the child cannot be polled.
+    fn overran(
+        &mut self,
+        child: &mut Child,
+        program: &Path,
+        deadline: Duration,
+    ) -> Result<bool, String> {
+        self.exited = match child.try_wait() {
+            Ok(Some(_status)) => true,
+            Ok(None) => self.exited,
+            Err(error) => return Err(format!("cannot wait for {}: {error}", program.display())),
+        };
+        Ok(self.started.elapsed() >= deadline)
+    }
 }
 
 /// A pipe reader that stops at [`STREAM_CAP`] and records that it did.
