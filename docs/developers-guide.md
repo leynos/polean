@@ -431,8 +431,8 @@ boundary's stream-capture kernel through `#[path]`, and
 `src/ir/model/` through `#[path]`, and `verus/policy_semantics.rs`, the
 tenant-write specification companion. Before running them it scans every proof
 tree's Rust sources for forbidden constructs, and afterwards it replays the
-thirty-one negative controls that `scripts/check_verus_controls.py` holds.
-Each control requires a non-zero Verus exit, an error, and the expected output
+thirty-one negative controls that `scripts/check_verus_controls.py` holds. Each
+control requires a non-zero Verus exit, an error, and the expected output
 substrings, and each substring is searched for independently over the combined
 output. A passing control shows that its edit was detected and that the
 expected failure kind and source path appear somewhere; it does not show that
