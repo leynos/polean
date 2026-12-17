@@ -38,7 +38,6 @@ struct SemanticsState {
     outcome: Slot<Outcome>,
 }
 
-/// A fixture module, so clippy's brace lint is scoped to the expansion.
 mod fixture {
     //! The per-scenario state fixture.
     //!

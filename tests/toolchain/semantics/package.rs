@@ -44,7 +44,7 @@ pub struct Package {
     /// The pinned `lake`.
     lake: PathBuf,
     /// The fresh package directory.
-    package: PathBuf,
+    root: PathBuf,
     /// The directory fresh object files are written into.
     outputs: PathBuf,
     /// The staged copy of `examples/semantics/lean`, where the fixed checks
@@ -127,7 +127,7 @@ impl Package {
             _scratch: scratch,
             lean,
             lake,
-            package,
+            root: package,
             outputs,
             examples,
             checks: None,
@@ -143,15 +143,15 @@ impl Package {
     /// Returns a diagnostic when the target cannot be read or written, or when
     /// the anchor has drifted.
     fn stage(&mut self, mutation: Option<&Mutation>) -> Result<(), String> {
-        let Some(mutation) = mutation else {
+        let Some(edit) = mutation else {
             return Ok(());
         };
-        match mutation.path {
+        match edit.path {
             MutationTarget::Package(relative) => {
-                let path = self.package.join(relative);
-                staging::apply_in_place(&path, mutation.anchor, mutation.replacement)
+                let path = self.root.join(relative);
+                staging::apply_in_place(&path, edit.anchor, edit.replacement)
             }
-            MutationTarget::Checks => self.stage_checks(mutation),
+            MutationTarget::Checks => self.stage_checks(edit),
         }
     }
 
@@ -181,7 +181,7 @@ impl Package {
         if outcome.overflowed || !outcome.success {
             return Ok(report_from_build(&outcome));
         }
-        let olean = self.package.join(LIBRARY_OLEAN);
+        let olean = self.root.join(LIBRARY_OLEAN);
         let present = path_exists(&olean).map_err(|error| format!("PROOF: {error}"))?;
         if present {
             return Ok(Report::accepted(&outcome));
@@ -200,12 +200,12 @@ impl Package {
 
     /// Run the pinned Lake build of `Polean`, bounded.
     fn run_lake_build(&self) -> Result<Bounded, String> {
-        let directory = self.package.display().to_string();
+        let directory = self.root.display().to_string();
         bounded::run(
             &self.lake,
             &["--dir", &directory, "build", "Polean"],
             &[],
-            &self.package,
+            &self.root,
             DEADLINE,
         )
         .map_err(|error| format!("PROOF: {error}"))
@@ -280,6 +280,11 @@ impl Package {
     }
 
     /// Compile `source` with `lean`, rooted at `root`, writing `olean`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a compile is named by its source, root, object file and import path; they are \
+                  all required and none is derivable"
+    )]
     fn compile_paths(
         &self,
         source: &Path,
@@ -294,7 +299,7 @@ impl Package {
             &self.lean,
             &["-o", &olean_text, "--root", &root_text, &source_text],
             environment,
-            &self.package,
+            &self.root,
             DEADLINE,
         )
         .map_err(|error| format!("PROOF: {error}"))
@@ -302,15 +307,12 @@ impl Package {
 
     /// The fresh library's import path.
     fn library_path(&self) -> String {
-        self.package
-            .join(".lake/build/lib/lean")
-            .display()
-            .to_string()
+        self.root.join(".lake/build/lib/lean").display().to_string()
     }
 
     /// The path to the object file the build should have written.
     #[must_use]
-    pub fn olean(&self) -> PathBuf { self.package.join(LIBRARY_OLEAN) }
+    pub fn olean(&self) -> PathBuf { self.root.join(LIBRARY_OLEAN) }
 }
 
 /// Require a pinned binary to exist, naming `make tools` when it does not.

@@ -55,6 +55,11 @@ pub struct Bounded {
 ///
 /// Returns a diagnostic when the child cannot start, cannot be waited for, or
 /// outlives the deadline.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a child is named by its program, arguments, environment, working directory and \
+              deadline; grouping them would obscure the call sites"
+)]
 pub fn run(
     program: &Path,
     arguments: &[&str],
@@ -162,11 +167,11 @@ fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drai
             }
             let room = STREAM_CAP.saturating_sub(buffer.len());
             if read > room {
-                buffer.extend_from_slice(&chunk[..room]);
+                buffer.extend(chunk.iter().take(room).copied());
                 reader_flag.store(true, Ordering::Relaxed);
                 return Ok(buffer);
             }
-            buffer.extend_from_slice(&chunk[..read]);
+            buffer.extend(chunk.iter().take(read).copied());
         }
     });
     Ok(Drain { flag, handle })
