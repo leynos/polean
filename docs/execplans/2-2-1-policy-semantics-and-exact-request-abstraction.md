@@ -1085,6 +1085,14 @@ uncompleted obligations visibly unchecked.
 - `make lean-semantics` guards against a zero-work selection by counting the
   filtered `--list` first; a filtered `cargo test` that matches nothing exits
   zero and would otherwise report a silent pass.
+- `rstest`'s `#[case]` parameters are refutable in a way `clippy`'s
+  `too-many-arguments` counts: a six-field matrix trips the four-argument bound
+  even though `#[case]` rows are data, not call sites. Grouping a row into one
+  tuple parameter keeps the axis names in the doc comment and the arity at two.
+- `bounded_tests.rs` in the *unit* target is still built by the Whitaker
+  `--all-targets` run, and `panic_in_result_fn` forbids `assert!` in a
+  `Result`-returning test, so the process tests return `Err` through small
+  `require` helpers rather than printing a `String`.
 
 ## Decision log
 

@@ -1,11 +1,16 @@
-//! Regression tests for [`super::run`]'s two boundary cases.
+//! Regression tests for [`super::run`]'s boundary cases.
 //!
 //! A direct child that exits does not mean its pipe is closed: a descendant in
 //! the group can still hold one, and joining the reader then would outlast the
 //! deadline. A child that exceeds the per-stream cap must be stopped rather than
-//! left running, because the wait after an overflow has no other bound. Both are
+//! left running, because the wait after an overflow has no other bound. Each is
 //! exercised with a real shell in its own process group, which is what the
-//! runner sees from `lake` and `lean`.
+//! runner sees from `lake` and `lean`, alongside a quiet child, captured output
+//! and a plain deadline.
+//!
+//! The tests return `Result` so a failure names the observation, which means the
+//! repository's lint policy rules out `assert!` here; the `require` helpers carry
+//! the message instead.
 
 use std::{
     path::Path,
