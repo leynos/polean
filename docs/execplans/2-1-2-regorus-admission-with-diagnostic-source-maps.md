@@ -5,10 +5,9 @@ This ExecPlan (execution plan) is a living document. Keep `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: DRAFT (revision 3; community-of-experts review applied; the owner's
-decisions of 2026-12-17 recorded; awaiting user approval of the plan). The
-owner said on 2026-12-17 not to start implementation yet. No implementation may
-begin until the user approves this plan.
+Status: APPROVED (revision 3; community-of-experts review applied; the owner's
+decisions of 2026-12-17 recorded; approved by the user on 2026-12-17).
+Implementation has begun.
 
 Branch: `2-1-2-regorus-admission-with-diagnostic-source-maps`.
 
@@ -305,7 +304,7 @@ another. The basis for these figures is in `Context and orientation`, under
 - [x] (2026-12-17) The owner accepted ADR 0010's five decisions, withdrew
   `docs/references.md`, and asked for an audit workflow (D14, D15). The owner
   also said not to start implementation yet.
-- [ ] Plan approved by the user.
+- [x] (2026-12-17) Plan approved by the user; implementation authorized.
 - [ ] `EP-M0` feasibility probe recorded.
 - [ ] `EP-M1` span and diagnostic vocabulary; ADR 0010 written.
 - [ ] `EP-M2` Regorus adapter and closed AST decoder promoted.
