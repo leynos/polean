@@ -5,8 +5,10 @@ This ExecPlan (execution plan) is a living document. Keep `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: DRAFT (revision 2; community-of-experts review applied; awaiting user
-approval). No implementation may begin until the user approves this plan.
+Status: DRAFT (revision 3; community-of-experts review applied; the owner's
+decisions of 2026-12-17 recorded; awaiting user approval of the plan). The
+owner said on 2026-12-17 not to start implementation yet. No implementation may
+begin until the user approves this plan.
 
 Branch: `2-1-2-regorus-admission-with-diagnostic-source-maps`.
 
@@ -269,8 +271,8 @@ another. The basis for these figures is in `Context and orientation`, under
   including `rand`, in-process on attacker-chosen bytes. Severity: medium.
   Likelihood: certain. Mitigation: D2 isolates Regorus in one module; `EP-M2`
   records the dependency inventory and asserts the resolved features;
-  `make audit` runs at `EP-M2`. No workflow runs `make audit` today; that is
-  raised with the owner.
+  `make audit` runs at `EP-M2`, and `EP-M2` adds a workflow that runs it (D15);
+  no workflow runs it today.
 - R6. Regorus accepts or normalizes something that loses a policy distinction
   not yet in the corpus. The feasibility record already lists one: Regorus
   treats an embedded NUL as end of input. Severity: high. Likelihood: low.
@@ -281,8 +283,8 @@ another. The basis for these figures is in `Context and orientation`, under
   (a byte-order mark, a bare carriage return, a line over 1,024 columns) and is
   reported as invalid input. Severity: low. Likelihood: certain. Mitigation:
   the static message says the pinned frontend refused to parse the source, not
-  that the source is invalid Rego; the question of disposition is put to the
-  owner.
+  that the source is invalid Rego; the owner accepted that disposition on
+  2026-12-17 (D14).
 - R8. The mutation sweep and the nested-build guard make `make test` slow
   under a contended compiler queue. Severity: low. Likelihood: medium.
   Mitigation: keep the existing nextest groups and timeouts; add no nested
@@ -300,10 +302,12 @@ another. The basis for these figures is in `Context and orientation`, under
 - [x] (2026-12-09 00:10Z) Revision 1 drafted and committed as `b2f7ebd`.
 - [x] (2026-12-09) Community-of-experts review received from four reviewers;
   revision 2 applies it.
+- [x] (2026-12-17) The owner accepted ADR 0010's five decisions, withdrew
+  `docs/references.md`, and asked for an audit workflow (D14, D15). The owner
+  also said not to start implementation yet.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` feasibility probe recorded.
-- [ ] `EP-M1` span and diagnostic vocabulary; ADR 0010 proposed.
-- [ ] ADR 0010 accepted by the owner.
+- [ ] `EP-M1` span and diagnostic vocabulary; ADR 0010 written.
 - [ ] `EP-M2` Regorus adapter and closed AST decoder promoted.
 - [ ] `EP-M3` recognizer and its proof promoted.
 - [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
@@ -315,8 +319,8 @@ another. The basis for these figures is in `Context and orientation`, under
 - Observation: `docs/references.md`, which the task brief lists as a required
   reference, does not exist at `561ca1d`. Evidence: no file of that name under
   `docs/`; `docs/contents.md` lists none. Impact: none on the design; this plan
-  cites the footnotes of `docs/technical-design.md` instead. The owner is asked
-  whether the file is expected.
+  cites the footnotes of `docs/technical-design.md` instead. The owner
+  confirmed on 2026-12-17 that it was listed by mistake and is to be ignored.
 - Observation: the admission feasibility record §11 proposes that 2.1.2 own an
   exit-code mapping, while the 2.1.1 ExecPlan (D13) and roadmap 2.1.4 assign
   outcomes and exits to the CLI. Evidence:
@@ -428,14 +432,13 @@ another. The basis for these figures is in `Context and orientation`, under
   Kani. Rationale: see `Formal verification decision`. Date/Author: 2026-12-08,
   planning agent.
 - D9. Decision: record the production admission design in a new ADR 0010,
-  "Promote admission to production with a diagnostic sidecar". It is written as
-  `Proposed` in `EP-M1` and must be accepted by the owner before `EP-M2`
-  starts. ADR 0005 gains an `Amendments` entry pointing at it. Rationale: a
-  production dependency, a public API, a diagnostic contract, a new reason
-  code, and a refinement of ADR 0005 are substantive and hard to reverse; they
-  should be accepted before they are built on. Acceptance is conversational, as
-  for earlier ADRs. Date/Author: 2026-12-08, planning agent; sequencing changed
-  after review.
+  "Promote admission to production with a diagnostic sidecar". Its text is
+  written in `EP-M1`; D14 records its acceptance. ADR 0005 gains an
+  `Amendments` entry pointing at it. Rationale: a production dependency, a
+  public API, a diagnostic contract, a new reason code, and a refinement of ADR
+  0005 are substantive and hard to reverse; they should be accepted before they
+  are built on. Acceptance is conversational, as for earlier ADRs. Date/Author:
+  2026-12-08, planning agent; sequencing changed after review.
 - D10. Decision: `Admitted` has private fields and one constructor, reached
   only through `tenant_write::admit`. The seam that lets tests replace the
   frontend is `pub(crate)`. Rationale: `Policy::new` is public, so a `Policy`
@@ -455,8 +458,8 @@ another. The basis for these figures is in `Context and orientation`, under
   a defect in itself as `atom.unknown`, which would tell a policy author that a
   valid source was unsupported. A closed vocabulary needs an honest name for
   "this should not happen". Adding a code changes the closed set, so ADR 0010
-  asks the owner to accept it. Date/Author: 2026-12-09, planning agent, from
-  the architecture and security reviews.
+  records it; the owner accepted it on 2026-12-17 (D14). Date/Author:
+  2026-12-09, planning agent, from the architecture and security reviews.
 - D12. Decision: the following stay test-only under `tests/admission/`: the
   typed inventory and `count.rs`, the mutation sweep, the compile-fail guard,
   the lexer cross-check, the seeded kernel faults, the corpus loader, the
@@ -472,6 +475,29 @@ another. The basis for these figures is in `Context and orientation`, under
   a circular oracle. A needle is written by a person reading the fixture and is
   independent of the frontend. Date/Author: 2026-12-09, planning agent, from
   the security review.
+- D14. Decision: the owner accepted ADR 0010's five decisions in conversation
+  on 2026-12-17, before the ADR's text exists: Regorus as a production
+  dependency (D2); two compiled tables in place of a run-time read of
+  `contracts/profile.json` (D4); the disposition mapping without exit codes,
+  including invalid input for a source the pinned frontend refuses to parse
+  although OPA would accept it (D5); span basis, including whole-source spans
+  (D6); and `internal.inconsistency` with a sixth stage (D11). `EP-M1`
+  therefore writes the ADR with status `Accepted`, dated 2026-12-17, and the
+  ADR must decide no more than those five points. If writing it, or `EP-M0`,
+  shows that any of the five must change, that point goes back to the owner,
+  the plan is set to `BLOCKED`, and `EP-M2` waits. Rationale: acceptance in
+  advance covers what was put to the owner, not whatever the ADR later says.
+  Date/Author: 2026-12-17, the owner; recorded by the planning agent.
+- D15. Decision: add a workflow that runs `make audit`, as the owner asked on
+  2026-12-17. It is `.github/workflows/audit.yml`: on a pull request or a push
+  to `main` that changes `Cargo.toml` or `Cargo.lock`, weekly on a schedule,
+  and on manual dispatch. It installs `cargo-audit` at a pinned version, pins
+  every action by commit as the other workflows do, and runs `make audit`. It
+  lands in `EP-M2`, the milestone that makes Regorus a production dependency.
+  Rationale: the library will link a parser and its dependencies and run them
+  on attacker-chosen bytes (R5); a weekly run catches an advisory published
+  after the last change to the lock file. A `deny.toml` stays out of scope.
+  Date/Author: 2026-12-17, the owner; recorded by the planning agent.
 
 ## Outcomes & retrospective
 
@@ -685,9 +711,10 @@ rounded up.
 About 30 tracked files sit in the spike directories that move or are deleted,
 and `tests/admission/` has 53 in all. With new sources, tests, at most 20
 fixtures, documents, and configuration, the estimate is 110 to 120 changed
-paths; the limit is 140. Configuration is the manifest, the lock file, and two
-path-filter entries in each of two workflows. Documentation is one ADR of about
-250 lines and edits to ten live documents.
+paths; the limit is 140. Configuration is the manifest, the lock file, the
+audit workflow of about 40 lines, and two path-filter entries in each of two
+workflows. Documentation is one ADR of about 250 lines and edits to ten live
+documents.
 
 ## Conformance basis
 
@@ -1198,8 +1225,8 @@ feature file is deliberate.
   (claim 3), of runtime correspondence (claim 4), or of execution isolation.
 - The compositional IR and general pure Rego of technical design §5.1 and
   ADR 0009. This plan keeps their path open (C8) and builds none of it.
-- A Regorus upgrade, any change to a toolchain pin, a `deny.toml`, and a
-  scheduled audit workflow.
+- A Regorus upgrade, any change to a toolchain pin, and a `deny.toml`. The
+  audit workflow is in scope (D15).
 - Rewriting the 1.2.2 corpus. Entries gain expected spans; none is removed,
   and an entry's expected stage and code change only with a recorded decision.
 - Completed roadmap items 1.2.2 and 2.1.1. Their evidence is reused, not
@@ -1209,28 +1236,17 @@ feature file is deliberate.
 
 1. Approve or revise this plan. Expected result: an explicit instruction to
    implement, or requested changes. Nothing is implemented before that.
-2. Accept ADR 0010 after `EP-M1` presents it as `Proposed`, in conversation,
-   as for earlier ADRs. `EP-M2` does not start until it is accepted. It asks
-   for five decisions:
-   - Regorus becomes a production dependency (D2).
-   - Two compiled tables with contract tests replace a run-time read of
-     `contracts/profile.json` (D4, a refinement of ADR 0005).
-   - The `Disposition` mapping is adopted without exit codes (D5). In
-     particular, a source that OPA would accept but the pinned frontend
-     refuses to parse (a byte-order mark, a bare carriage return, an
-     over-wide line) is reported as invalid input, not unsupported. Terms of
-     reference N1 could be read either way.
-   - Spans carry a basis, and some are the whole source (D6).
-   - The closed reason-code set gains `internal.inconsistency` and a sixth
-     stage (D11).
-3. Say whether `docs/references.md` is expected to exist.
-4. Say whether a scheduled or pull-request `make audit` job is wanted now that
-   the library links a parser (R5). This plan runs it by hand once.
-5. Decide, under roadmap 2.1.4 and not here, whether
+2. Decide, under roadmap 2.1.4 and not here, whether
    `contracts/result.schema.json` should state that `source_end_byte` is
    exclusive. This plan fixes half-open spans in the library and leaves the
    contract untouched (C2).
-6. Merge the pull request. The agent does not merge without authorization.
+3. Merge the pull request. The agent does not merge without authorization.
+
+Decided on 2026-12-17, and no longer open:
+
+- ADR 0010's five decisions are accepted (D14).
+- `docs/references.md` was listed in the brief by mistake; ignore it.
+- A workflow that runs `make audit` is wanted (D15).
 
 No step needs a human at a keyboard. `make verus` needs the pinned release,
 installed once with `make install-verus`, which uses the network; the
@@ -1291,7 +1307,7 @@ Cargo cache. Both are deleted at the end; only transcripts, recorded in
 Acceptance: the answers and transcripts are in this plan; the probe file and
 scratch copy are gone; `git status` shows only this plan changed.
 
-### `EP-M1` span and diagnostic vocabulary; ADR 0010 proposed
+### `EP-M1` span and diagnostic vocabulary; ADR 0010 written
 
 Requirements: `REQ-span`, `REQ-closed`, `REQ-general`, `REQ-claims`; gaps
 `GAP-echo`, `GAP-internal`. Decisions D5, D6, D9, D11.
@@ -1315,15 +1331,16 @@ exist. Green: the types. Refactor: Rustdoc with one example on `Rejection`.
 
 Write
 `docs/adrs/adr-0010-promote-admission-to-production-with-a-diagnostic-sidecar.md`
-with status `Proposed`, add it to `docs/contents.md`, and present it to the
-owner. It records D2, D4, D5, D6, D7, D10, and D11, the trust statement from
-"What profile membership rests on", and what stays trusted: the walk, the
-renderer, the classifier, and Regorus for the meaning of the tokens.
+with status `Accepted` and the date 2026-12-17 (D14), and add it to
+`docs/contents.md`. It records D2, D4, D5, D6, D7, D10, and D11, the trust
+statement from "What profile membership rests on", and what stays trusted: the
+walk, the renderer, the classifier, and Regorus for the meaning of the tokens.
 
 ### `EP-M2` Regorus adapter and closed AST decoder promoted
 
-Precondition: ADR 0010 accepted. Requirements: `REQ-unknown`, `REQ-complete`,
-`REQ-general`; gaps `GAP-production`, part of `GAP-span`. Decisions D2, D3.
+Precondition: ADR 0010 written as accepted, with none of its five decisions
+reopened (D14). Requirements: `REQ-unknown`, `REQ-complete`, `REQ-general`; gaps
+`GAP-production`, part of `GAP-span`. Decisions D2, D3.
 
 1. Move `regorus` to `[dependencies]`. Create `src/frontend/regorus.rs` with
    the `pub(crate)` trait `AstProvider`, its implementation `Pinned` (C6), and
@@ -1359,7 +1376,8 @@ scripts and the path by which `rand` is reached, in `Artefacts and notes`. Add
 a test to `tests/toolchain/` that the manifest still requests exactly
 `default-features = false` and `["ast", "std"]` under `[dependencies]`. Add the
 frontend-limit fixtures from Q1 and the v0-sensitive fixture for `INV-engine`.
-Run `make audit` and `make toolchain-smoke`.
+Add `.github/workflows/audit.yml` as D15 describes; `make lint` checks it with
+`yamllint` and `actionlint`. Run `make audit` and `make toolchain-smoke`.
 
 ### `EP-M3` recognizer and its proof promoted
 
@@ -1455,8 +1473,7 @@ Requirements: `REQ-span`, `REQ-sidecar`; gaps `GAP-map`, the rest of
 
 ### `EP-M6` documentation and delivery closure
 
-Set ADR 0010 to `Accepted` with its date and add the `Amendments` entry to ADR
-0005. Update:
+Add the `Amendments` entry to ADR 0005, pointing at ADR 0010. Update:
 
 - `docs/technical-design.md` §6 (the implemented-modules paragraph and the
   module list), §6.1 (the production design: structural identity, span basis,
@@ -1499,12 +1516,12 @@ only now.
   design or dependency change. Recovery: delete the probe file and
   `target/probe-2-1-2/`. Remaining: everything. Compatibility: none.
 - `EP-M1`. Outcome: the crate exports span and diagnostic types, the spike's
-  manifest uses them, and ADR 0010 is proposed. Requirements: `REQ-closed`,
-  part of `REQ-span`. Evidence: `reason_code_table` snapshot; span unit tests.
-  Conformance: 28 wire names unchanged and one added; no atom named in a
-  neutral module; no dependency change; no trust boundary moved. Recovery:
-  revert the milestone. Remaining: admission still test-only. Compatibility:
-  none.
+  manifest uses them, and ADR 0010 is written as accepted. Requirements:
+  `REQ-closed`, part of `REQ-span`. Evidence: `reason_code_table` snapshot;
+  span unit tests. Conformance: 28 wire names unchanged and one added; no atom
+  named in a neutral module; no dependency change; no trust boundary moved.
+  Recovery: revert the milestone. Remaining: admission still test-only.
+  Compatibility: none.
 - `EP-M2`. Outcome: the crate links Regorus, and `frontend::parse_module`
   returns a decoded module or a rejection with a span. Requirements:
   `REQ-unknown`, the decode half of `REQ-complete`. Evidence: mutation sweep
@@ -1909,3 +1926,10 @@ that neither occurs for any rendered policy.
     overall limit; the file limit rose to 140. The feature file gained
     `Examples` tables and four scenarios. The documentation list gained
     `README.md`, `AGENTS.md`, `tests/stub.rs`, and `.config/nextest.toml`.
+- 2026-12-17: revision 3. Recorded the owner's decisions. ADR 0010's five
+  decisions are accepted in advance, so `EP-M1` writes the ADR as accepted and
+  `EP-M2` no longer waits on a separate acceptance (D14). An audit workflow
+  joins `EP-M2` (D15); it fits the configuration budget, which is unchanged. The
+  `docs/references.md` question is closed. The API, the obligations, and the
+  milestone order are unchanged. The plan itself is not yet approved, and the
+  owner said not to start implementation.
