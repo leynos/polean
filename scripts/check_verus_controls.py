@@ -137,6 +137,12 @@ FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("negated verus_keep_ghost", re.compile(r"not\s*\(\s*verus_keep_ghost")),
     ("axiom fn", re.compile(r"\baxiom\s+fn\b")),
+    (
+        # An uninterpreted declaration asserts a property without a body or a
+        # proof, so it can smuggle in an unproved fact.
+        "uninterpreted declaration",
+        re.compile(r"\buninterp(?:reted)?\b"),
+    ),
 )
 
 
@@ -654,6 +660,19 @@ CONTROLS: tuple[Control, ...] = (
 """,
         replacement="""        // NEGATIVE CONTROL: `unlocked` is no longer the complement of `locked`.
         Atom::Unlocked => f.locked,
+""",
+        expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
+    ),
+    Control(
+        tree=POLICY_SEMANTICS,
+        kind="spec",
+        name="unlocked-request-arm-locked",
+        path=PROOF_DIR / "policy_semantics_spec.rs",
+        anchor="""        Atom::Unlocked => !r.resource_locked,
+""",
+        replacement="""        // NEGATIVE CONTROL: the request arm of `unlocked` is no longer the
+        // complement of `locked`, independent of the fact arm.
+        Atom::Unlocked => r.resource_locked,
 """,
         expects=("postcondition not satisfied", "policy_semantics_lemmas.rs"),
     ),

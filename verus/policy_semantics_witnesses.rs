@@ -143,13 +143,21 @@ pub proof fn lemma_atom_witnesses()
         request_atom_holds(Atom::SameTenant, same_tenant_admin()),
         !request_atom_holds(Atom::SameTenant, cross_tenant_admin()),
         request_atom_holds(Atom::WriteAction, same_tenant_admin()),
+        !request_atom_holds(Atom::WriteAction, member_read()),
         request_atom_holds(Atom::AdminRole, same_tenant_admin()),
+        !request_atom_holds(Atom::AdminRole, member_read()),
         !request_atom_holds(Atom::OwnsResource, same_tenant_admin()),
         request_atom_holds(Atom::OwnsResource, owner_unlocked()),
         request_atom_holds(Atom::Locked, same_tenant_admin()),
         !request_atom_holds(Atom::Locked, owner_unlocked()),
         !request_atom_holds(Atom::Unlocked, same_tenant_admin()),
         request_atom_holds(Atom::Unlocked, owner_unlocked()),
+{
+}
+
+/// `L-SHAPE`: a rule's atom projection is never empty, for any head and tail.
+pub proof fn lemma_rule_atoms_nonempty(rule: Rule)
+    ensures rule_atoms(rule).len() > 0,
 {
 }
 

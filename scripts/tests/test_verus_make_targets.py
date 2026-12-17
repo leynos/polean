@@ -310,7 +310,7 @@ def test_verus_proof_propagates_a_verifier_failure(layout: Layout) -> None:
 
 
 def test_verus_runs_the_proof_before_the_controls(layout: Layout) -> None:
-    """The aggregate target runs both prerequisites, proof first."""
+    """The aggregate target runs the proof, then the controls, then no-cheating."""
     layout.installed_verus()
     layout.extractor("uv")
 
@@ -318,9 +318,13 @@ def test_verus_runs_the_proof_before_the_controls(layout: Layout) -> None:
 
     assert result.returncode == 0, result.stderr
     programs = [call["program"] for call in layout.calls()]
-    assert programs == ["uv", "uv", "uv", "uv", "uv", "fake-python"], (
-        "every proof runs through the pinned tool, before the controls"
+    # Five proof entry points through the pinned tool, the controls script, then
+    # the five-entry no-cheating run. `fake-python` is the controls script.
+    assert programs == ["uv", "uv", "uv", "uv", "uv", "fake-python"] + ["uv"] * 5, (
+        "every proof runs through the pinned tool, the controls run after them, "
+        "and the no-cheating run follows the controls"
     )
-    assert layout.calls()[-1]["argv"][0] == "scripts/check_verus_controls.py", (
-        "the controls script runs last"
+    controls_index = programs.index("fake-python")
+    assert layout.calls()[controls_index]["argv"][0] == "scripts/check_verus_controls.py", (
+        "the controls script runs after the proofs"
     )

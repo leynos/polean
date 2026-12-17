@@ -172,6 +172,21 @@ def test_a_verifier_external_escape_is_reported(tmp_path: Path) -> None:
     assert "verifier external escape" in findings[0]
 
 
+def test_an_uninterpreted_declaration_is_reported(tmp_path: Path) -> None:
+    """An `uninterp spec fn` asserts a property with neither a body nor a
+    proof, so the scan must reject it."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "pub uninterp spec fn magic(x: int) -> bool;\n", encoding="utf-8"
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = controls.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+    assert "uninterpreted declaration" in findings[0]
+
+
 def test_every_committed_proof_tree_is_free_of_forbidden_constructs() -> None:
     """The committed proofs use no escape hatch."""
     assert controls.scan_trees(ROOT, controls.TREES) == []

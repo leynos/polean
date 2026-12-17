@@ -75,7 +75,7 @@ fn clean_root_check() -> Result<(), String> {
 /// names itself rather than hiding among the others.
 #[rstest]
 #[case::head_atom_dropped(&controls::HEAD_DROPPED)]
-#[case::unlocked_becomes_locked(&controls::UNLOCKED_BECOMES_LOCKED)]
+#[case::unlocked_cobug_both_evaluators(&controls::UNLOCKED_COBUG)]
 #[case::empty_policy_allows(&controls::EMPTY_POLICY_ALLOWS)]
 #[ignore = "needs make tools; run make lean-semantics"]
 fn semantic_control_is_rejected(#[case] control: &controls::Control) -> Result<(), String> {

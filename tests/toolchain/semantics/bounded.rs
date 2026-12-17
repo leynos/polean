@@ -3,8 +3,15 @@
 //! Each Lean build and check runs under a deadline, with both pipes drained on
 //! their own thread so a child that writes more than a pipe buffer cannot
 //! appear hung, and with a per-stream cap so an unbounded diagnostic becomes a
-//! reported failure instead of an accepted truncation. On expiry the child is
-//! killed and reaped; this module owns the process it starts and no other.
+//! reported failure instead of an accepted truncation.
+//!
+//! The child is put in its own process group, and a child that outlives the
+//! deadline is stopped by signalling that whole group, not the direct child
+//! alone: `lean` and `lake` spawn compilers, and a grandchild that keeps a pipe
+//! open after its parent exits would otherwise hold the reader threads past the
+//! deadline. The group is addressed with `/bin/kill` and a negative pseudo-PID,
+//! so the runner needs neither `unsafe` nor a raw `libc` binding. The group is
+//! owned by this module; no other process joins it.
 //!
 //! This is not a general supervisor. It exists because `make lean-semantics`
 //! must not hang the gate, and the plan forbids promoting the boundary
@@ -12,6 +19,7 @@
 
 use std::{
     io::Read,
+    os::unix::process::CommandExt,
     path::Path,
     process::{Child, Command, Stdio},
     sync::{
@@ -25,24 +33,19 @@ use std::{
 /// How often the deadline and the stream caps are polled.
 const POLL: Duration = Duration::from_millis(20);
 
+/// The path to the group-signalling utility.
+///
+/// A negative pseudo-PID addresses a whole process group, which is how the
+/// runner stops a child and its descendants together. Using the system `kill`
+/// avoids `unsafe` and an `libc` dependency the crate forbids.
+const KILL: &str = "/bin/kill";
+
 /// The cap on each captured stream.
 ///
 /// Reaching it is a failure, not a truncation: a compiler that emits more than
 /// this is not reporting a silent success, and silently keeping a prefix would
 /// let a diagnostic be swallowed.
 pub const STREAM_CAP: usize = 1024 * 1024;
-
-/// One bounded child outcome, with both streams captured up to the cap.
-pub struct Bounded {
-    /// Whether the child exited with status zero.
-    pub success: bool,
-    /// Standard output, up to and including any bytes read before a cap trip.
-    pub stdout: Vec<u8>,
-    /// Standard error, up to and including any bytes read before a cap trip.
-    pub stderr: Vec<u8>,
-    /// Whether a stream reached its cap and the child was stopped for it.
-    pub overflowed: bool,
-}
 
 /// One child invocation: what to run, how, and where.
 ///
@@ -59,16 +62,32 @@ pub struct Job<'a> {
     pub cwd: &'a Path,
 }
 
+/// One bounded child outcome, with both streams captured up to the cap.
+pub struct Bounded {
+    /// Whether the child exited with status zero.
+    pub success: bool,
+    /// Standard output, up to and including any bytes read before a cap trip.
+    pub stdout: Vec<u8>,
+    /// Standard error, up to and including any bytes read before a cap trip.
+    pub stderr: Vec<u8>,
+    /// Whether a stream reached its cap and the child was stopped for it.
+    pub overflowed: bool,
+}
+
 /// Run `job`, failing when it outlives `deadline`.
 ///
-/// A stream that reaches [`STREAM_CAP`] does not fail this call: the child is
-/// stopped and the outcome records [`Bounded::overflowed`], so the caller can
-/// report an overflow distinctly from a deadline or a compilation error.
+/// A stream that reaches [`STREAM_CAP`] does not fail this call: the child's
+/// group is stopped and the outcome records [`Bounded::overflowed`], so the
+/// caller can report an overflow distinctly from a deadline or a compilation
+/// error. If the child exits before the runner observes an overflow, the flags
+/// are re-read after the readers join, so a fast exit cannot hide a truncated
+/// stream.
 ///
 /// # Errors
 ///
-/// Returns a diagnostic when the child cannot start, cannot be waited for, or
-/// outlives the deadline.
+/// Returns a diagnostic when the child cannot start or be waited for. The
+/// diagnostic names the deadline or the start failure; captured output is only
+/// available on a returned [`Bounded`].
 pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     let program = job.program;
     let mut child = Command::new(job.program)
@@ -76,6 +95,8 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
         .current_dir(job.cwd)
         .env_clear()
         .envs(job.environment.iter().copied())
+        // Its own group, so the whole tree can be signalled together.
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -84,7 +105,7 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     let stdout = take_drain(&mut child, program, true)?;
     let stderr = take_drain(&mut child, program, false)?;
     let started = Instant::now();
-    let tripped = loop {
+    let timed_out = loop {
         match child.try_wait() {
             Ok(Some(_)) => break false,
             Ok(None) => {}
@@ -94,34 +115,37 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
             }
         }
         if stdout.tripped() || stderr.tripped() {
-            break true;
+            break false;
         }
         if started.elapsed() >= deadline {
-            stop(&mut child);
-            return Err(format!(
-                "{} did not finish within {deadline:?}",
-                program.display()
-            ));
+            break true;
         }
         thread::sleep(POLL);
     };
-    if tripped {
+    if timed_out {
         stop(&mut child);
-        return Ok(Bounded {
-            success: false,
-            stdout: join(stdout, program)?,
-            stderr: join(stderr, program)?,
-            overflowed: true,
-        });
+        let (stdout, _) = join(stdout, program)?;
+        let (stderr, _) = join(stderr, program)?;
+        return Err(format!(
+            "{} did not finish within {deadline:?}:\nstdout:\n{}\nstderr:\n{}",
+            program.display(),
+            String::from_utf8_lossy(&stdout),
+            String::from_utf8_lossy(&stderr)
+        ));
     }
     let status = child
         .wait()
         .map_err(|error| format!("cannot wait for {}: {error}", program.display()))?;
+    // The flag is read after the reader has drained, so a child that exited
+    // before the runner saw its cap flag cannot hide a truncated stream.
+    let (stdout_bytes, stdout_tripped) = join(stdout, program)?;
+    let (stderr_bytes, stderr_tripped) = join(stderr, program)?;
+    let overflowed = stdout_tripped || stderr_tripped;
     Ok(Bounded {
-        success: status.success(),
-        stdout: join(stdout, program)?,
-        stderr: join(stderr, program)?,
-        overflowed: false,
+        success: status.success() && !overflowed,
+        stdout: stdout_bytes,
+        stderr: stderr_bytes,
+        overflowed,
     })
 }
 
@@ -181,16 +205,43 @@ fn take_drain(child: &mut Child, program: &Path, is_stdout: bool) -> Result<Drai
     Ok(Drain { flag, handle })
 }
 
-/// Kill and reap `child`, then wait for its readers to see end of file.
+/// Stop the child's whole process group and reap the direct child.
+///
+/// The child was spawned with `process_group(0)`, so its group id equals its
+/// pid. A negative pseudo-PID addresses that group, so a grandchild still
+/// holding a pipe is signalled too. `TERM` lets the tool clean up, and `KILL`
+/// follows so a process that ignores `TERM` cannot linger and hold a pipe.
+/// Errors are ignored: a process may already have exited, and the caller reaps
+/// the direct child regardless.
 fn stop(child: &mut Child) {
+    if let Ok(gid) = i32::try_from(child.id()) {
+        for signal in ["-TERM", "-KILL"] {
+            drop(
+                Command::new(KILL)
+                    .args([signal, "--", &format!("-{gid}")])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status(),
+            );
+        }
+    }
     drop(child.kill());
     drop(child.wait());
 }
 
-/// Collect one reader's bytes, naming the program when the read failed.
-fn join(drain: Drain, program: &Path) -> Result<Vec<u8>, String> {
+/// Collect one reader's bytes and whether it stopped at the cap.
+///
+/// The cap flag is read after the reader thread has finished, so a child that
+/// exited before the poll loop observed the flag is still accounted for.
+///
+/// # Errors
+///
+/// Returns a diagnostic when the reader failed or its thread panicked.
+fn join(drain: Drain, program: &Path) -> Result<(Vec<u8>, bool), String> {
+    let flag = Arc::clone(&drain.flag);
     // The reader thread owns its pipe and returns at end of file, at the cap or
-    // when the child is killed, so joining it here cannot outlast the child.
+    // when the group is signalled, so joining it here cannot outlast the child.
     drain.handle.join().map_or_else(
         |_panic| {
             Err(format!(
@@ -199,9 +250,11 @@ fn join(drain: Drain, program: &Path) -> Result<Vec<u8>, String> {
             ))
         },
         |result| {
-            result.map_err(|error| {
-                format!("cannot read the output of {}: {error}", program.display())
-            })
+            result
+                .map(|bytes| (bytes, flag.load(Ordering::Relaxed)))
+                .map_err(|error| {
+                    format!("cannot read the output of {}: {error}", program.display())
+                })
         },
     )
 }

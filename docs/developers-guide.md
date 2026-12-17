@@ -422,15 +422,16 @@ fixture pass: the profile is the specification, and the design check and the
 record both depend on it staying fixed.
 
 `make install-verus` installs the Verus release and Z3 solver pinned in
-`tools/verus/`, digest-checked. `make verus` runs four proof entry points:
+`tools/verus/`, digest-checked. `make verus` runs five proof entry points:
 `verus/admission_recognizer.rs`, which compiles the recognizer kernel through
 `#[path]`, `verus/audit_settlement.rs`, which compiles the settlement decision
 through `#[path]`, `verus/boundary_capture.rs`, which compiles the execution
 boundary's stream-capture kernel through `#[path]`, and
 `verus/policy_canonical.rs`, which compiles the canonical IR encoder in
-`src/ir/model/` through `#[path]`. Before running them it scans every proof
+`src/ir/model/` through `#[path]`, and `verus/policy_semantics.rs`, the
+tenant-write specification companion. Before running them it scans every proof
 tree's Rust sources for forbidden constructs, and afterwards it replays the
-twenty-seven negative controls that `scripts/check_verus_controls.py` holds.
+thirty-one negative controls that `scripts/check_verus_controls.py` holds.
 Each control requires a non-zero Verus exit, an error, and the expected output
 substrings, and each substring is searched for independently over the combined
 output. A passing control shows that its edit was detected and that the

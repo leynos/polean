@@ -31,8 +31,18 @@ use crate::{ambient, scratch::Scratch, smoke::pinned_lean, support::path_exists}
 /// loaded one while still reporting a runaway proof promptly.
 pub const DEADLINE: Duration = Duration::from_secs(300);
 
-/// The object file a successful `Polean` build must write.
-const LIBRARY_OLEAN: &str = ".lake/build/lib/lean/Polean.olean";
+/// The object files a successful `Polean` build must write.
+///
+/// The library's three modules and its import root are each required. Lake
+/// writes them together, so a build that reports success but omits one built
+/// nothing observable; checking them all stops a stale or partial build from
+/// looking fresh.
+const LIBRARY_OLEANS: &[&str] = &[
+    ".lake/build/lib/lean/Polean.olean",
+    ".lake/build/lib/lean/Polean/TenantWrite/Model.olean",
+    ".lake/build/lib/lean/Polean/TenantWrite/Semantics.olean",
+    ".lake/build/lib/lean/Polean/TenantWrite/Abstraction.olean",
+];
 
 /// One `lean` compilation: which source, which root, and where to write.
 ///
@@ -106,7 +116,7 @@ impl Package {
     ///
     /// Returns a diagnostic when a pinned binary, a package source, or a build
     /// object is missing, or when the build fails or overflows a stream.
-    pub fn prepare() -> Result<Self, String> { Self::prepare_with(None) }
+    pub fn prepare() -> Result<Self, String> { Self::prepare_with(&[]) }
 
     /// As [`prepare`](Self::prepare), applying one optional mutation first.
     ///
@@ -119,7 +129,7 @@ impl Package {
     /// Returns a diagnostic when a pinned binary or package source is missing,
     /// when the mutation's anchor does not occur exactly once, or when the build
     /// fails or overflows a stream.
-    pub fn prepare_with(mutation: Option<&Mutation>) -> Result<Self, String> {
+    pub fn prepare_with(mutations: &[Mutation]) -> Result<Self, String> {
         let (lean_root, _pin) = pinned_lean()?;
         let lean = lean_root.join("bin").join("lean");
         let lake = lean_root.join("bin").join("lake");
@@ -145,27 +155,27 @@ impl Package {
             examples,
             checks: None,
         };
-        prepared.stage(mutation)?;
+        prepared.stage(mutations)?;
         Ok(prepared)
     }
 
-    /// Apply a mutation: a package source now, or the checks file for later.
+    /// Apply each mutation: a package source now, or the checks file for later.
     ///
     /// # Errors
     ///
-    /// Returns a diagnostic when the target cannot be read or written, or when
-    /// the anchor has drifted.
-    fn stage(&mut self, mutation: Option<&Mutation>) -> Result<(), String> {
-        let Some(edit) = mutation else {
-            return Ok(());
-        };
-        match edit.path {
-            MutationTarget::Package(relative) => {
-                let path = self.root.join(relative);
-                staging::apply_in_place(&path, edit.anchor, edit.replacement)
+    /// Returns a diagnostic when a target cannot be read or written, or when an
+    /// anchor has drifted.
+    fn stage(&mut self, mutations: &[Mutation]) -> Result<(), String> {
+        for edit in mutations {
+            match edit.path {
+                MutationTarget::Package(relative) => {
+                    let path = self.root.join(relative);
+                    staging::apply_in_place(&path, edit.anchor, edit.replacement)?;
+                }
+                MutationTarget::Checks => self.stage_checks(edit)?,
             }
-            MutationTarget::Checks => self.stage_checks(edit),
         }
+        Ok(())
     }
 
     /// Read the staged checks file, apply the mutation, and hold the result.
@@ -194,21 +204,22 @@ impl Package {
         if outcome.overflowed || !outcome.success {
             return Ok(report_from_build(&outcome));
         }
-        let olean = self.root.join(LIBRARY_OLEAN);
-        let present = path_exists(&olean).map_err(|error| format!("PROOF: {error}"))?;
-        if present {
-            return Ok(Report::accepted(&outcome));
+        for relative in LIBRARY_OLEANS {
+            let olean = self.root.join(relative);
+            if !path_exists(&olean).map_err(|error| format!("PROOF: {error}"))? {
+                return Ok(Report {
+                    outcome: Err(Rejection::Failed),
+                    stdout: outcome.stdout.clone(),
+                    stderr: format!(
+                        "{}\nthe build reported success but {} is absent; the target did not build",
+                        String::from_utf8_lossy(&outcome.stderr),
+                        olean.display()
+                    )
+                    .into_bytes(),
+                });
+            }
         }
-        Ok(Report {
-            outcome: Err(Rejection::Failed),
-            stdout: outcome.stdout.clone(),
-            stderr: format!(
-                "{}\nthe build reported success but {} is absent; the target did not build",
-                String::from_utf8_lossy(&outcome.stderr),
-                olean.display()
-            )
-            .into_bytes(),
-        })
+        Ok(Report::accepted(&outcome))
     }
 
     /// Run the pinned Lake build of `Polean`, bounded.
@@ -252,9 +263,12 @@ impl Package {
     fn compile_fixtures(&self) -> Result<Option<Report>, String> {
         let library = self.library_path();
         let environment = [("LEAN_PATH", Path::new(&library))];
-        let outcome = self.compile("SemanticsFixtures", &environment)?;
+        let (outcome, olean) = self.compile("SemanticsFixtures", &environment)?;
         if outcome.success && !outcome.overflowed {
-            return Ok(None);
+            if path_exists(&olean).map_err(|error| format!("PROOF: {error}"))? {
+                return Ok(None);
+            }
+            return Ok(Some(missing_output(&outcome, &olean)));
         }
         Ok(Some(report_from_build(&outcome)))
     }
@@ -266,7 +280,12 @@ impl Package {
         let path = format!("{library}:{outputs}");
         let environment = [("LEAN_PATH", Path::new(&path))];
         self.apply_checks_mutation()?;
-        let outcome = self.compile("SemanticsChecks", &environment)?;
+        let (outcome, olean) = self.compile("SemanticsChecks", &environment)?;
+        if outcome.success && !outcome.overflowed {
+            if !path_exists(&olean).map_err(|error| format!("PROOF: {error}"))? {
+                return Ok(missing_output(&outcome, &olean));
+            }
+        }
         Ok(report_from_check(&outcome))
     }
 
@@ -284,8 +303,13 @@ impl Package {
             .map_err(|error| format!("cannot write {}: {error}", path.display()))
     }
 
-    /// Compile one fixed module by name from the staged examples tree.
-    fn compile(&self, module: &str, environment: &[(&str, &Path)]) -> Result<Bounded, String> {
+    /// Compile one fixed module by name from the staged examples tree,
+    /// returning its outcome and the object file it should have written.
+    fn compile(
+        &self,
+        module: &str,
+        environment: &[(&str, &Path)],
+    ) -> Result<(Bounded, PathBuf), String> {
         let source = self.examples.join(format!("{module}.lean"));
         let olean = self.outputs.join(format!("{module}.olean"));
         let unit = Compile {
@@ -294,6 +318,7 @@ impl Package {
             olean: &olean,
         };
         self.compile_paths(&unit, environment)
+            .map(|outcome| (outcome, olean))
     }
 
     /// Compile one unit with `lean`.
@@ -319,9 +344,10 @@ impl Package {
         self.root.join(".lake/build/lib/lean").display().to_string()
     }
 
-    /// The path to the object file the build should have written.
+    /// The path to the library root's object file the build should have
+    /// written.
     #[must_use]
-    pub fn olean(&self) -> PathBuf { self.root.join(LIBRARY_OLEAN) }
+    pub fn olean(&self) -> PathBuf { self.root.join(LIBRARY_OLEANS[0]) }
 }
 
 /// Require a pinned binary to exist, naming `make tools` when it does not.
@@ -333,6 +359,23 @@ fn require(path: &Path) -> Result<(), String> {
         "SETUP: {} is missing; run `make tools`",
         path.display()
     ))
+}
+
+/// Report a successful run that wrote no object file as a failure.
+///
+/// A zero exit with no artefact built nothing observable, so a stale or empty
+/// compilation cannot be accepted as fresh evidence.
+fn missing_output(outcome: &Bounded, olean: &Path) -> Report {
+    Report {
+        outcome: Err(Rejection::Failed),
+        stdout: outcome.stdout.clone(),
+        stderr: format!(
+            "{}\nthe compile reported success but {} is absent; it built nothing",
+            String::from_utf8_lossy(&outcome.stderr),
+            olean.display()
+        )
+        .into_bytes(),
+    }
 }
 
 /// Report a failed build as the reason the checks could not run.

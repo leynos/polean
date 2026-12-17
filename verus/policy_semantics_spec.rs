@@ -270,6 +270,20 @@ pub open spec fn colliding_admin() -> Request {
     }
 }
 
+/// A same-tenant member reading a locked resource: `W` and `A` both fail, so it
+/// supplies the false witnesses for `writeAction` and `adminRole`.
+pub open spec fn member_read() -> Request {
+    Request {
+        subject_tenant: seq!['a', 'c', 'm', 'e'],
+        subject_id: seq!['u', '-', 'o', 'w', 'n', 'e', 'r'],
+        subject_role: seq!['m', 'e', 'm', 'b', 'e', 'r'],
+        resource_tenant: seq!['a', 'c', 'm', 'e'],
+        resource_owner: seq!['u', '-', 'o', 'w', 'n', 'e', 'r'],
+        resource_locked: true,
+        action: seq!['r', 'e', 'a', 'd'],
+    }
+}
+
 /// The baseline: `[T,W,A] ∨ [T,W,O,U]`.
 pub open spec fn baseline() -> Policy {
     Policy {

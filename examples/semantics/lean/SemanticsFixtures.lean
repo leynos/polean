@@ -125,6 +125,13 @@ def decomposedBothTenant : Request where
   resource := ⟨"e\u0301", "u-owner", true⟩
   action := "write"
 
+/-- The reversed comparison: U+00E9 as the subject and U+0065 U+0301 as the
+resource, so a defect that normalised only one operand would surface. -/
+def decomposedReversedTenant : Request where
+  subject := ⟨"\u00E9", "u-admin", "admin"⟩
+  resource := ⟨"e\u0301", "u-owner", true⟩
+  action := "write"
+
 /-! ## Policies -/
 
 /-- The baseline: `[T,W,A] ∨ [T,W,O,U]`. -/

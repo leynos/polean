@@ -137,6 +137,47 @@ theorem witness_unlocked_true : requestAtom .unlocked ownerUnlockedWrite = true 
 /-- `unlocked` is false for a locked resource. -/
 theorem witness_unlocked_false : requestAtom .unlocked adminLockedWrite = false := by decide
 
+/-- The fact set where every observation is true. -/
+def allFactsTrue : Facts where
+  sameTenant := true
+  writeAction := true
+  adminRole := true
+  ownsResource := true
+  locked := true
+
+/-- The fact set where every observation is false. -/
+def allFactsFalse : Facts where
+  sameTenant := false
+  writeAction := false
+  adminRole := false
+  ownsResource := false
+  locked := false
+
+/-- `sameTenant` is true at `allFactsTrue`. -/
+theorem witness_fact_same_tenant_true : factAtom .sameTenant allFactsTrue = true := by decide
+/-- `sameTenant` is false at `allFactsFalse`. -/
+theorem witness_fact_same_tenant_false : factAtom .sameTenant allFactsFalse = false := by decide
+/-- `writeAction` is true at `allFactsTrue`. -/
+theorem witness_fact_write_true : factAtom .writeAction allFactsTrue = true := by decide
+/-- `writeAction` is false at `allFactsFalse`. -/
+theorem witness_fact_write_false : factAtom .writeAction allFactsFalse = false := by decide
+/-- `adminRole` is true at `allFactsTrue`. -/
+theorem witness_fact_admin_true : factAtom .adminRole allFactsTrue = true := by decide
+/-- `adminRole` is false at `allFactsFalse`. -/
+theorem witness_fact_admin_false : factAtom .adminRole allFactsFalse = false := by decide
+/-- `ownsResource` is true at `allFactsTrue`. -/
+theorem witness_fact_owns_true : factAtom .ownsResource allFactsTrue = true := by decide
+/-- `ownsResource` is false at `allFactsFalse`. -/
+theorem witness_fact_owns_false : factAtom .ownsResource allFactsFalse = false := by decide
+/-- `locked` is true at `allFactsTrue`. -/
+theorem witness_fact_locked_true : factAtom .locked allFactsTrue = true := by decide
+/-- `locked` is false at `allFactsFalse`. -/
+theorem witness_fact_locked_false : factAtom .locked allFactsFalse = false := by decide
+/-- `unlocked` is the complement: false at `allFactsTrue`. -/
+theorem witness_fact_unlocked_false : factAtom .unlocked allFactsTrue = false := by decide
+/-- `unlocked` is the complement: true at `allFactsFalse`. -/
+theorem witness_fact_unlocked_true : factAtom .unlocked allFactsFalse = true := by decide
+
 /-! ## Exact string equality
 
 None of these is normalised, trimmed, case-folded or alias-resolved. Each
@@ -181,6 +222,12 @@ theorem decomposed_tenant_differs : requestAtom .sameTenant decomposedTenant = f
 /-- The same decomposition on both sides is equal, so the difference above is
 between the two forms and not an artefact of one operand. -/
 theorem decomposed_both_equal : requestAtom .sameTenant decomposedBothTenant = true := by
+  decide
+
+/-- The reversed comparison is unequal for the same reason, so the difference
+holds in both operand orders rather than only one. -/
+theorem decomposed_reversed_differs :
+    requestAtom .sameTenant decomposedReversedTenant = false := by
   decide
 
 /-! ## Abstraction collisions
@@ -255,5 +302,17 @@ here depends on `Classical.choice`, and nothing outside `propext` and
 /-- info: 'Polean.TenantWrite.Checks.seventeen_atoms_holds' does not depend on any axioms -/
 #guard_msgs in
 #print axioms seventeen_atoms_holds
+
+/-- info: 'Polean.TenantWrite.Checks.witness_fact_unlocked_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms witness_fact_unlocked_true
+
+/-- info: 'Polean.TenantWrite.Checks.decomposed_reversed_differs' does not depend on any axioms -/
+#guard_msgs in
+#print axioms decomposed_reversed_differs
+
+/-- info: 'Polean.TenantWrite.Rule.atoms_length_pos' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Rule.atoms_length_pos
 
 end Polean.TenantWrite.Checks

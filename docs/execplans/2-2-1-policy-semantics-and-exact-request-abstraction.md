@@ -958,7 +958,7 @@ uncompleted obligations visibly unchecked.
   documentation gates pass. Publication is recorded by the accompanying draft
   PR; it does not change this plan's approval status.
 - [x] (2026-12-16) Owner approved implementation; status set to APPROVED.
-- [ ] EP-M1: checked Lean semantics and real development integration.
+- [x] EP-M1: checked Lean semantics and real development integration.
   - [x] (2026-12-16) Reconciled the pinned Lean 4.35.0 identity and the Lake
     roots with the existing smoke check; `make tools` provisioned OPA and Lean
     under `.polean/tools/`. The `tools` target needs Python 3.14 with
@@ -972,7 +972,7 @@ uncompleted obligations visibly unchecked.
   - [x] (2026-12-16) Wired the Rust observation boundary, the BDD scenarios and
     `make lean-semantics`; after two harness repairs the lane reports 8 passed,
     0 failed, and the 15 observation tests pass under `make test`.
-- [ ] EP-M2: separately scoped Verus proof and controls.
+- [x] EP-M2: separately scoped Verus proof and controls.
   - [x] (2026-12-16) Wrote
         `verus/policy_semantics{,_spec,_lemmas,_witnesses}.rs`;
     the pinned Verus verifies 25 obligations with 0 errors and no warnings.

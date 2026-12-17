@@ -19,8 +19,8 @@ use super::{
 pub struct Control {
     /// The name recorded in the evidence ledger.
     pub name: &'static str,
-    /// The edit the control applies.
-    pub mutation: Mutation,
+    /// The edits the control applies, in order.
+    pub mutations: &'static [Mutation],
     /// Substrings the failed check's diagnostics must all contain.
     pub expects: &'static [&'static str],
 }
@@ -31,35 +31,45 @@ pub struct Control {
 /// lemma can reject it.
 pub const HEAD_DROPPED: Control = Control {
     name: "head-atom-dropped",
-    mutation: Mutation {
+    mutations: &[Mutation {
         path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
         anchor: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.atoms.all P",
         replacement: "def evalRule (P : Atom → Bool) (rule : Rule) : Bool := rule.tail.all P",
-    },
+    }],
     expects: &["Type mismatch", "Polean/TenantWrite/Semantics.lean"],
 };
 
-/// `unlocked` is changed to read `locked`, so it is no longer the complement.
-pub const UNLOCKED_BECOMES_LOCKED: Control = Control {
-    name: "unlocked-becomes-locked",
-    mutation: Mutation {
-        path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
-        anchor: "  | .unlocked => !facts.locked",
-        replacement: "  | .unlocked => facts.locked",
-    },
+/// `unlocked` is changed to read `locked` in **both** evaluators, the co-bug
+/// the plan names: the abstraction equality alone can still hold, because both
+/// sides move together, so only the atom-correspondence lemma and the
+/// complement/true-false witnesses can reject it.
+pub const UNLOCKED_COBUG: Control = Control {
+    name: "unlocked-cobug-both-evaluators",
+    mutations: &[
+        Mutation {
+            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+            anchor: "  | .unlocked => !request.resource.locked",
+            replacement: "  | .unlocked => request.resource.locked",
+        },
+        Mutation {
+            path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
+            anchor: "  | .unlocked => !facts.locked",
+            replacement: "  | .unlocked => facts.locked",
+        },
+    ],
     expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
 };
 
 /// The empty policy is made to allow, so the disjunction base case is wrong.
 pub const EMPTY_POLICY_ALLOWS: Control = Control {
     name: "empty-policy-allows",
-    mutation: Mutation {
+    mutations: &[Mutation {
         path: MutationTarget::Package("Polean/TenantWrite/Semantics.lean"),
         anchor: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool := policy.rules.any \
                  (evalRule P)",
         replacement: "def evalPolicy (P : Atom → Bool) (policy : Policy) : Bool :=\n  \
                       policy.rules.isEmpty || policy.rules.any (evalRule P)",
-    },
+    }],
     expects: &["unsolved goals", "Polean/TenantWrite/Semantics.lean"],
 };
 
@@ -69,7 +79,7 @@ pub const EMPTY_POLICY_ALLOWS: Control = Control {
 /// site at the unconditional type rejects it. The behavioural scenario uses it.
 pub const WEAKENED_ROOT: Control = Control {
     name: "root-weakened-with-premise",
-    mutation: Mutation {
+    mutations: &[Mutation {
         path: MutationTarget::Package("Polean/TenantWrite/Abstraction.lean"),
         anchor: "theorem abstraction_preserves (policy : Policy) (request : Request) :\n    \
                  evalRequest policy request = evalFacts policy (alpha request) :=\n  \
@@ -90,7 +100,7 @@ pub const WEAKENED_ROOT: Control = Control {
                       atom request) policy ↔\n      PolicyHolds (fun atom => FactAtomHolds atom \
                       (alpha request)) policy := by\n  rw [← evalRequest_eq_true_iff, ← \
                       evalFacts_eq_true_iff,\n    abstraction_preserves policy request hsame]",
-    },
+    }],
     expects: &["Type mismatch", "SemanticsChecks.lean"],
 };
 
@@ -100,13 +110,13 @@ pub const WEAKENED_ROOT: Control = Control {
 /// behavioural scenario uses it.
 pub const NATIVE_COMPUTATION: Control = Control {
     name: "native-computation-witness",
-    mutation: Mutation {
+    mutations: &[Mutation {
         path: MutationTarget::Checks,
         anchor: "theorem baseline_denies_cross_tenant : evalRequest baseline \
                  crossTenantAdminWrite = false := by\n  decide",
         replacement: "theorem baseline_denies_cross_tenant : evalRequest baseline \
                       crossTenantAdminWrite = false := by\n  native_decide",
-    },
+    }],
     expects: &["does not match generated message", "native_decide"],
 };
 
@@ -117,13 +127,13 @@ pub const NATIVE_COMPUTATION: Control = Control {
 /// alone.
 pub const ADMITTED_PROOF: Control = Control {
     name: "admitted-proof",
-    mutation: Mutation {
+    mutations: &[Mutation {
         path: MutationTarget::Checks,
         anchor: "theorem baseline_denies_cross_tenant : evalRequest baseline \
                  crossTenantAdminWrite = false := by\n  decide",
         replacement: "theorem baseline_denies_cross_tenant : evalRequest baseline \
                       crossTenantAdminWrite = false := by\n  sorry",
-    },
+    }],
     expects: &["does not match generated message", "sorryAx"],
 };
 
@@ -146,7 +156,7 @@ pub struct Outcome {
 /// a process cannot start. A check that failed for the wrong reason is a
 /// reported [`Outcome`] with `killed` false, not an error.
 pub fn run(control: &Control) -> Result<Outcome, String> {
-    let package = Package::prepare_with(Some(&control.mutation))
+    let package = Package::prepare_with(control.mutations)
         .map_err(|error| format!("{}: {error}", control.name))?;
     let report = package.check()?;
     let diagnostics = report.diagnostics();
