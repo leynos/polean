@@ -45,6 +45,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Post-E0 direction](adrs/adr-0009-generalize-pure-rego-after-e0.md):
   proposed compositional pure-Rego semantics, independent invariant authoring,
   and a generality test before E2 hardening.
+- [Production admission decision][adr-0010]: promoting admission with a
+  diagnostic sidecar, its disposition and span-basis rules, and the internal
+  inconsistency code.
 - [Integrity boundary decision][adr-0006]: separating proof integrity from
   operational integrity, and what each milestone may claim.
 - [Audit ExecPlan](execplans/1-2-3-demonstrate-type-and-axiom-auditing.md): the
@@ -102,6 +105,7 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 [adr-0006]: adrs/adr-0006-separate-proof-integrity-from-operational-integrity.md
 [adr-0007]: adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md
 [adr-0008]: adrs/adr-0008-verify-the-canonical-ir-encoding.md
+[adr-0010]: adrs/adr-0010-promote-admission-to-production-with-a-diagnostic-sidecar.md
 [admission-plan]: execplans/1-2-2-complete-module-admission-feasibility-record.md
 
 ## Machine-readable design

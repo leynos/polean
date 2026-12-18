@@ -1,0 +1,33 @@
+---
+source: src/frontend/diagnostic_tests.rs
+expression: reason_code_table()
+---
+package.shape            profile    Unsupported the package is not the profile's package
+import.shape             profile    Unsupported the module does not import exactly the profile's import
+default.shape            profile    Unsupported the default rule is not the profile's default
+rule.head                profile    Unsupported a rule head is not the profile's rule head
+rule.body                profile    Unsupported a rule body is not the profile's single body
+literal.kind             profile    Unsupported a body literal is not an expression statement
+with.modifier            profile    Unsupported a statement carries a with modifier
+expr.kind                profile    Unsupported a statement is not an atom comparison
+operator.kind            profile    Unsupported a comparison uses an operator the profile does not admit
+atom.unknown             profile    Unsupported a comparison matches no atom of the profile
+rule.limit               profile    Unsupported the module has more rules than the profile permits
+body.limit               profile    Unsupported a rule body has a literal count the profile does not permit
+module.target            profile    Unsupported the module sets the reserved target rule
+order.shape              profile    Unsupported the rules are not in an order the profile permits
+trivia.metadata          recognizer Unsupported a comment contains the reserved metadata marker
+trivia.byte              recognizer Unsupported trivia contains a byte the profile does not permit
+token.mismatch           recognizer Unsupported the source bytes are not the canonical tokens of the admitted policy
+parse.syntax             parse      InvalidInput the pinned frontend refused to parse the source
+parse.number             parse      InvalidInput the pinned frontend refused a number literal
+ast.unknown_tag          decode     ToolError the AST JSON holds an unknown variant tag
+ast.unknown_key          decode     ToolError the AST JSON holds an unknown key
+ast.missing_key          decode     ToolError the AST JSON lacks a key the frontend always emits
+ast.type                 decode     ToolError the AST JSON holds a value of the wrong type
+ast.arity                decode     ToolError the AST JSON holds a tuple of the wrong arity
+ast.span                 decode     ToolError the AST JSON holds a span outside the source or off a UTF-8 boundary
+ast.module_count         decode     ToolError the AST JSON holds a number of modules other than one
+ast.source_mismatch      decode     ToolError the AST JSON's source contents differ from the submitted text
+ast.serialize            serialize  ToolError the pinned frontend could not serialize the AST
+internal.inconsistency   internal   ToolError an internal check failed, which is a defect in Polean

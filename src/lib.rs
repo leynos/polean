@@ -14,6 +14,7 @@
 //! runtime agrees with the model.
 
 pub mod bounded;
+pub mod frontend;
 pub mod ir;
 pub mod profile;
 pub mod source;
