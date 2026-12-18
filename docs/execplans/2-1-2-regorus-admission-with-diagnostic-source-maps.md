@@ -369,7 +369,6 @@ another. The basis for these figures is in `Context and orientation`, under
   saturated compile-admission queue; the re-run passed, and the cause was
   queueing, not a test defect.
 - [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
-- [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
 - [ ] `EP-M5` source map, span proofs, and expected spans.
 - [ ] `EP-M6` documentation and delivery closure.
 
