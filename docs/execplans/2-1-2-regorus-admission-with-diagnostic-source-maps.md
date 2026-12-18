@@ -317,7 +317,28 @@ another. The basis for these figures is in `Context and orientation`, under
   atom named in a neutral module; no dependency change; no trust boundary
   moved. Gates: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
   `make markdownlint` green on the candidate.
-- [ ] `EP-M2` Regorus adapter and closed AST decoder promoted.
+- [x] (2026-12-18) `EP-M2` complete in `3318372`: Regorus is a production
+  dependency at the unchanged `=0.13.0` pin with `default-features = false` and
+  `features = ["ast", "std"]`, `Cargo.lock` is byte-identical to `7b7e0ee`, and
+  `polean::frontend::regorus` is the only module under `src/` that names the
+  crate. `polean::frontend::parse_module` and its crate-private
+  `parse_module_with` seam are added; `src/frontend/ast/` holds the
+  `#[doc(hidden)]` decoder with `ByteSpan` node spans and a text-free
+  `Fault { code, span, basis }`; the admission, mutation, inventory, and
+  compile-fail harnesses use the production frontend. Measured against
+  `7b7e0ee`: code net 709 (limit 1,300), churn 2,615, configuration net 59
+  (limit 150), documentation net 0, 44 non-ExecPlan files (limit 140), 2 new
+  `examples/` fixtures (limit 20). Overall from `561ca1d`: code net 1,328
+  (limit 6,500), churn 3,608, configuration net 59, documentation net 176, 52
+  files, 2 new fixtures. Conformance: tuple unchanged; Regorus named only in
+  `src/frontend/regorus.rs`; decoder tables unchanged; ADR 0010 accepted; the
+  corpus has 109 entries, three added (`engine/v1-literal-body.rego`,
+  `generated/over_line_count`, `limits/nesting-depth.rego`). Gates:
+  `make check-fmt`, `make typecheck`, `make lint`, `make test` (513 passed, 44
+  skipped, doctests green), `make markdownlint`, `make design-check`, and
+  `make toolchain-smoke` (`PYTHON=` 3.14.7; 22 passed) green; `make audit`
+  reports four vulnerabilities and seven warnings unchanged from the base,
+  recorded in `Artefacts and notes`.
 - [ ] `EP-M3` recognizer and its proof promoted.
 - [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
 - [ ] `EP-M5` source map, span proofs, and expected spans.
@@ -350,6 +371,16 @@ another. The basis for these figures is in `Context and orientation`, under
   `atom.unknown` at the profile stage, which would read as `unsupported`.
   Evidence: `tests/admission/admission/mod.rs`, the `Refusal::Harness` arm.
   Impact: resolved by D11.
+- Observation: the production `PolicySource` refuses the
+  `generated/nul_in_comment` fixture at ingestion
+  (`SourceError::Nul { offset: 188 }`), before the frontend runs. Evidence:
+  `src/source/mod.rs`; `tests/admission/corpus/generated.rs`. Impact: resolved
+  by D18; the manifest row stays `recognizer.trivia.byte`.
+- Observation: Regorus enables Rego v1 parsing, including the future keywords,
+  whenever a source imports `rego.v1`, regardless of `Engine::set_rego_v0`.
+  Evidence: `regorus-0.13.0/src/parser.rs` `parse_imports` calls
+  `turn_on_rego_v1`. Impact: no profile-admitted fixture can be refused only by
+  a v0-configured engine; D19 substitutes a v1-parsed, v0-refused fixture.
 - Observation: the spike's independent lexer cross-check,
   `tests/admission/recognizer/lexer.rs`, uses `regorus::unstable`. Evidence:
   its line 18. Impact: it cannot be promoted under C6 and stays test-only (D12).
@@ -530,6 +561,31 @@ another. The basis for these figures is in `Context and orientation`, under
   `pub(super) mod spec;` in the kernel, `use super::recognize` in `spans.rs`)
   is adopted for `EP-M5`, together with widening the control script's staged
   sources to include `spans.rs`. Date/Author: 2026-12-18, implementation agent.
+- D18. Decision: `PolicySource` refuses a NUL byte at ingestion, so production
+  admission never sees one, while the `generated/nul_in_comment` manifest entry
+  stays `recognizer/trivia.byte` (D16 makes no manifest change and the closed
+  six stages and 29 codes cannot name ingestion). The corpus harness ingests
+  first; on `SourceError::Nul { offset }` it classifies the prefix before the
+  NUL through `frontend::parse_module` and the walk, runs the recognizer on the
+  full source, and records `Frontend::NotIngested { offset }` with that
+  rejection. The fixture leaves the AST mutation sweep because the production
+  parser refuses it at ingestion, and a dedicated test asserts the ingestion
+  refusal, the prefix parse divergence, and the recognizer refusal. Rationale:
+  the production pipeline fails closed before the frontend, and recording a
+  stage or code for ingestion would widen the closed vocabulary for a fixture
+  that documents the recognizer's raw-byte boundary. Date/Author: 2026-12-18,
+  implementation agent.
+- D19. Decision: the v0-sensitive corpus fixture is
+  `examples/admission/engine/v1-literal-body.rego`, which omits
+  `import rego.v1` and uses a single-literal `allow if input.action == "write"`
+  body. The production v1 frontend parses it and the walk then rejects it at
+  `profile/import.shape`, while a v0-configured engine fails to parse it. A
+  test asserts that divergence and the manifest outcome. Rationale: the profile
+  requires exactly `import rego.v1`, and Regorus turns on v1 parsing and the
+  future keywords when it reads that import regardless of `set_rego_v0`, so no
+  profile-admitted fixture can be refused as v0; the fixture still pins the
+  engine configuration to Rego v1. Date/Author: 2026-12-18, implementation
+  agent.
 
 ## Outcomes & retrospective
 
@@ -1648,6 +1704,44 @@ EP-M5 green: make verus -> the baseline count plus the new obligations, 0 errors
 Record the actual output here as each is observed; do not copy the expected
 text as evidence.
 
+Observed for `EP-M2` (2026-12-18). The plan's focused red command names
+`--lib`, but the decoder tests live in `tests/admission/ast_tests.rs`; the
+command used was
+`cargo nextest run --all-features --test admission -E
+'test(decode_fault_reports_enclosing_span)'`.
+
+- Red (seeded fault: `Ctx::within` keeps the previous enclosing span):
+  exit 100, `FAIL ast_tests::decode_fault_reports_enclosing_span`; assertion
+  message "… reports the enclosing rule span", left
+  `ByteSpan { start: 0, end: 831 }`, right `ByteSpan { start: 534, end: 658 }`
+  (`/tmp/test-epm2-red-observed-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`).
+  The fault was then reverted by restoring the original `within` body.
+- Green: exit 0, 1 passed, 81 skipped
+  (`/tmp/test-epm2-red-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`).
+- Frontend unit tests:
+  `cargo nextest run --all-features --lib -E 'test(/^frontend::/)'` -> 26
+  passed, 91 skipped
+  (`/tmp/test-lib-frontend-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`).
+- Mutation sweep and corpus snapshots:
+  `cargo nextest run --all-features --test admission -E 'not test(/^compile_fail::/)'`
+  initially reported 72 passed, 2 failed, both snapshot mismatches (the
+  observed lines are in
+  `/tmp/test-admission-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`);
+  after reviewing and accepting the two snapshots, the focused rerun passed 2
+  of 2
+  (`/tmp/test-snapshots-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`).
+- Manifest test: `cargo nextest run --all-features --test toolchain -E
+  'test(regorus_is_a_production_dependency_with_only_ast_and_std_features)'`
+  initially failed with `left: "false,"` (split on `default-features =`); after
+  the `rsplit` fix it passed. The failure transcript is
+  `/tmp/test-toolchain-manifest-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`.
+- Performance reference: the resumed `make test` run took 581 s wall
+  (`EXIT=0 ELAPSED=581s`,
+  `/tmp/test-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`);
+  the full-contract corpus test, which classifies every fixture including the
+  admitted baseline, took 0.414 s in
+  `/tmp/test-snapshots-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`.
+
 ## Validation and acceptance
 
 Done means all of the following, each observed and recorded with its command,
@@ -1832,6 +1926,23 @@ Once those are used by the classifier, witness, and tests in `EP-M3`, the
 `dead_code` findings are expected to clear; a clean Whitaker pass is not yet
 measured and is confirmed at `EP-M3`. Direct Clippy runs on the kernel and the
 decoder drafts are recorded above.
+
+EP-M2 dependency confirmation (2026-12-18): with `regorus` moved to
+`[dependencies]` in the promotion tree, `Cargo.lock` is byte-identical to
+`7b7e0ee` (`cmp`), and `cargo tree -e no-dev` lists the same 54 dependency
+name-version pairs as Q3, with the same build-script paths and the same route
+from `regorus` feature `std` to `rand` (`/tmp/cargo-tree-epm2.out`).
+`tests/toolchain/manifest.rs` asserts the exact pin, the disabled default
+features, and the `["ast", "std"]` feature list under `[dependencies]`.
+
+EP-M2 audit (2026-12-18): `make audit` reported four vulnerabilities and seven
+warnings in the locked dependencies (`Cargo.lock` is byte-identical to the
+base): `serde_json` 1.0.154, RUSTSEC-2026-0649, 2026-0650, and 2026-0659;
+`tokio` 1.54.0, RUSTSEC-2026-0384; and warnings for `basic-toml`, `rustix`,
+`pin-project-lite`, `serde`, `serde_core`, `serde_derive`, and `tokio`. They
+are unchanged from the base, which the plan permits recording in place of a
+passing audit; the transcript is
+`/tmp/audit-polean-2-1-2-regorus-admission-with-diagnostic-source-maps.out`.
 
 `EP-M0` transcripts, red and green evidence, seeded-fault observations, the
 dependency inventory, and measured sizes are added here as they are obtained.
