@@ -95,13 +95,39 @@ def located_block(obligation, kind=None):
     return f"  --> {{relative(mutated_path)}}:1:1"
 
 def neighbour_block(obligation):
-    """Point inside a function other than `obligation`."""
-    for candidate in sorted(Path.cwd().rglob("*.rs")):
-        text = candidate.read_text(encoding="utf-8")
-        for number, line in enumerate(text.splitlines(), 1):
-            match = DECLARATION.match(line)
-            if match and match.group(1) != obligation:
-                return f"  --> {{relative(candidate)}}:{{number}}:1"
+    """Point at an interior line of another function in the obligation's file."""
+    lines = mutated_path.read_text(encoding="utf-8").splitlines()
+    current = None
+    opening = None
+    for number, line in enumerate(lines, 1):
+        match = DECLARATION.match(line)
+        if match and match.group(1) != obligation:
+            current = match.group(1)
+            opening = None
+        elif current is not None and opening is None and line.strip().endswith("{{"):
+            opening = number
+        elif opening is not None and line.strip() == "}}":
+            if number > opening + 1:
+                chosen = opening + 1
+                location = f"{{relative(mutated_path)}}:{{chosen}}:1"
+                (here / "neighbour.json").write_text(
+                    json.dumps(
+                        {{
+                            "location": location,
+                            "function": current,
+                            "line_is_declaration": bool(
+                                DECLARATION.match(lines[chosen - 1])
+                            ),
+                        }}
+                    ),
+                    encoding="utf-8",
+                )
+                return f"  --> {{location}}"
+            current = None
+            opening = None
+        elif DECLARATION.match(line):
+            current = None
+            opening = None
     return f"  --> {{relative(mutated_path)}}:1:1"
 
 if mode == "baseline-failure":
@@ -387,4 +413,11 @@ def test_rejects_a_location_inside_a_neighbouring_function(
     assert result.returncode == 1, "a neighbouring rejection cannot pass a control"
     assert "no located diagnostic at" in result.stderr, (
         "the diagnostic explains that the matching record named another function"
+    )
+    chosen = json.loads((fake_tools / "neighbour.json").read_text(encoding="utf-8"))
+    assert not chosen["line_is_declaration"], (
+        "the neighbouring location is an interior line, not a declaration"
+    )
+    assert chosen["function"] in result.stderr, (
+        "the diagnostic names the function whose interior rejected the edit"
     )

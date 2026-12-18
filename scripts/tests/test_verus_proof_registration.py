@@ -255,3 +255,20 @@ def test_every_proof_input_is_covered_by_the_path_filters(event: str) -> None:
             assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (
                 f"{path} is not matched by any {event} path filter"
             )
+
+
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_the_verus_controls_modules_are_covered_by_the_path_filters(
+    event: str,
+) -> None:
+    """A change to the control script or its parser triggers the gate."""
+    patterns = path_filters(event)
+    assert patterns, f"no path filters found for {event}"
+
+    for path in (
+        "scripts/check_verus_controls.py",
+        "scripts/verus_diagnostics.py",
+    ):
+        assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (
+            f"{path} is not matched by any {event} path filter"
+        )

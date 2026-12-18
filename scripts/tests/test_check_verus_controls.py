@@ -13,6 +13,7 @@ from pathlib import Path
 
 import check_verus_controls as controls
 import pytest
+import verus_diagnostics as diagnostics_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,7 +23,7 @@ def _declaration_line(scratch: Path, obligation: str) -> str | None:
         for number, line in enumerate(
             candidate.read_text(encoding="utf-8").splitlines(), 1
         ):
-            match = controls.DECLARATION.match(line)
+            match = diagnostics_module.DECLARATION.match(line)
             if match and match.group(1) == obligation:
                 return f"{candidate.relative_to(scratch).as_posix()}:{number}:1"
     return None
@@ -224,6 +225,25 @@ def test_require_rejection_rejects_a_failure_in_another_obligation(
         )
 
 
+def test_require_rejection_reports_an_unreadable_staged_source(
+    tmp_path: Path,
+) -> None:
+    """An unreadable staged file names the read failure, not a mismatch."""
+    control = controls.CONTROLS[0]
+    scratch = tmp_path
+    evidence = " ".join(control.expects)
+    with pytest.raises(controls.ControlError, match="cannot read staged source"):
+        controls.require_rejection(
+            control,
+            completed(
+                1,
+                f"error: {evidence}\n  --> verus/absent.rs:2:9\n",
+                "verification results:: 58 verified, 1 errors\n",
+            ),
+            scratch,
+        )
+
+
 def test_require_rejection_rejects_expectations_split_across_diagnostics(
     tmp_path: Path,
 ) -> None:
@@ -261,7 +281,7 @@ def test_diagnostics_split_on_each_error_block() -> None:
         "\n"
         "verification results:: 22 verified, 4 errors\n"
     )
-    blocks = controls.diagnostics(output)
+    blocks = diagnostics_module.diagnostics(output)
     assert len(blocks) == 2, "the summary is not a diagnostic"
     assert "postcondition not satisfied" in blocks[0], "the first block keeps its kind"
     assert "verus/lemmas.rs:32:13" in blocks[0], "the first block keeps its location"
@@ -278,7 +298,7 @@ def test_diagnostics_end_an_error_before_a_standalone_warning() -> None:
         "\n"
         "verification results:: 22 verified, 1 errors\n"
     )
-    blocks = controls.diagnostics(output)
+    blocks = diagnostics_module.diagnostics(output)
     assert len(blocks) == 1, "the warning is not an error record"
     assert "verus/lemmas.rs:10:5" not in blocks[0], (
         "a warning's location must not attach to the error before it"

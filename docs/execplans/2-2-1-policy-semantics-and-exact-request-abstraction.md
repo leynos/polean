@@ -28,17 +28,19 @@ runtime correspondence. This task establishes the mathematical semantics needed
 for the first experiment, E0. It does not deliver the source-through-proof
 workflow itself.
 
-Today, Rust can ingest bounded source and construct the closed policy
-intermediate representation (IR). An IR is structured policy data rather than
-source text. Its canonical encoder is verified, but the Lean policy semantics
-and request-abstraction theorem are not implemented. Python's design checks are
-not substitutes for these proofs.
+Planning-time view: Rust ingests bounded source and constructs the closed
+policy intermediate representation (IR). An IR is structured policy data rather
+than source text. Its canonical encoder is verified; the Lean policy semantics
+and request-abstraction theorem described below were planned here, are now
+implemented in `lean/Polean/` and `verus/`, and are checked by
+`make lean-semantics` and `make verus`. Python's design checks are not
+substitutes for these proofs.
 
-After this task, the pinned Lean toolchain will check two evaluations of the
-same policy: one reading typed request fields, the other reading five Boolean
-observations. A universal theorem will establish that their answers agree for
-every policy in this model and every typed request. A separate theorem will
-connect evaluation to the declared meaning of conjunction and disjunction.
+The pinned Lean toolchain checks two evaluations of the same policy: one
+reading typed request fields, the other reading five Boolean observations. A
+universal theorem establishes that their answers agree for every policy in this
+model and every typed request. A separate theorem connects evaluation to the
+declared meaning of conjunction and disjunction.
 
 For example, the baseline administrator rule requires the same tenant, a write
 action and an administrator role. A fixed cross-tenant administrator request
@@ -46,10 +48,10 @@ must evaluate to false. Removing the tenant atom from that rule must make the
 same request evaluate to true. These are useful semantic examples, not yet a
 universal tenant-isolation certificate or a source-runtime comparison.
 
-The observable deliverable is a reproducible development check, proposed as
+The observable deliverable is a reproducible development check,
 `make lean-semantics`, with fresh Lean artefacts, exact theorem-type checks,
 axiom-dependency checks, positive examples and intentionally rejected controls.
-A separately reported `make verus` result will establish the corresponding
+A separately reported `make verus` result establishes the corresponding
 abstract specification properties. Verus does not check Lean code and its
 result must never be substituted for the Lean result.
 
@@ -1028,6 +1030,14 @@ uncompleted obligations visibly unchecked.
     (`semantics::bounded` and `semantics::report`). Logs:
     `/tmp/lean-semantics-polean-2-2-1-r16.out` and
     `/tmp/semantics-bounded-report-polean-2-2-1-r16.out`.
+  - [x] (2026-12-17) Addressed the formal review reconciliation's three
+    remaining findings in `e6efa06` and the follow-up repairs: the seven revised
+    helper docstrings now use NumPy parameter headers (`control : Control`), so
+    each names the intended parameter; numpydoc parses all 29 module docstrings
+    with no warnings and resolves those parameter names; the
+    neighbouring-function rejection case points at an interior line of another
+    function in the same staged file as the obligation; and this purpose
+    passage now records the implementation as present rather than planned.
   - [x] (2026-12-17) Addressed the completeness re-assessment's remaining
     harness and evidence findings: the runner's deadline now holds until both
     readers finish and the group is stopped on overflow, with `/bin/sh`
@@ -1064,6 +1074,58 @@ uncompleted obligations visibly unchecked.
   - [x] (2026-12-17) Updated the technical design (§5 normative table and
     implementation note), repository layout, developer and user guides,
     `docs/contents.md`, the Lean README, and ADR 0010.
+  - [x] (2026-12-17) Addressed the r16 completeness and proof assessments and
+    the Unit Architecture pre-merge finding. `SemanticsChecks.lean` now uses
+    every library theorem at its exact expected type (27 examples: 7 existing
+    plus 20 added) and guards every library and witness theorem's axioms (78
+    `#print axioms` guards, 12 new). Lean controls are credited only when one
+    error record both locates `Control::source` and contains every expected
+    substring; synthetic rejection tests live in `controls_tests.rs`. The
+    Verus diagnostics parser and source-location resolution now live in
+    `scripts/verus_diagnostics.py`; an unreadable staged source raises
+    `ControlError` naming the read failure. `report.rs` separates
+    classification (`Classification` with rejection and artefact state) from
+    diagnostic text, and `Rejection::Overflowed` names stream-cap overflow.
+    The observation properties run under a fixed ChaCha seed, 256 cases and a
+    direct regression path, log the effective configuration, and are covered
+    by a configuration-text test. The README no longer claims the Lean
+    development is absent. Both `pull_request` and `push` path filters in
+    `.github/workflows/proofs.yml` now name `scripts/verus_diagnostics.py`,
+    and `test_verus_proof_registration.py` requires the control script and
+    its diagnostics module to be covered, so changes to either trigger the
+    proofs workflow.
+  - [x] (2026-12-18) Verified the r17 repair tree: `make lean-semantics
+    PYTHON=python3.14` selected 8 tests and reported 8 passed, 0 failed
+    (`/tmp/lean-semantics-polean-2-2-1-r17.out`); a direct probe with the
+    pinned Lake and Lean built `Polean` and compiled `SemanticsChecks.lean`
+    with empty streams and exit 0 (`/tmp/probe-checks-r17.out`); `cargo test
+    --locked --all-features --test toolchain -- semantics::` reported 41
+    passed, 0 failed, 8 ignored (`/tmp/semantics-tests-polean-2-2-1-r17.out`);
+    the observation tests with `--nocapture` reported 16 passed and logged
+    the fixed ChaCha configuration three times
+    (`/tmp/semantics-observation-polean-2-2-1-r17.out`); `make verus-controls
+    PYTHON=python3.14` rejected all 32 controls at their declared obligations
+    (`/tmp/verus-controls-polean-2-2-1-r17.out`); `uv run --python 3.14
+    --with pytest==9.1.1 python -m pytest scripts/tests` passed 233 tests
+    (`/tmp/test-scripts-polean-2-2-1-r17c.out`); and numpydoc parsed 29
+    callables in the control modules with zero warnings
+    (`/tmp/numpydoc-polean-2-2-1-r17.out`).
+  - [x] (2026-12-18) The final r17 tree passed the full local gate chain in
+    order: `make check-fmt`, `make markdownlint`, `make design-check`,
+    `make typecheck`, `make lint` (interrogate 428/428, Whitaker, yamllint,
+    actionlint, `cargo doc`, Clippy), `make test` (warmup 1 passed; timed run
+    524 passed, 52 skipped; doctests passed), `make toolchain-smoke
+    PYTHON=python3.14` (30 passed, 0 failed), and `make verus PYTHON=python3.14`
+    (the proofs, all 32 negative controls rejected, and five `--no-cheating`
+    runs with 0 errors). Logs:
+    `/tmp/{check-fmt,markdownlint}-polean-2-2-1-r17g.out` (the final
+    documentation edit re-ran both), `/tmp/design-check-polean-2-2-1-r17e.out`,
+    `/tmp/{typecheck,lint,test,toolchain-smoke,verus}-polean-2-2-1-r17f.out`.
+    The first r17e lint run failed Clippy on `ChaCha` in a doc comment; the
+    tree also encodes the seed with `write!` rather than
+    `push_str(&format!(...))`, uses `or_else` in `report.rs`, makes the
+    `control` test helper `const fn`, and removes a shadowed binding in
+    `location_path`.
 
 ## Surprises & discoveries
 

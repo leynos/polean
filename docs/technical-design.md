@@ -335,9 +335,10 @@ at Rust ingress, which stays at sixteen.
 `examples/semantics/lean/` holds the fixed fixtures and checks.
 `make lean-semantics` builds the `Polean` library in a fresh directory and runs
 the checks with the pinned `lean`, accepting a check only when it exits zero
-and writes nothing. Fixed `#guard_msgs` guard the transitive axioms of the root
-and witness theorems. `verus/policy_semantics.rs` is a separate specification
-companion, described in
+and writes nothing. Fixed `#guard_msgs` guard the transitive axioms of every
+library theorem and each witness theorem, and each library theorem also has an
+explicit use at its expected type. `verus/policy_semantics.rs` is a separate
+specification companion, described in
 [ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md); it
 corroborates the contract and neither verifies Lean nor is accepted by it. No
 cross-language correspondence theorem is proved.

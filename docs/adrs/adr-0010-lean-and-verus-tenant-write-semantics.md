@@ -101,8 +101,8 @@ compiles the fixed fixtures and checks with the absolute pinned `lean` and an
 explicit fresh import path. A check counts only when it exits zero and writes
 nothing to either stream; an overflow, an unexpected byte, a missing artefact
 or a zero selected test is a failure. Fixed `#guard_msgs` guards pin the
-transitive axioms of the root and witness theorems, which are a subset of
-`propext` and `Quot.sound`.
+transitive axioms of every library theorem and each witness theorem, which are
+a subset of `propext` and `Quot.sound`.
 
 ## Consequences
 

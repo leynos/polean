@@ -66,6 +66,113 @@ example : ∀ (policy : Policy) (request : Request),
       PolicyHolds (fun atom => FactAtomHolds atom (alpha request)) policy) :=
   declarative_abstraction_preserves
 
+/-! ## Remaining library theorem types
+
+The rest of the library's theorem inventory, each used at its exact expected
+type as well as guarded below, so a weakened or restated declaration cannot
+pass on its axiom guard alone. -/
+
+/-- Rule non-emptiness, at its exact type. -/
+example : ∀ (rule : Rule), rule.atoms ≠ [] :=
+  Rule.atoms_ne_nil
+
+/-- Positive rule-body length, at its exact type. -/
+example : ∀ (rule : Rule), 0 < rule.atoms.length :=
+  Rule.atoms_length_pos
+
+/-- String equality, at its exact type. -/
+example : ∀ (left right : String), (left == right) = true ↔ left = right :=
+  string_beq_eq_true
+
+/-- The fact-side atom correspondence, at its exact type. -/
+example : ∀ (atom : Atom) (facts : Facts),
+    (factAtom atom facts = true ↔ FactAtomHolds atom facts) :=
+  factAtom_eq_true_iff
+
+/-- Rule-fold correspondence, at its exact type. -/
+example : ∀ (P : Atom → Bool) (rule : Rule),
+    (evalRule P rule = true ↔ ∀ atom ∈ rule.atoms, P atom = true) :=
+  evalRule_eq_true_iff
+
+/-- Policy-fold correspondence, at its exact type. -/
+example : ∀ (P : Atom → Bool) (policy : Policy),
+    (evalPolicy P policy = true ↔
+      ∃ rule ∈ policy.rules, ∀ atom ∈ rule.atoms, P atom = true) :=
+  evalPolicy_eq_true_iff
+
+/-- Policy-fold falsehood, at its exact type. -/
+example : ∀ (P : Atom → Bool) (policy : Policy),
+    (evalPolicy P policy = false ↔
+      ¬ ∃ rule ∈ policy.rules, ∀ atom ∈ rule.atoms, P atom = true) :=
+  evalPolicy_eq_false_iff
+
+/-- Request-side locked/unlocked exclusivity, at its exact type. -/
+example : ∀ (request : Request),
+    ¬ (RequestAtomHolds .locked request ∧ RequestAtomHolds .unlocked request) :=
+  requestAtom_locked_unlocked_exclusive
+
+/-- Fact-side locked/unlocked exclusivity, at its exact type. -/
+example : ∀ (facts : Facts),
+    ¬ (FactAtomHolds .locked facts ∧ FactAtomHolds .unlocked facts) :=
+  factAtom_locked_unlocked_exclusive
+
+/-- Contradictory bodies are denied, at its exact type. -/
+example : ∀ (rule : Rule) (request : Request),
+    Atom.locked ∈ rule.atoms → Atom.unlocked ∈ rule.atoms →
+      evalRequest ⟨[rule]⟩ request = false :=
+  evalRequest_locked_unlocked_denied
+
+/-- The abstraction preserves the locked observation, at its exact type. -/
+example : ∀ (request : Request), (alpha request).locked = request.resource.locked :=
+  alpha_locked
+
+/-- Request and fact atom evaluation agree pointwise, at their exact type. -/
+example : ∀ (atom : Atom) (request : Request),
+    requestAtom atom request = factAtom atom (alpha request) :=
+  requestAtom_eq_factAtom_alpha
+
+/-- Declarative atom meanings agree across the abstraction, at their exact type. -/
+example : ∀ (atom : Atom) (request : Request),
+    (RequestAtomHolds atom request ↔ FactAtomHolds atom (alpha request)) :=
+  requestAtomHolds_iff_factAtomHolds_alpha
+
+/-- `List.all` respects pointwise equality, at its exact type. -/
+example : ∀ (atoms : List Atom) (left right : Atom → Bool),
+    (∀ atom, left atom = right atom) → atoms.all left = atoms.all right :=
+  list_all_congr
+
+/-- `List.any` respects pointwise equality, at its exact type. -/
+example : ∀ (rules : List Rule) (left right : Rule → Bool),
+    (∀ rule, left rule = right rule) → rules.any left = rules.any right :=
+  list_any_congr
+
+/-- Rule evaluation is invariant under the abstraction, at its exact type. -/
+example : ∀ (rule : Rule) (request : Request),
+    evalRule (fun atom => requestAtom atom request) rule =
+      evalRule (fun atom => factAtom atom (alpha request)) rule :=
+  evalRule_alpha
+
+/-- Policy evaluation is invariant under the abstraction, at its exact type. -/
+example : ∀ (policy : Policy) (request : Request),
+    evalPolicy (fun atom => requestAtom atom request) policy =
+      evalPolicy (fun atom => factAtom atom (alpha request)) policy :=
+  evalPolicy_alpha
+
+/-- Rule-list permutation invariance, at its exact type. -/
+example : ∀ (P : Atom → Bool) (left right : List Rule),
+    left.Perm right → left.any (evalRule P) = right.any (evalRule P) :=
+  evalPolicy_rules_perm
+
+/-- Atom-list permutation invariance, at its exact type. -/
+example : ∀ (P : Atom → Bool) (left right : List Atom),
+    left.Perm right → left.all P = right.all P :=
+  evalRule_atoms_perm
+
+/-- Policy rule-list permutation invariance, at its exact type. -/
+example : ∀ (policy : Policy) (rules : List Rule) (request : Request),
+    policy.rules.Perm rules → evalRequest policy request = evalRequest ⟨rules⟩ request :=
+  evalRequest_rules_perm
+
 /-! ## Policy decisions -/
 
 /-- The baseline allows a same-tenant administrator write of a locked resource. -/
@@ -361,6 +468,54 @@ here depends on `Classical.choice`, and nothing outside `propext` and
 /-- info: 'Polean.TenantWrite.Rule.atoms_length_pos' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms Rule.atoms_length_pos
+
+/-- info: 'Polean.TenantWrite.Rule.atoms_ne_nil' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Rule.atoms_ne_nil
+
+/-- info: 'Polean.TenantWrite.string_beq_eq_true' does not depend on any axioms -/
+#guard_msgs in
+#print axioms string_beq_eq_true
+
+/-- info: 'Polean.TenantWrite.requestAtom_eq_true_iff' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms requestAtom_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.factAtom_eq_true_iff' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms factAtom_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.evalRule_eq_true_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalRule_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.evalPolicy_eq_true_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms evalPolicy_eq_true_iff
+
+/-- info: 'Polean.TenantWrite.alpha_locked' does not depend on any axioms -/
+#guard_msgs in
+#print axioms alpha_locked
+
+/-- info: 'Polean.TenantWrite.list_all_congr' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms list_all_congr
+
+/-- info: 'Polean.TenantWrite.list_any_congr' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms list_any_congr
+
+/-- info: 'Polean.TenantWrite.evalRule_alpha' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalRule_alpha
+
+/-- info: 'Polean.TenantWrite.evalPolicy_alpha' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalPolicy_alpha
+
+/-- info: 'Polean.TenantWrite.evalPolicy_rules_perm' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms evalPolicy_rules_perm
 
 /-- info: 'Polean.TenantWrite.Checks.baseline_allows_admin_locked' does not depend on any axioms -/
 #guard_msgs in

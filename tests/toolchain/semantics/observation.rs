@@ -20,6 +20,8 @@ pub enum Rejection {
     StdoutNotEmpty,
     /// The process wrote to standard error.
     StderrNotEmpty,
+    /// A stream exceeded its cap, so its bytes were not observed in full.
+    Overflowed,
 }
 
 impl Rejection {
@@ -30,6 +32,7 @@ impl Rejection {
             Self::Failed => "non-zero exit",
             Self::StdoutNotEmpty => "non-empty stdout",
             Self::StderrNotEmpty => "non-empty stderr",
+            Self::Overflowed => "stream cap overflow",
         }
     }
 }

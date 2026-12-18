@@ -62,6 +62,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from verus_diagnostics import (
+    ControlError,
+    diagnostics,
+    enclosing_function,
+    explain_unattributed,
+    located,
+)
+
 #: Runs the verifier on a staged proof tree and returns its completed process.
 Runner = Callable[[Path, Path, Path, Path], subprocess.CompletedProcess[str]]
 
@@ -84,9 +92,6 @@ ERROR = re.compile(r"^error", re.MULTILINE)
 #: credited to the first error rather than the obligation it targets. Twenty is
 #: comfortably above the two to sixteen errors a control produces here.
 MULTIPLE_ERRORS = 20
-
-#: The location line of one diagnostic, as in `--> verus/lemmas.rs:32:13`.
-LOCATION = re.compile(r"^\s*-->\s*(\S+)$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -795,10 +800,6 @@ CONTROLS: tuple[Control, ...] = (
 )
 
 
-class ControlError(Exception):
-    """A control could not be applied or did not fail as required."""
-
-
 def pinned_version(root: Path) -> str:
     """The pinned Verus version, read from the pin file."""
     try:
@@ -824,7 +825,7 @@ def control_edits(control: Control) -> tuple[Edit, ...]:
 
     Parameters
     ----------
-    control:
+    control : Control
         The control whose edits are collected.
 
     Returns
@@ -851,9 +852,9 @@ def apply_control(root: Path, control: Control) -> str:
 
     Parameters
     ----------
-    root:
+    root : Path
         The directory holding the source or staged proof tree.
-    control:
+    control : Control
         The control whose edits are applied.
 
     Returns
@@ -938,107 +939,6 @@ def require_baseline(control_run: subprocess.CompletedProcess[str]) -> None:
         )
 
 
-DIAGNOSTIC = re.compile(r"^(?:error|warning|note|help):")
-
-
-def diagnostics(output: str) -> list[str]:
-    """Split Verus's output into its individual error records.
-
-    Verus prints one top-level diagnostic per failing obligation or note, each
-    beginning with a line that starts ``error:``, ``warning:``, ``note:`` or
-    ``help:``. Every such line begins a new record, and the lines that follow,
-    including indented notes and source labels, belong to that record. Only
-    ``error:`` records are returned: a standalone warning or note can carry its
-    own source location, and crediting a control to it would attribute a
-    failure to an obligation no error named.
-
-    Parameters
-    ----------
-    output:
-        The combined standard output and standard error of one Verus run.
-
-    Returns
-    -------
-    list[str]
-        The ``error:`` records, each with its own kind, location and quoted
-        expression; empty when the run reported no error.
-    """
-    records: list[str] = []
-    for line in output.splitlines(keepends=True):
-        if DIAGNOSTIC.match(line):
-            records.append(line)
-        elif records:
-            records[-1] += line
-    return [
-        record for record in records if record.strip() and record.startswith("error:")
-    ]
-
-
-def located(block: str) -> str | None:
-    """The source location a diagnostic names, or ``None`` if it names none.
-
-    Parameters
-    ----------
-    block:
-        One diagnostic record, as produced by :func:`diagnostics`.
-
-    Returns
-    -------
-    str | None
-        The first ``-->`` location in the record, as ``path:line:column``, or
-        ``None`` when the record carries no location line.
-    """
-    location = LOCATION.search(block)
-    return location.group(1) if location else None
-
-
-DECLARATION = re.compile(
-    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"
-    r"(?:(?:proof|spec|open\s+spec)\s+)?fn\s+(\w+)"
-)
-
-
-def enclosing_function(scratch: Path, location: str) -> str | None:
-    """The name of the function whose declaration encloses ``location``.
-
-    A Verus diagnostic points at the failing obligation's ensures clause or
-    assertion inside some function, so the nearest preceding ``fn`` declaration
-    in that staged file names the obligation that failed. The file is read from
-    the scratch copy, which is what Verus checked.
-
-    Parameters
-    ----------
-    scratch:
-        The staged proof tree root Verus checked.
-    location:
-        A ``path:line:column`` location as reported by :func:`located`.
-
-    Returns
-    -------
-    str | None
-        The enclosing function's name, or ``None`` when the location is
-        malformed, the staged file cannot be read, or no declaration precedes
-        the location.
-    """
-    parts = location.rsplit(":", 2)
-    if len(parts) != 3:
-        return None
-    path_text, line_text, _column = parts
-    try:
-        line_number = int(line_text)
-        source = (scratch / path_text).read_text(encoding="utf-8")
-    except (ValueError, OSError):
-        return None
-    enclosing = None
-    for number, text in enumerate(source.splitlines(), 1):
-        declaration = DECLARATION.match(text)
-        if declaration:
-            enclosing = declaration.group(1)
-        if number >= line_number:
-            break
-    return enclosing
-
-
 def require_rejection(
     control: Control,
     control_run: subprocess.CompletedProcess[str],
@@ -1057,11 +957,11 @@ def require_rejection(
 
     Parameters
     ----------
-    control:
+    control : Control
         The control that was applied.
-    control_run:
+    control_run : subprocess.CompletedProcess[str]
         The completed Verus process for the edited staged tree.
-    scratch:
+    scratch : Path
         The staged tree root the process checked, read to resolve locations.
 
     Returns
@@ -1105,51 +1005,6 @@ def require_rejection(
         )
     (_block, where, obligation) = attributed[0]
     return " + ".join(control.expects) + f" at {where} in {obligation}"
-
-
-def explain_unattributed(
-    control: Control,
-    output: str,
-    located_blocks: list[str],
-    scratch: Path,
-) -> str:
-    """Explain why no located block attributed the control to its obligation.
-
-    Parameters
-    ----------
-    control:
-        The control that was not attributed.
-    output:
-        The combined Verus output for the run.
-    located_blocks:
-        The located ``error:`` records found in ``output``.
-    scratch:
-        The staged tree root, used to resolve a record's location.
-
-    Returns
-    -------
-    str
-        A diagnostic naming the missing expectations, the absence of a
-        location, or the functions that the matching records did name.
-    """
-    missing = [expected for expected in control.expects if expected not in output]
-    if missing:
-        return f"the output lacks {', '.join(repr(item) for item in missing)}"
-    if not located_blocks:
-        return "no diagnostic named a source location"
-    observed = sorted(
-        {
-            name
-            for block in located_blocks
-            if all(item in block for item in control.expects)
-            for name in [enclosing_function(scratch, located(block) or "")]
-            if name is not None
-        }
-    )
-    return (
-        f"no located diagnostic at {control.obligation!r} contains them all "
-        f"(the matching diagnostics named {observed or 'no function'})"
-    )
 
 
 RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')

@@ -10,7 +10,7 @@ use std::path::Path;
 
 use rstest::rstest;
 
-use super::{absence_note, classify_compile};
+use super::{Classification, absence_note, classify_compile};
 use crate::semantics::{bounded::Bounded, observation::Rejection};
 
 /// One bounded outcome with the given streams, exit status and cap state.
@@ -48,11 +48,11 @@ fn outcome(success: bool, stdout: &[u8], stderr: &[u8], overflowed: bool) -> Bou
 )]
 #[case::overflowed(
     (true, b"" as &[u8], b"" as &[u8], true, true),
-    Err(Rejection::StdoutNotEmpty)
+    Err(Rejection::Overflowed)
 )]
 #[case::overflowed_absent(
     (true, b"" as &[u8], b"" as &[u8], true, false),
-    Err(Rejection::StdoutNotEmpty)
+    Err(Rejection::Overflowed)
 )]
 fn the_compile_matrix(
     #[case] row: (bool, &[u8], &[u8], bool, bool),
@@ -60,8 +60,20 @@ fn the_compile_matrix(
 ) {
     let (success, stdout, stderr, overflowed, artefact) = row;
     assert_eq!(
-        classify_compile(&outcome(success, stdout, stderr, overflowed), artefact),
+        classify_compile(&outcome(success, stdout, stderr, overflowed), artefact).outcome(),
         expected
+    );
+}
+
+/// Classification reports the artefact state alongside the rejection.
+#[test]
+fn a_missing_artefact_is_reported_alongside_the_rejection() {
+    assert_eq!(
+        classify_compile(&outcome(true, &[], &[], false), false),
+        Classification {
+            rejection: Some(Rejection::Failed),
+            artefact_present: false,
+        }
     );
 }
 
@@ -70,8 +82,8 @@ fn the_compile_matrix(
 #[test]
 fn an_overflow_outranks_a_clean_exit() {
     assert_eq!(
-        classify_compile(&outcome(true, &[], &[], true), true),
-        Err(Rejection::StdoutNotEmpty)
+        classify_compile(&outcome(true, &[], &[], true), true).outcome(),
+        Err(Rejection::Overflowed)
     );
 }
 
