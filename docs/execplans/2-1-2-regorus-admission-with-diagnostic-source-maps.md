@@ -305,7 +305,9 @@ another. The basis for these figures is in `Context and orientation`, under
   `docs/references.md`, and asked for an audit workflow (D14, D15). The owner
   also said not to start implementation yet.
 - [x] (2026-12-17) Plan approved by the user; implementation authorized.
-- [ ] `EP-M0` feasibility probe recorded.
+- [x] (2026-12-18) `EP-M0` feasibility probe recorded: Q1 final lines and
+  D16, Q2 span comparison (7 agree, 14 differ), Q3 dependency inventory and go,
+  Q4 proof-root and control-script wiring. Probe file and scratch copy removed.
 - [ ] `EP-M1` span and diagnostic vocabulary; ADR 0010 written.
 - [ ] `EP-M2` Regorus adapter and closed AST decoder promoted.
 - [ ] `EP-M3` recognizer and its proof promoted.
@@ -497,6 +499,29 @@ another. The basis for these figures is in `Context and orientation`, under
   on attacker-chosen bytes (R5); a weekly run catches an advisory published
   after the last change to the lock file. A `deny.toml` stays out of scope.
   Date/Author: 2026-12-17, the owner; recorded by the planning agent.
+- D16. Decision: the static strings C4 permits are the two whole final lines
+  `"error: invalid number"` and
+  `"error: invalid number. serde_json cannot parse number: out of range"`,
+  compared by equality against the message's final line. Malformed numbers whose
+  `serde_json` message carries a source-derived column (`1e`, `1e+`) map to
+  `parse.syntax`; the line-count and nesting-depth lines are syntax refusals
+  too. No manifest entry changes: the one `parse.number` fixture,
+  `limits/number-overflow.rego`, ends with the out-of-range line and every
+  other parse-rejected entry ends with a syntax line. Rationale: `EP-M0` Q1
+  showed that neither static line contains source text or a file name, and that
+  a whole-line equality lets no keyword or number in the source steer the
+  choice. The EOF lines embed a column equal to the token length plus one, so
+  they cannot be static; failing closed to `parse.syntax` still rejects the
+  source. Date/Author: 2026-12-18, implementation agent, from `EP-M0` Q1.
+- D17. Decision: proceed from `EP-M0` Q3 and Q4 (go). The lock file gains no
+  crate when `regorus` moves to `[dependencies]`; the moved kernel keeps the
+  admission root's verified count (89 without the Q4 probes, 91 with them) and
+  all 27 controls reject; every Clippy and Whitaker finding can be cleared
+  under C11 by `use`, visibility, and doc edits alone. The Q4 wiring
+  (`#[path] mod kernel;` and `mod spans;` at the proof root,
+  `pub(super) mod spec;` in the kernel, `use super::recognize` in `spans.rs`)
+  is adopted for `EP-M5`, together with widening the control script's staged
+  sources to include `spans.rs`. Date/Author: 2026-12-18, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1691,6 +1716,114 @@ and testing. Their findings and the response to each are summarized in
 "insertion point" span kind for absent constructs (the whole source is simpler
 and honest); and moving every test harness in-crate (the harnesses need
 `regorus::unstable`, which C6 keeps out of `src/`).
+
+`EP-M0` probe (2026-12-18). The probe test `tests/admission/probe_2_1_2.rs` and
+the scratch copy `target/probe-2-1-2/` were both deleted when the milestone
+closed. Transcripts: `/tmp/probe2-m0-*.out` (Q1 and Q2),
+`/tmp/q3-cargo-tree.out`, `/tmp/q3-v0probe.out`, `/tmp/q3-clippy2.out`,
+`/tmp/q3-clippy3.out`, `/tmp/q3-clippy5.out`, `/tmp/q3-make-verus.out`,
+`/tmp/q3-controls.out`, `/tmp/q3-whitaker.out`, `/tmp/q3-whitaker2.out`,
+`/tmp/q4-verus.out`, `/tmp/q4b-verus.out`, `/tmp/base-admission-verus.out`.
+
+Q1: the final line (`message.lines().last()`) of each pinned-frontend refusal,
+printed with `{:?}`:
+
+| Fixture or probe                                              | Final line                                                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `generated/bare_carriage_return`                              | `error: \r must be followed by \n`                                                                    |
+| `generated/leading_bom`                                       | `error: invalid character`                                                                            |
+| `generated/over_long_line`                                    | `error: line exceeds maximum column width of 1024`                                                    |
+| `import/after-rule.rego`                                      | ``error: unexpected keyword `import` ``                                                               |
+| `limits/number-overflow.rego`                                 | `error: invalid number. serde_json cannot parse number: out of range`                                 |
+| `module/empty.rego`, `package/missing.rego`                   | ``error: expecting `package` Missing package declaration.``                                           |
+| `module/target-after-rules.rego`                              | `error: __target__ must be defined before any rules`                                                  |
+| `module/two-packages.rego`                                    | ``error: unexpected keyword `package` ``                                                              |
+| `unreachable/v0-body.rego`, `unreachable/v0-partial-set.rego` | ``error: `if` keyword is required before rule body``                                                  |
+| line-count probe (`"\n".repeat(20_001)`)                      | `fixture.rego exceeds maximum allowed line count 20000`                                               |
+| nesting probe (33 parentheses around `input.action`)          | `error: expression nesting too deep (>32)`                                                            |
+| number probe `1e`                                             | `error: invalid number. serde_json cannot parse number: EOF while parsing a value at line 1 column 2` |
+| number probe `1e+`                                            | the same text with `column 3`                                                                         |
+| number probes `1.`, `01`, `0x10`                              | `error: invalid number`                                                                               |
+| number probe `1e400`                                          | `error: invalid number. serde_json cannot parse number: out of range`                                 |
+
+The line-count line names the file (`fixture.rego` here; production registers
+`policy.rego`, a Polean constant, so the production line is static too). The two
+`serde_json` EOF lines carry a column derived from the length of the number
+token, so no finite static list covers them. No final line contains source text.
+
+Q2: `Q2 admitted entries: agree=7 differ=14`. Every difference is a comparison
+whose right-hand operand is a string literal: the AST `Compare` span ends one
+byte before the recognizer span, which includes the literal's closing quote.
+Comparisons against `true`, `false`, or a reference agree. The largest example
+is `examples/admission/limits/body-max.rego`: every `input.action == "write"`
+and `input.subject.role == "admin"` ends one byte early in the AST. No decision
+depends on this; D6 reports walk rejections from decoder spans and D7 builds
+admitted source maps from recognizer offsets.
+
+Q3: moving `regorus` to `[dependencies]` in the scratch copy left `Cargo.lock`
+byte-identical (`cmp` succeeded). `cargo tree -e no-dev -e features` lists 54
+name-version pairs: anyhow 1.0.104, autocfg 1.5.1, cc 1.9.0, cfg-if 1.0.5,
+chacha20 0.10.2, convert_case 0.4.0, cpufeatures 0.3.1, equivalent 1.0.3,
+find-msvc-tools 0.1.15, getrandom 0.4.3, hashbrown 0.17.1, indexmap 2.14.2,
+itoa 1.0.18, lazy_static 1.5.1, libc 0.2.191, lock_api 0.4.14, memchr 2.8.3,
+msvc_spectre_libs 0.2.1, msvc_spectre_libs_build 0.1.1, num-bigint 0.5.1,
+num-integer 0.1.47, num-traits 0.2.19, ohno 0.5.2, ohno_macros 0.5.2,
+ohno_macros_impl 0.5.2, parking_lot 0.12.5, parking_lot_core 0.9.12,
+proc-macro2 1.0.107, quote 1.0.47, rand 0.10.3, rand_core 0.10.1, regorus
+0.13.0, scopeguard 1.2.0, serde 1.0.229, serde_core 1.0.229, serde_derive
+1.0.229, serde_json 1.0.154, shlex 2.0.1, smallvec 1.16.3, spin 0.12.3, syn
+2.0.119, syn 3.0.9, synstructure 0.13.2, thiserror 2.0.21, thiserror-impl
+2.0.21, typeid 1.0.3, unicode-ident 1.0.27, verus_builtin,
+verus_builtin_macros, verus_prettyplease, verus_state_machines_macros,
+verus_syn, vstd (all 0.0.0-2026-09-06-0133), and zmij 1.0.23. Build scripts:
+`regorus` has `build.rs` with a build-dependency on `anyhow`; `num-traits` has
+`autocfg`; `msvc_spectre_libs` has `msvc_spectre_libs_build`, which reaches
+`cc`, `find-msvc-tools`, `shlex`, and `ohno`; `vstd` has `anyhow` as a
+build-dependency. `rand` is reached by `regorus` feature `std` enabling
+`regorus` feature `rand`, which enables `rand` features `thread_rng`, `std`,
+`std_rng`, and `sys_rng`. The kernel's ungated specification modules compile in
+the library target (`cargo check --lib --all-features` exit 0). Clippy on the
+scratch moved trees, by lint: with the kernel's public functions re-exported,
+`missing_errors_doc` once (`kernel/baseline.rs` `baseline_is_recognised`),
+`must_use_candidate` five times (`scan.rs` `byte_at`, `is_body_byte`,
+`matches_at`; `mod.rs` `has_metadata`, `comment_body`), `wildcard_imports`
+three times (`trivia.rs` and `mod.rs` twice), and `doc_markdown` once in
+`span.rs` (fixed in the draft). With `mod kernel;` private and only `METADATA`,
+`has_metadata`, and `recognize` re-exported, the `must_use_candidate` findings
+for non-exported items disappear and the remaining findings are `dead_code` on
+the classifier's helpers (used only when the classifier is present), the same
+three `wildcard_imports`, and `must_use_candidate` on `has_metadata`. Verus on
+the scratch proof root with the kernel moved to
+`src/frontend/recognizer/kernel/`: admission 91, audit settlement 64, boundary
+capture 29, policy canonical 106, all 0 errors; the 91 includes the two Q4
+probe functions. The base tree's admission root verifies 89. All 27 existing
+negative controls are rejected. Clippy on the new decoder drafts (EP-M2
+preparation) is clean apart from the kernel findings above. Decision: go.
+
+Q4: the working arrangement in the scratch copy was: the proof root
+`verus/admission_recognizer.rs` declares
+`#[path = "../src/frontend/recognizer/kernel/mod.rs"] mod kernel;` and
+`#[path = "../src/frontend/recognizer/spans.rs"] mod spans;` with
+`use kernel::recognize;` at the root, so `spans.rs` reaches the kernel as
+`super::recognize`; inside `kernel/mod.rs`, `#[path] pub(super) mod spec;`
+makes the specification visible to the sibling `spans.rs`, which imports it
+under `#[cfg(verus_keep_ghost)] use super::kernel::spec::*;` and proves a
+function whose `ensures` mentions `decomposes_at` and calls `recognize`. The
+proof verified 90 with one probe function and 91 with two. Finding: the
+negative-control script stages only `ProofTree.sources`, so with `spans.rs`
+outside `kernel/` the unmodified staged proof fails to find it; `EP-M5` must
+widen `ADMISSION.sources` to `src/frontend/recognizer` (or add `spans.rs`), as
+the plan already requires. Building the kernel from the scratch copy with its
+proof root and staging re-pointed rejects all 27 controls
+(`/tmp/q3-controls.out`).
+
+Q3 Whitaker: the scratch-copy run reported only `dead_code` on `comment_body`,
+`is_line_end_unchecked`, `is_body_byte_unchecked`, and
+`baseline_is_recognised`, because the scratch module did not call them yet.
+Once those are used by the classifier, witness, and tests in `EP-M3`, the
+`dead_code` findings are expected to clear; a clean Whitaker pass is not yet
+measured and is confirmed at `EP-M3`. Direct Clippy runs on the kernel and the
+decoder drafts are recorded above.
 
 `EP-M0` transcripts, red and green evidence, seeded-fault observations, the
 dependency inventory, and measured sizes are added here as they are obtained.
