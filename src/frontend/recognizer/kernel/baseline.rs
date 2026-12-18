@@ -6,8 +6,8 @@
 //! baseline's own bytes, tokens, and flags, `recognize` returns exactly the
 //! baseline's offsets.
 //!
-//! This module is compiled twice, as test code by Cargo and for the proof by
-//! Verus, exactly as its parent is.
+//! This module is compiled by Cargo as library code and checked by Verus,
+//! exactly as its parent is.
 
 use vstd::prelude::*;
 
@@ -33,6 +33,11 @@ verus! {
 /// The canonical decomposition `ws_canonical_t` is established for the
 /// baseline by `lemma_baseline_is_canonical`, and transferred to these slices
 /// by `lemma_ws_canonical_t_to_slices`.
+///
+/// # Errors
+///
+/// The postcondition proves the call succeeds for the baseline's inputs; the
+/// error arm exists only because `recognize` returns a `Result`.
 pub fn baseline_is_recognised(
     src: &[u8],
     toks: &[&[u8]],

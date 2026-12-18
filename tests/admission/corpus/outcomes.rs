@@ -6,7 +6,10 @@
 //! more: the witness confirms the recognizer's offsets independently (O4), and
 //! the pinned lexer confirms the canonical tokens (O7).
 
-use polean::source::{PolicySource, SourceError};
+use polean::{
+    frontend::recognizer::confirm,
+    source::{PolicySource, SourceError},
+};
 
 use crate::{
     admission::{self, Classification, Comparison, Decision, Frontend, Rejection},
@@ -79,7 +82,7 @@ impl Checker<'_> {
                 return;
             }
         };
-        if let Err(detail) = recognizer::confirm(
+        if let Err(detail) = confirm(
             source.as_bytes(),
             &tokens.bytes(),
             &tokens.needs_newline,

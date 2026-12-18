@@ -18,7 +18,7 @@ name: Proofs
     paths:
       - 'verus/**'
       # The proofs verify these production bodies through `#[path]`.
-      - 'tests/admission/recognizer/kernel/**'
+      - 'src/frontend/recognizer/**'
       - 'src/ir/model/**'
       - 'tests/toolchain/audit/settlement/decision/**'
       - 'tests/toolchain/boundary/capture/**'
@@ -33,7 +33,7 @@ name: Proofs
     paths:
       - 'verus/**'
       # The proofs verify these production bodies through `#[path]`.
-      - 'tests/admission/recognizer/kernel/**'
+      - 'src/frontend/recognizer/**'
       - 'src/ir/model/**'
       - 'tests/toolchain/audit/settlement/decision/**'
       - 'tests/toolchain/boundary/capture/**'

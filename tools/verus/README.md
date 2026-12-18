@@ -20,8 +20,8 @@ its sensitivity to defects are produced by one command.
 There are four proof roots, and `make verus` runs all four before the controls.
 
 `verus/admission_recognizer.rs` is the admission root. It pulls in
-`tests/admission/recognizer/kernel/mod.rs` with `#[path]`, so the same source
-is compiled by Cargo as test code and verified by Verus. The proof establishes
+`src/frontend/recognizer/kernel/mod.rs` with `#[path]`, so the same source is
+compiled by Cargo as library code and verified by Verus. The proof establishes
 that an `Ok` from the kernel decomposes the source into the rendered tokens
 with permitted trivia between them, and that the accepted source honours the
 flag list's line-feed demands.
