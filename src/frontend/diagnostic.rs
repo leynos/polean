@@ -338,13 +338,6 @@ pub struct Rejection {
 
 impl Rejection {
     /// Build a rejection from its code, span, and basis.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the frontend pipeline constructs rejections from EP-M2"
-        )
-    )]
     #[must_use]
     pub(crate) const fn new(code: ReasonCode, span: ByteSpan, basis: SpanBasis) -> Self {
         Self { code, span, basis }

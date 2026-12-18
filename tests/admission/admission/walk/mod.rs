@@ -24,12 +24,13 @@ use body::{
     check_with,
     collect_atoms,
 };
+use polean::frontend::{
+    ast::{AssignOp, Body, Expr, ExprKind, Head, Member, Module, Rule},
+    span::ByteSpan as NodeSpan,
+};
 
 use super::{ByteSpan, Rejection};
-use crate::{
-    ast::{AssignOp, Body, Expr, ExprKind, Head, Member, Module, Rule, Span},
-    corpus::{Profile, ReasonCode},
-};
+use crate::corpus::{Profile, ReasonCode};
 
 /// One admitted module's rule list, with one atom name per literal.
 pub(super) type Ir = Vec<Vec<String>>;
@@ -72,7 +73,7 @@ fn check_bodies(profile: &Profile, bodies: &[&Body]) -> Result<(), Rejection> {
 /// The parts of a normal rule the walk reads.
 struct Spec<'a> {
     /// The rule's source range.
-    span: Span,
+    span: NodeSpan,
     /// The rule head.
     head: &'a Head,
     /// The rule bodies, in source order.
@@ -315,7 +316,7 @@ fn members_text(members: &[Member]) -> Option<String> {
 }
 
 /// A reported span as a byte range.
-fn range(span: Span) -> ByteSpan { (index(span.start), index(span.end)) }
+fn range(span: NodeSpan) -> ByteSpan { (index(span.start()), index(span.end())) }
 
 /// A 32-bit offset as a host index.
 fn index(offset: u32) -> usize { usize::try_from(offset).unwrap_or(0) }

@@ -6,6 +6,8 @@
 //! more: the witness confirms the recognizer's offsets independently (O4), and
 //! the pinned lexer confirms the canonical tokens (O7).
 
+use polean::source::{PolicySource, SourceError};
+
 use crate::{
     admission::{self, Classification, Comparison, Decision, Frontend, Rejection},
     corpus::{self, Entry, Expected, Origin, Profile, ReasonCode, Stage},
@@ -127,15 +129,15 @@ fn every_fixture_yields_its_manifest_outcome() {
     }
 }
 
-/// The `nul_in_comment` fixture splits the frontend from the recognizer.
+/// The `nul_in_comment` fixture is refused by ingestion and by the recognizer.
 ///
-/// Regorus reads the NUL inside the trailing comment as the end of its input,
-/// so the frontend parses the prefix, the walk admits the baseline rule list,
-/// and the rule written after the NUL never reaches either. The recognizer
-/// reads the submitted bytes instead, so it must refuse at the NUL rather than
-/// accept the module the AST describes.
+/// Production ingestion refuses a NUL byte before the frontend runs, so the
+/// production pipeline never sees this source. The fixture still belongs to the
+/// corpus because it records the pattern the recognizer refuses on raw bytes:
+/// the harness classifies the prefix the pinned frontend reads, admits the
+/// baseline rule list, and then the recognizer stops at the NUL.
 #[test]
-fn a_nul_in_a_trailing_comment_is_hidden_from_the_frontend() {
+fn a_nul_in_a_trailing_comment_is_refused_before_the_frontend() {
     let profile = profile();
     let entry = Entry {
         origin: Origin::Generated("nul_in_comment".to_owned()),
@@ -161,10 +163,21 @@ fn a_nul_in_a_trailing_comment_is_hidden_from_the_frontend() {
             .is_some_and(|tail| tail.contains("input.subject.role")),
         "the hidden trailing syntax must come after the NUL"
     );
-    let classification = admission::classify(&profile, &source);
+    match PolicySource::from_bytes(source.as_bytes().to_vec()) {
+        Err(SourceError::Nul { offset }) => {
+            assert_eq!(offset, nul, "ingestion must refuse at the NUL");
+        }
+        other => panic!("ingestion must refuse the NUL, got {other:?}"),
+    }
     assert!(
-        matches!(classification.frontend, Frontend::Parsed(_)),
-        "the frontend must parse the prefix and hide the trailing rule"
+        crate::frontend::parse(&source).is_ok(),
+        "the pinned frontend alone reads the NUL as end of input and parses the prefix"
+    );
+    let classification = admission::classify(&profile, &source);
+    assert_eq!(
+        classification.frontend,
+        Frontend::NotIngested { offset: nul },
+        "production ingestion must refuse the source before the frontend runs"
     );
     assert_eq!(
         classification.recognizer,
@@ -215,5 +228,39 @@ fn a_swapped_renderer_is_refused_by_the_corpus() {
         lock_fixture_failed,
         "a swapped renderer must make the lock-atom fixtures disagree with the manifest; faults: \
          {failures:?}"
+    );
+}
+
+/// The v0-sensitive fixture pins admission to a Rego v1 engine.
+///
+/// Because the profile requires `import rego.v1`, which turns on v1 parsing
+/// regardless of the engine setting, no admitted fixture can distinguish the
+/// configuration. This fixture omits the import and uses a single-literal `if`
+/// body: the production v1 frontend parses it, while a v0-configured engine
+/// refuses it, and the walk rejects the parsed module at `import.shape`.
+#[test]
+fn the_v0_sensitive_fixture_distinguishes_the_v1_engine() {
+    let path = "examples/admission/engine/v1-literal-body.rego";
+    let source = match corpus::read_text(path) {
+        Ok(source) => source,
+        Err(error) => panic!("{error}"),
+    };
+    assert!(
+        crate::frontend::parse(&source).is_ok(),
+        "the production v1 frontend must parse the single-literal `if` body"
+    );
+    assert!(
+        crate::frontend::parse_v0(&source).is_err(),
+        "a v0-configured engine must refuse the fixture"
+    );
+    let expected = Expected::Rejected {
+        stage: Stage::Profile,
+        code: ReasonCode::ImportShape,
+    };
+    let classification = admission::classify(&profile(), &source);
+    assert_eq!(
+        admission::compare(&expected, &classification),
+        Comparison::Match,
+        "the production v1 outcome must match the manifest"
     );
 }

@@ -45,7 +45,7 @@ fn the_diagnostic_parser_reads_rustc_output() {
 #[test]
 fn unrelated_errors_are_not_read_as_exhaustiveness_failures() {
     let stderr = "error[E0433]: failed to resolve: use of undeclared crate or module `absent`\n \
-                  --> tests/admission/ast/count.rs:12:9\n";
+                  --> tests/admission/inventory/count.rs:12:9\n";
 
     assert!(
         e0004_sites(stderr).is_empty(),
@@ -59,11 +59,11 @@ fn a_coloured_diagnostic_is_still_read() {
     // both the heading and the location arrow are preceded by escapes.
     let stderr = "\u{1b}[1m\u{1b}[91merror[E0004]\u{1b}[0m\u{1b}[1m: non-exhaustive patterns: \
                   `&ExprKind::Null` not covered\u{1b}[0m\n   \u{1b}[1m\u{1b}[94m--> \
-                  \u{1b}[0mtests/admission/ast/count.rs:168:11\n";
+                  \u{1b}[0mtests/admission/inventory/count.rs:168:11\n";
 
     assert_eq!(
         e0004_sites(stderr),
-        ["tests/admission/ast/count.rs"],
+        ["tests/admission/inventory/count.rs"],
         "colour must not hide the report the guard exists to detect"
     );
 }

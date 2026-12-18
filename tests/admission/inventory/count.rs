@@ -7,8 +7,9 @@
 //! Every `match` is exhaustive and has no wildcard, so a new decoded variant
 //! stops compilation until it is given a kind.
 
-use super::{
+use polean::frontend::ast::{
     ArithOp,
+    Assign,
     AssignOp,
     BinOp,
     Body,
@@ -23,7 +24,8 @@ use super::{
     Rule,
     Stmt,
 };
-use crate::inventory::{KindCounts, NodeKind};
+
+use super::{KindCounts, NodeKind};
 
 /// Count the node kinds of one decoded module.
 #[must_use]
@@ -114,7 +116,7 @@ fn visit_body(body: &Body, counts: &mut KindCounts) {
 }
 
 /// Count an optional assignment.
-fn visit_optional_assign(assign: Option<&super::Assign>, counts: &mut KindCounts) {
+fn visit_optional_assign(assign: Option<&Assign>, counts: &mut KindCounts) {
     if let Some(pending) = assign {
         bump(counts, assign_op_kind(pending.op));
         visit_expr(&pending.value, counts);

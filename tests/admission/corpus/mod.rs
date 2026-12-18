@@ -3,8 +3,9 @@
 //! Every fixture is the same baseline with one deliberate difference, named on
 //! its first line. The manifest lists each fixture with the AST node kinds it
 //! is intended to add and the outcome it must yield. Nothing here decides
-//! admission: EP-M1 records the corpus and observes the frontend, and the
-//! classifier arrives with EP-M2 and EP-M3.
+//! admission: EP-M1 records the corpus and observes the frontend; the
+//! classifier is exercised by the corpus as the layers arrive in EP-M2 and
+//! EP-M3.
 //!
 //! The manifest is included with [`include_str!`] so that Cargo tracks it. A
 //! committed `.rego` file that the manifest does not list, or a manifest entry
@@ -27,7 +28,7 @@ pub use profile::Profile;
 pub const MANIFEST: &str = include_str!("../../../examples/admission/manifest.json");
 
 /// Every generated fixture name, as the manifest lists them.
-pub const GENERATED_NAMES: [&str; 5] = generated::NAMES;
+pub const GENERATED_NAMES: [&str; 6] = generated::NAMES;
 
 /// The baseline every generated fixture is derived from.
 pub use generated::BASELINE;

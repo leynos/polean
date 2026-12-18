@@ -13,13 +13,14 @@
 //! refused this". A contract or fixture that cannot be read is neither: those
 //! surface as `Err(String)` from the corpus module.
 
-use crate::{
-    ast,
-    corpus::{Expected, Profile, ReasonCode, Stage},
-    recognizer,
-};
+use polean::frontend::{ast, diagnostic::Rejection as FrontendRejection};
 
+use crate::corpus::{Expected, ReasonCode, Stage};
+
+mod classify;
 mod walk;
+
+pub use classify::{admit, classify};
 
 /// A source range, as a rejection reports it.
 pub type ByteSpan = (usize, usize);
@@ -67,7 +68,25 @@ impl Rejection {
     /// Build a decode-stage rejection from a decoder fault.
     #[must_use]
     pub fn from_fault(fault: &ast::Fault) -> Self {
-        Self::new(Stage::Decode, fault.code, None, fault.describe())
+        let span = fault.span();
+        Self::new(
+            fault.code().stage(),
+            fault.code(),
+            Some(span_range(span)),
+            fault.code().message(),
+        )
+    }
+
+    /// Build a rejection from a rejection the production frontend returned.
+    #[must_use]
+    pub fn from_production(rejection: FrontendRejection) -> Self {
+        let span = rejection.span();
+        Self::new(
+            rejection.stage(),
+            rejection.code(),
+            Some(span_range(span)),
+            rejection.code().message(),
+        )
     }
 
     /// Render the rejection for a snapshot or a failure message.
@@ -98,7 +117,17 @@ pub enum Decision {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Frontend {
     /// The frontend parsed the source and serialized its AST.
-    Parsed(String),
+    Parsed,
+    /// Ingestion refused the source before the frontend ran.
+    ///
+    /// Only a NUL byte reaches this arm in the corpus: the production
+    /// [`polean::source::PolicySource`] refuses it, while the harness still
+    /// classifies the prefix the pinned frontend would read so the manifest
+    /// stays comparable.
+    NotIngested {
+        /// The byte offset of the refused NUL.
+        offset: usize,
+    },
     /// The frontend refused the source's syntax.
     Rejected {
         /// The reason code the refusal maps to.
@@ -128,87 +157,12 @@ pub struct Classification {
     pub recognizer: Option<Result<Vec<usize>, usize>>,
 }
 
-/// Classify one source with the pinned frontend and admission.
-#[must_use]
-pub fn classify(profile: &Profile, source: &str) -> Classification {
-    match crate::frontend::parse(source) {
-        Err(message) => Classification {
-            frontend: Frontend::Rejected {
-                code: parse_code(&message),
-                message,
-            },
-            decision: None,
-            recognizer: None,
-        },
-        Ok(engine) => match engine.get_ast_as_json() {
-            Ok(ast_json) => {
-                let (decision, recognizer) = decide(profile, source, &ast_json);
-                Classification {
-                    frontend: Frontend::Parsed(ast_json),
-                    decision: Some(decision),
-                    recognizer,
-                }
-            }
-            Err(error) => Classification {
-                frontend: Frontend::SerializeFailed {
-                    message: error.to_string(),
-                },
-                decision: None,
-                recognizer: None,
-            },
-        },
-    }
-}
-
-/// Map a frontend diagnostic to the parse reason code it reports.
-///
-/// A number the frontend cannot represent is the only parse failure the
-/// profile distinguishes (D15). Every other refusal is a syntax failure.
-fn parse_code(message: &str) -> ReasonCode {
-    if message.contains("invalid number") {
-        ReasonCode::ParseNumber
-    } else {
-        ReasonCode::ParseSyntax
-    }
-}
-
-/// Admit one source from its AST JSON.
-#[must_use]
-pub fn admit(profile: &Profile, source: &str, ast_json: &str) -> Decision {
-    decide(profile, source, ast_json).0
-}
-
-/// Run admission, recording what the recognizer did as well as what it decided.
-///
-/// The recognizer runs only on a module the walk admitted, so its trace is
-/// absent exactly when the module never reached it.
-fn decide(
-    profile: &Profile,
-    source: &str,
-    ast_json: &str,
-) -> (Decision, Option<Result<Vec<usize>, usize>>) {
-    let module = match ast::decode(source, ast_json) {
-        Ok(module) => module,
-        Err(fault) => return (Decision::Rejected(Rejection::from_fault(&fault)), None),
-    };
-    let ir = match walk::map(profile, &module) {
-        Ok(ir) => ir,
-        Err(rejection) => return (Decision::Rejected(rejection), None),
-    };
-    match recognizer::check(profile, source, &ir) {
-        Ok(offsets) => (Decision::Admitted(ir), Some(Ok(offsets))),
-        Err(recognizer::Refusal::Offset(offset)) => {
-            let rejection = recognizer::rejection(source, offset);
-            (Decision::Rejected(rejection), Some(Err(offset)))
-        }
-        // The walk rejects an unregistered atom before the recognizer runs, so
-        // this branch is a defect in the walk. Reporting it as the profile
-        // rejection the source would deserve keeps admission failing closed.
-        Err(recognizer::Refusal::Harness(detail)) => (
-            Decision::Rejected(Rejection::profile(ReasonCode::AtomUnknown, None, detail)),
-            None,
-        ),
-    }
+/// A validated production span as the harness's tuple form.
+fn span_range(span: polean::frontend::span::ByteSpan) -> ByteSpan {
+    (
+        usize::try_from(span.start()).unwrap_or(usize::MAX),
+        usize::try_from(span.end()).unwrap_or(usize::MAX),
+    )
 }
 
 /// How one classification compares with its manifest entry.
@@ -250,7 +204,9 @@ pub fn compare(expected: &Expected, classification: &Classification) -> Comparis
         (declared, Frontend::SerializeFailed { message }) => Comparison::Mismatch(format!(
             "expected {declared:?} but the frontend could not serialize its AST: {message}"
         )),
-        (declared, Frontend::Parsed(_)) => compare_decision(declared, classification),
+        (declared, Frontend::Parsed | Frontend::NotIngested { .. }) => {
+            compare_decision(declared, classification)
+        }
     }
 }
 

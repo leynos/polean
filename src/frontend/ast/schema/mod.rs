@@ -8,6 +8,11 @@
 //! missing required keys, wrong JSON kinds, and tags outside the table in one
 //! place.
 //!
+//! [`Ctx`] carries the submitted source and the innermost validated enclosing
+//! span, so every fault reports the narrowest span that is known to be a
+//! range inside the source, on the [`SpanBasis::Frontend`] basis, or the whole
+//! source on [`SpanBasis::WholeSource`] when no node span encloses the fault.
+//!
 //! [`scalars`] reads a value of one expected kind, and [`spans`] validates a
 //! reported range against the submitted text: a range that is reversed, past
 //! the end of the source, or off a UTF-8 boundary is a decoding fault rather
@@ -20,30 +25,82 @@ pub use scalars::{as_array, as_boolean, as_number, as_number_text, as_string};
 use serde_json::{Map, Value as Json};
 pub use spans::{nullable_span, span};
 
-use crate::corpus::ReasonCode;
+use crate::frontend::{
+    diagnostic::ReasonCode,
+    span::{ByteSpan, SpanBasis},
+};
 
-/// A decoding fault: the reason code to report and a reviewable description.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// A decoding fault: the reason code, its span, and what that span rests on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Fault {
     /// The reason code the decoder reports.
-    pub code: ReasonCode,
-    /// A description of the first failed check.
-    pub message: String,
+    code: ReasonCode,
+    /// The narrowest validated span that encloses the failed check.
+    span: ByteSpan,
+    /// What the span rests on.
+    basis: SpanBasis,
 }
 
 impl Fault {
-    /// Build a fault from a reason code and a description.
+    /// Build a fault from its reason code, span, and basis.
+    pub(super) const fn new(code: ReasonCode, span: ByteSpan, basis: SpanBasis) -> Self {
+        Self { code, span, basis }
+    }
+
+    /// The reason code the decoder reports.
     #[must_use]
-    pub fn new(code: ReasonCode, message: impl Into<String>) -> Self {
+    pub const fn code(self) -> ReasonCode { self.code }
+
+    /// The narrowest validated span that encloses the failed check.
+    #[must_use]
+    pub const fn span(self) -> ByteSpan { self.span }
+
+    /// What the span rests on.
+    #[must_use]
+    pub const fn basis(self) -> SpanBasis { self.basis }
+}
+
+/// The decoding context: the submitted source and the enclosing node span.
+///
+/// The root context has no enclosing span, so a fault before any node span is
+/// validated reports the whole source. Decoding a node's children after that
+/// node's own span has been validated passes a context narrowed with
+/// [`Ctx::within`], so a fault in a child reports that node's span.
+#[derive(Clone, Copy)]
+pub(super) struct Ctx<'a> {
+    /// The submitted source text every span is checked against.
+    source: &'a str,
+    /// The innermost validated node span, when one encloses the check.
+    enclosing: Option<ByteSpan>,
+}
+
+impl<'a> Ctx<'a> {
+    /// The root context for `source`, with no enclosing span.
+    pub(super) const fn new(source: &'a str) -> Self {
         Self {
-            code,
-            message: message.into(),
+            source,
+            enclosing: None,
         }
     }
 
-    /// Render the fault as `code: description`.
-    #[must_use]
-    pub fn describe(&self) -> String { format!("{}: {}", self.code.as_wire(), self.message) }
+    /// The submitted source text.
+    pub(super) const fn source(self) -> &'a str { self.source }
+
+    /// A context that narrows the enclosing span to `span`.
+    pub(super) const fn within(self, span: ByteSpan) -> Self {
+        Self {
+            source: self.source,
+            enclosing: Some(span),
+        }
+    }
+
+    /// Build a fault for `code` at the innermost enclosing span.
+    pub(super) fn fault(self, code: ReasonCode) -> Fault {
+        self.enclosing.map_or_else(
+            || Fault::new(code, ByteSpan::whole(self.source), SpanBasis::WholeSource),
+            |span| Fault::new(code, span, SpanBasis::Frontend),
+        )
+    }
 }
 
 /// The JSON kind a field must have.
@@ -137,12 +194,14 @@ pub const fn variant_of(tag: &'static str, fields: &'static [Field]) -> Variant 
 }
 
 /// An object whose keys and value kinds have been checked.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Fields<'a> {
     /// The matched tag, when the object was externally tagged.
     tag: Option<&'static str>,
     /// The checked object.
     map: &'a Map<String, Json>,
+    /// The context the object was checked in.
+    ctx: Ctx<'a>,
 }
 
 impl<'a> Fields<'a> {
@@ -160,12 +219,9 @@ impl<'a> Fields<'a> {
     ///
     /// Returns a fault when the table and the caller disagree about the shape.
     pub fn value(self, name: &str) -> Result<&'a Json, Fault> {
-        self.map.get(name).ok_or_else(|| {
-            Fault::new(
-                ReasonCode::AstMissingKey,
-                format!("the decoder read `{name}` but its table did not require it"),
-            )
-        })
+        self.map
+            .get(name)
+            .ok_or_else(|| self.ctx.fault(ReasonCode::AstMissingKey))
     }
 
     /// A member the table declared optional, whether or not it is present.
@@ -179,10 +235,18 @@ impl<'a> Fields<'a> {
 ///
 /// Returns a fault for a non-object value, an unknown member, a missing
 /// required member, or a member of the wrong JSON kind.
-pub fn object<'a>(value: &'a Json, fields: &'static [Field]) -> Result<Fields<'a>, Fault> {
-    let map = as_object(value)?;
-    check(map, fields)?;
-    Ok(Fields { tag: None, map })
+pub fn object<'a>(
+    value: &'a Json,
+    fields: &'static [Field],
+    ctx: Ctx<'a>,
+) -> Result<Fields<'a>, Fault> {
+    let map = as_object(value, ctx)?;
+    check(map, fields, ctx)?;
+    Ok(Fields {
+        tag: None,
+        map,
+        ctx,
+    })
 }
 
 /// Read an externally tagged object against a fixed variant table.
@@ -197,77 +261,53 @@ pub fn object<'a>(value: &'a Json, fields: &'static [Field]) -> Result<Fields<'a
 /// Returns a fault for a non-object value, no variant tag, more than one
 /// variant tag, a key beside the tag, a body that is not an object, or a body
 /// member that is unknown, missing, or of the wrong JSON kind.
-pub fn variant<'a>(value: &'a Json, variants: &'static [Variant]) -> Result<Fields<'a>, Fault> {
-    let map = as_object(value)?;
+pub fn variant<'a>(
+    value: &'a Json,
+    variants: &'static [Variant],
+    ctx: Ctx<'a>,
+) -> Result<Fields<'a>, Fault> {
+    let map = as_object(value, ctx)?;
     let mut matched = variants
         .iter()
         .filter(|candidate| map.contains_key(candidate.tag));
     let Some(found) = matched.next() else {
-        return Err(Fault::new(
-            ReasonCode::AstUnknownTag,
-            format!(
-                "no tag names a variant: {:?}",
-                map.keys().collect::<Vec<_>>()
-            ),
-        ));
+        return Err(ctx.fault(ReasonCode::AstUnknownTag));
     };
     if matched.next().is_some() {
-        return Err(Fault::new(
-            ReasonCode::AstUnknownTag,
-            "more than one tag names a variant",
-        ));
+        return Err(ctx.fault(ReasonCode::AstUnknownTag));
     }
     if map.len() != 1 {
-        return Err(Fault::new(
-            ReasonCode::AstUnknownKey,
-            "a tagged object holds a key beside its tag",
-        ));
+        return Err(ctx.fault(ReasonCode::AstUnknownKey));
     }
     let raw = map
         .get(found.tag)
-        .map_or_else(|| Err(untagged(found.tag)), Ok)?;
-    let body = as_object(raw)?;
-    check(body, found.fields)?;
+        .map_or_else(|| Err(ctx.fault(ReasonCode::AstUnknownTag)), Ok)?;
+    let body = as_object(raw, ctx)?;
+    check(body, found.fields, ctx)?;
     Ok(Fields {
         tag: Some(found.tag),
         map: body,
+        ctx,
     })
 }
 
-/// The fault for a tag whose body has vanished between matching and reading.
-fn untagged(tag: &str) -> Fault {
-    Fault::new(
-        ReasonCode::AstUnknownTag,
-        format!("the matched tag `{tag}` has no body"),
-    )
-}
-
 /// Check one object's members against a field table.
-fn check(map: &Map<String, Json>, fields: &'static [Field]) -> Result<(), Fault> {
+fn check(map: &Map<String, Json>, fields: &'static [Field], ctx: Ctx<'_>) -> Result<(), Fault> {
     for key in map.keys() {
         if !fields.iter().any(|field| field.name == key) {
-            return Err(Fault::new(
-                ReasonCode::AstUnknownKey,
-                format!("`{key}` is not a field of this object"),
-            ));
+            return Err(ctx.fault(ReasonCode::AstUnknownKey));
         }
     }
     for field in fields {
         match map.get(field.name) {
             Some(value) => {
                 if !field.kind.accepts(value) {
-                    return Err(Fault::new(
-                        ReasonCode::AstType,
-                        format!("`{}` has the wrong JSON kind", field.name),
-                    ));
+                    return Err(ctx.fault(ReasonCode::AstType));
                 }
             }
             None => {
                 if field.presence == Presence::Required {
-                    return Err(Fault::new(
-                        ReasonCode::AstMissingKey,
-                        format!("`{}` is missing", field.name),
-                    ));
+                    return Err(ctx.fault(ReasonCode::AstMissingKey));
                 }
             }
         }
@@ -280,23 +320,8 @@ fn check(map: &Map<String, Json>, fields: &'static [Field]) -> Result<(), Fault>
 /// # Errors
 ///
 /// Returns a fault when the value is not an object.
-fn as_object(value: &Json) -> Result<&Map<String, Json>, Fault> {
-    value.as_object().ok_or_else(|| {
-        Fault::new(
-            ReasonCode::AstType,
-            format!("expected an object, found {}", type_name(value)),
-        )
-    })
-}
-
-/// Describe a JSON value's kind for a diagnostic.
-const fn type_name(value: &Json) -> &'static str {
-    match value {
-        Json::Null => "null",
-        Json::Bool(_) => "a boolean",
-        Json::Number(_) => "a number",
-        Json::String(_) => "a string",
-        Json::Array(_) => "an array",
-        Json::Object(_) => "an object",
-    }
+fn as_object<'a>(value: &'a Json, ctx: Ctx<'_>) -> Result<&'a Map<String, Json>, Fault> {
+    value
+        .as_object()
+        .ok_or_else(|| ctx.fault(ReasonCode::AstType))
 }

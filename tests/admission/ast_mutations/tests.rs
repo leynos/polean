@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    admission::{self, Decision, Frontend, Rejection},
+    admission::{self, Decision, Frontend},
     ast_mutations::{self, Class, Mutant},
     corpus::{self, Entry, Expected, Profile, Stage},
     support::{manifest, profile, source},
@@ -53,11 +53,18 @@ impl<'a> Sweep<'a> {
     fn fixture(&mut self, entry: &Entry) {
         let source = source(entry);
         let classification = admission::classify(self.profile, &source);
-        let Frontend::Parsed(ast_json) = &classification.frontend else {
+        if !matches!(classification.frontend, Frontend::Parsed) {
             return;
+        }
+        let ast_json = match crate::frontend::ast_json(&source) {
+            Ok(ast_json) => ast_json,
+            Err(error) => panic!(
+                "{}: the harness frontend must serialize: {error}",
+                entry.label()
+            ),
         };
         self.fixtures += 1;
-        let mutants = match ast_mutations::mutants(&source, ast_json) {
+        let mutants = match ast_mutations::mutants(&source, &ast_json) {
             Ok(mutants) => mutants,
             Err(error) => panic!("{}: {error}", entry.label()),
         };
@@ -137,13 +144,23 @@ impl<'a> Sweep<'a> {
 }
 
 /// The description of a mutant that was not rejected as expected, if any.
+///
+/// A decode rejection must carry a span inside the source as well as its
+/// expected code; a mutant reported without a usable span would fail the
+/// span contract the decoder exists to uphold.
 fn unexpected(profile: &Profile, source: &str, mutant: &Mutant) -> Option<String> {
     match admission::admit(profile, source, &mutant.ast_json) {
-        Decision::Rejected(Rejection {
-            stage: Stage::Decode,
-            code,
-            ..
-        }) if code == mutant.expected => None,
+        Decision::Rejected(rejection)
+            if rejection.stage == Stage::Decode && rejection.code == mutant.expected =>
+        {
+            match rejection.span {
+                Some((start, end)) if start <= end && end <= source.len() => None,
+                span => Some(format!(
+                    "{} with a span outside the source: {span:?}",
+                    rejection.describe()
+                )),
+            }
+        }
         Decision::Rejected(rejection) => Some(rejection.describe()),
         Decision::Admitted(ir) => Some(format!("the walk admitted {ir:?}")),
     }

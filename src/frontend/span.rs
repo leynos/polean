@@ -25,13 +25,6 @@ impl ByteSpan {
     /// character boundaries, and within `u32`. A range that splits a character
     /// is refused, because a diagnostic points at a character, not at part of
     /// its encoding.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the frontend pipeline constructs spans from EP-M2"
-        )
-    )]
     #[must_use]
     pub(crate) fn checked(source: &str, start: usize, end: usize) -> Option<Self> {
         if start > end || end > source.len() {
@@ -44,6 +37,17 @@ impl ByteSpan {
             start: u32::try_from(start).ok()?,
             end: u32::try_from(end).ok()?,
         })
+    }
+
+    /// A span covering all of `source`.
+    ///
+    /// `PolicySource` caps a source below `u32::MAX`, so the end offset fits
+    /// for every source this crate admits. The saturating fallback keeps the
+    /// constructor total for any `&str`.
+    #[must_use]
+    pub(crate) fn whole(source: &str) -> Self {
+        let end = u32::try_from(source.len()).unwrap_or(u32::MAX);
+        Self { start: 0, end }
     }
 
     /// The inclusive byte offset the span starts at.
