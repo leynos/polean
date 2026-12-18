@@ -339,7 +339,36 @@ another. The basis for these figures is in `Context and orientation`, under
   `make toolchain-smoke` (`PYTHON=` 3.14.7; 22 passed) green; `make audit`
   reports four vulnerabilities and seven warnings unchanged from the base,
   recorded in `Artefacts and notes`.
-- [ ] `EP-M3` recognizer and its proof promoted.
+- [x] (2026-12-19) `EP-M3` complete in `d3d2679`: the verified kernel, the
+  independent witness, and the refusal classifier now live in
+  `polean::frontend::recognizer`, which exports `classify`, `METADATA`,
+  `baseline_is_recognised`, `WitnessFault`, `confirm`, and `recognize`; the
+  kernel bodies and contracts are unchanged. `verus/admission_recognizer.rs`,
+  `scripts/check_verus_controls.py` (`KERNEL_DIR`), the `proofs` and
+  `toolchain` workflow path filters (`src/frontend/recognizer/**`), and
+  `tools/verus/README.md` point at the promoted files; the spike's renderer,
+  lexer cross-check, and harness helpers stay under `tests/admission/recognizer/`
+  until `EP-M4`. Measured against `02508f0`: code net 133 (limit 800), churn
+  659, configuration net 0 (limit 150), documentation net 0, 19 non-ExecPlan
+  files (limit 140), 0 new `examples/` fixtures. Overall from `561ca1d`: code
+  net 1,461 (limit 6,500), churn 4,265, configuration net 59, documentation
+  net 176, 69 files, 2 new fixtures. Conformance: kernel bodies and contracts
+  unchanged; `make verus` reports the same root count as the baseline at
+  `02508f0` (admission root 89 verified, 0 errors; all 27 negative controls
+  rejected); no atom added; IR unchanged; no public item beyond the planned
+  recognizer surface. Gates green on `d3d2679`: `make check-fmt` (3s),
+  `make typecheck` (1,566s), `make lint` (838s; `interrogate`,
+  `lint-whitaker`, `yamllint`, `actionlint`, `cargo doc`, and Clippy, after a
+  `missing_const_for_fn` repair in `witness.rs`), `make test` (1,530s;
+  warm-up guard 577.5s; 513 passed, 44 skipped; 7 doctests green),
+  `make markdownlint` (43 files, 0 issues), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  `PYTHON=` 3.14 `make toolchain-smoke` (22 passed), `make test-scripts`
+  (197 passed), and `make verus` (89 verified, 0 errors; 27 controls). The
+  first `make test` attempt reached the warm-up guard's 2,400s bound behind a
+  saturated compile-admission queue; the re-run passed, and the cause was
+  queueing, not a test defect.
+- [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
 - [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
 - [ ] `EP-M5` source map, span proofs, and expected spans.
 - [ ] `EP-M6` documentation and delivery closure.
