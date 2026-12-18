@@ -6,8 +6,8 @@
 //! rule body's.
 //!
 //! The frontend's statement and query indices (`sidx`, `qidx`) are validated
-//! and dropped: vector order already is source order, and no decision reads an
-//! index.
+//! and then dropped: vector order already is source order, and no decision
+//! reads an index.
 
 use serde_json::Value as Json;
 
@@ -20,6 +20,7 @@ use super::{
     WithMod,
     decode::{each, nullable_assign, spans, untabled},
     schema::{
+        Ctx,
         Fault,
         Field,
         Fields,
@@ -31,12 +32,12 @@ use super::{
         object,
         opt,
         req,
-        span,
+        span as node_span,
         variant,
         variant_of,
     },
 };
-use crate::corpus::ReasonCode;
+use crate::frontend::diagnostic::ReasonCode;
 
 /// Decode one rule body.
 ///
@@ -44,14 +45,16 @@ use crate::corpus::ReasonCode;
 ///
 /// Returns a fault when the value is not a body the table names, when a member
 /// is missing or of the wrong JSON kind, or when a span is not a range inside
-/// `source`.
-pub(super) fn body(value: &Json, source: &str) -> Result<Body, Fault> {
-    let fields = object(value, BODY_FIELDS)?;
+/// the source.
+pub(super) fn body(value: &Json, ctx: Ctx<'_>) -> Result<Body, Fault> {
+    let fields = object(value, BODY_FIELDS, ctx)?;
+    let span = node_span(fields.value("span")?, ctx)?;
+    let inner = ctx.within(span);
     Ok(Body {
-        span: span(fields.value("span")?, source)?,
-        assign: nullable_assign(fields.value("assign")?, source)?,
-        is_else: as_boolean(fields.value("is_else")?)?,
-        query: query(fields.value("query")?, source)?,
+        span,
+        assign: nullable_assign(fields.value("assign")?, inner)?,
+        is_else: as_boolean(fields.value("is_else")?, inner)?,
+        query: query(fields.value("query")?, inner)?,
     })
 }
 
@@ -61,34 +64,40 @@ pub(super) fn body(value: &Json, source: &str) -> Result<Body, Fault> {
 ///
 /// Returns a fault when the value is not a query the table names, when a member
 /// is missing or of the wrong JSON kind, or when a span is not a range inside
-/// `source`.
-pub(super) fn query(value: &Json, source: &str) -> Result<Query, Fault> {
-    let fields = object(value, QUERY_FIELDS)?;
-    as_number(fields.value("qidx")?)?;
+/// the source.
+pub(super) fn query(value: &Json, ctx: Ctx<'_>) -> Result<Query, Fault> {
+    let fields = object(value, QUERY_FIELDS, ctx)?;
+    let span = node_span(fields.value("span")?, ctx)?;
+    let inner = ctx.within(span);
+    as_number(fields.value("qidx")?, inner)?;
     Ok(Query {
-        span: span(fields.value("span")?, source)?,
-        stmts: each(fields.value("stmts")?, source, stmt)?,
+        span,
+        stmts: each(fields.value("stmts")?, inner, stmt)?,
     })
 }
 
 /// Decode one statement.
-fn stmt(value: &Json, source: &str) -> Result<Stmt, Fault> {
-    let fields = object(value, STMT_FIELDS)?;
-    as_number(fields.value("sidx")?)?;
+fn stmt(value: &Json, ctx: Ctx<'_>) -> Result<Stmt, Fault> {
+    let fields = object(value, STMT_FIELDS, ctx)?;
+    let span = node_span(fields.value("span")?, ctx)?;
+    let inner = ctx.within(span);
+    as_number(fields.value("sidx")?, inner)?;
     Ok(Stmt {
-        span: span(fields.value("span")?, source)?,
-        literal: literal(fields.value("literal")?, source)?,
-        with_mods: optional_array(fields, "with_mods", source, with_mod)?,
+        span,
+        literal: literal(fields.value("literal")?, inner)?,
+        with_mods: optional_array(fields, "with_mods", inner, with_mod)?,
     })
 }
 
 /// Decode one `with` modifier.
-fn with_mod(value: &Json, source: &str) -> Result<WithMod, Fault> {
-    let fields = object(value, WITH_MOD_FIELDS)?;
+fn with_mod(value: &Json, ctx: Ctx<'_>) -> Result<WithMod, Fault> {
+    let fields = object(value, WITH_MOD_FIELDS, ctx)?;
+    let span = node_span(fields.value("span")?, ctx)?;
+    let inner = ctx.within(span);
     Ok(WithMod {
-        span: span(fields.value("span")?, source)?,
-        refr: expr(fields.value("refr")?, source)?,
-        target: expr(fields.value("as")?, source)?,
+        span,
+        refr: expr(fields.value("refr")?, inner)?,
+        target: expr(fields.value("as")?, inner)?,
     })
 }
 
@@ -98,23 +107,24 @@ fn with_mod(value: &Json, source: &str) -> Result<WithMod, Fault> {
 /// each arm keeps the object inside the closed walk: a mutated or malformed
 /// range on the literal itself is a decoding fault, not a position a profile
 /// stage might later trust.
-fn literal(value: &Json, source: &str) -> Result<Literal, Fault> {
-    let fields = variant(value, LITERAL_VARIANTS)?;
-    span(fields.value("span")?, source)?;
+fn literal(value: &Json, ctx: Ctx<'_>) -> Result<Literal, Fault> {
+    let fields = variant(value, LITERAL_VARIANTS, ctx)?;
+    let span = node_span(fields.value("span")?, ctx)?;
+    let inner = ctx.within(span);
     match fields.tag() {
-        Some("SomeVars") => Ok(Literal::SomeVars(spans(fields.value("vars")?, source)?)),
+        Some("SomeVars") => Ok(Literal::SomeVars(spans(fields.value("vars")?, inner)?)),
         Some("SomeIn") => Ok(Literal::SomeIn {
-            key: nullable_expr(fields.value("key")?, source)?,
-            value: expr(fields.value("value")?, source)?,
-            collection: expr(fields.value("collection")?, source)?,
+            key: nullable_expr(fields.value("key")?, inner)?,
+            value: expr(fields.value("value")?, inner)?,
+            collection: expr(fields.value("collection")?, inner)?,
         }),
-        Some("Expr") => Ok(Literal::Expr(expr(fields.value("expr")?, source)?)),
-        Some("NotExpr") => Ok(Literal::NotExpr(expr(fields.value("expr")?, source)?)),
+        Some("Expr") => Ok(Literal::Expr(expr(fields.value("expr")?, inner)?)),
+        Some("NotExpr") => Ok(Literal::NotExpr(expr(fields.value("expr")?, inner)?)),
         Some("Every") => Ok(Literal::Every {
-            domain: expr(fields.value("domain")?, source)?,
-            query: every_query(fields, source)?,
+            domain: expr(fields.value("domain")?, inner)?,
+            query: every_query(fields, inner)?,
         }),
-        _ => Err(untabled("literal")),
+        _ => Err(untabled("literal", ctx)),
     }
 }
 
@@ -123,10 +133,10 @@ fn literal(value: &Json, source: &str) -> Result<Literal, Fault> {
 /// The quantified variable and its optional key are reported as bare spans
 /// rather than expressions; both are validated against the source and dropped,
 /// because the quantified body is what a decision reads.
-fn every_query(fields: Fields<'_>, source: &str) -> Result<Query, Fault> {
-    nullable_span(fields.value("key")?, source)?;
-    span(fields.value("value")?, source)?;
-    query(fields.value("query")?, source)
+fn every_query(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Query, Fault> {
+    nullable_span(fields.value("key")?, ctx)?;
+    node_span(fields.value("value")?, ctx)?;
+    query(fields.value("query")?, ctx)
 }
 
 /// Decode an expression the frontend may have written as null.
@@ -134,11 +144,11 @@ fn every_query(fields: Fields<'_>, source: &str) -> Result<Query, Fault> {
 /// # Errors
 ///
 /// Returns a fault when the value is neither null nor a decodable expression.
-pub(super) fn nullable_expr(value: &Json, source: &str) -> Result<Option<super::Expr>, Fault> {
+pub(super) fn nullable_expr(value: &Json, ctx: Ctx<'_>) -> Result<Option<super::Expr>, Fault> {
     if value.is_null() {
         return Ok(None);
     }
-    expr(value, source).map(Some)
+    expr(value, ctx).map(Some)
 }
 
 /// Decode an optional array member the frontend omits when it is empty.
@@ -149,22 +159,17 @@ pub(super) fn nullable_expr(value: &Json, source: &str) -> Result<Option<super::
 fn optional_array<T>(
     fields: Fields<'_>,
     name: &str,
-    source: &str,
-    read: fn(&Json, &str) -> Result<T, Fault>,
+    ctx: Ctx<'_>,
+    read: fn(&Json, Ctx<'_>) -> Result<T, Fault>,
 ) -> Result<Vec<T>, Fault> {
-    match fields.optional(name) {
-        None => Ok(Vec::new()),
-        Some(value) => {
-            let items = each(value, source, read)?;
-            if items.is_empty() {
-                return Err(Fault::new(
-                    ReasonCode::AstType,
-                    format!("`{name}` is present but empty"),
-                ));
-            }
-            Ok(items)
-        }
+    let Some(value) = fields.optional(name) else {
+        return Ok(Vec::new());
+    };
+    let items = each(value, ctx, read)?;
+    if items.is_empty() {
+        return Err(ctx.fault(ReasonCode::AstType));
     }
+    Ok(items)
 }
 
 /// A rule body's keys.

@@ -6,8 +6,9 @@
 
 use std::collections::BTreeSet;
 
+use polean::{frontend::ast, source::PolicySource};
+
 use crate::{
-    ast,
     corpus,
     frontend,
     inventory::{self, KindCounts, NodeKind},
@@ -60,6 +61,9 @@ fn an_unknown_manifest_name_resolves_to_nothing() {
 /// produced, which is itself a disagreement.
 fn kinds(entry: &corpus::Entry) -> Result<Option<(KindCounts, KindCounts)>, String> {
     let source = corpus::source(entry).map_err(|error| format!("{}: {error}", entry.label()))?;
+    let Ok(policy_source) = PolicySource::from_bytes(source.as_bytes().to_vec()) else {
+        return Ok(None);
+    };
     let Ok(mut engine) = frontend::parse(&source) else {
         return Ok(None);
     };
@@ -67,12 +71,11 @@ fn kinds(entry: &corpus::Entry) -> Result<Option<(KindCounts, KindCounts)>, Stri
         return Ok(None);
     };
     let typed = inventory::count(&mut engine);
-    match ast::decode(&source, &ast_json) {
-        Ok(module) => Ok(Some((typed, ast::count_module(&module)))),
+    match ast::decode(&policy_source, &ast_json) {
+        Ok(module) => Ok(Some((typed, inventory::count_module(&module)))),
         Err(fault) => Err(format!(
-            "{}: the decoder rejected a parsed fixture: {}",
-            entry.label(),
-            fault.describe()
+            "{}: the decoder rejected a parsed fixture: {fault:?}",
+            entry.label()
         )),
     }
 }

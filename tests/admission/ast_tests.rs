@@ -5,13 +5,16 @@
 //! per check, so a decoder change that stops reading a field, or that quietly
 //! accepts a malformed one, fails here before it reaches the sweep.
 
+use polean::{
+    frontend::{
+        ast::{self, ExprKind, Module, Rule},
+        span::{ByteSpan, SpanBasis},
+    },
+    source::PolicySource,
+};
 use serde_json::{Map, Value as Json};
 
-use crate::{
-    ast::{self, ExprKind, Module, Rule},
-    corpus::ReasonCode,
-    frontend,
-};
+use crate::{corpus::ReasonCode, frontend};
 
 /// The admitted baseline source.
 fn source() -> String {
@@ -74,9 +77,17 @@ fn serialized(root: &Json) -> String {
     }
 }
 
+/// Ingest the baseline source, or fail the test.
+fn policy_source() -> PolicySource {
+    match PolicySource::from_bytes(source().into_bytes()) {
+        Ok(source) => source,
+        Err(error) => panic!("the baseline policy must ingest: {error}"),
+    }
+}
+
 /// Decode `root` and return the fault it must produce.
-fn fault(root: &Json, text: &str) -> ast::Fault {
-    match ast::decode(text, &serialized(root)) {
+fn fault(root: &Json, source: &PolicySource) -> ast::Fault {
+    match ast::decode(source, &serialized(root)) {
         Ok(module) => panic!("the decoder must reject the mutation, decoded {module:?}"),
         Err(fault) => fault,
     }
@@ -84,11 +95,15 @@ fn fault(root: &Json, text: &str) -> ast::Fault {
 
 /// Decode the baseline source, or fail the test.
 fn baseline() -> Module {
-    let text = source();
-    match ast::decode(&text, &ast_json()) {
+    match ast::decode(&policy_source(), &ast_json()) {
         Ok(module) => module,
-        Err(fault) => panic!("the baseline must decode: {}", fault.describe()),
+        Err(fault) => panic!("the baseline must decode: {fault:?}"),
     }
+}
+
+/// Whether `span` covers all of `source`.
+fn covers_whole(source: &PolicySource, span: ByteSpan) -> bool {
+    span.start() == 0 && usize::try_from(span.end()).ok() == Some(source.as_str().len())
 }
 
 #[test]
@@ -106,12 +121,12 @@ fn the_baseline_decodes() {
 
 #[test]
 fn malformed_json_is_a_serialize_rejection() {
-    let text = source();
+    let source = policy_source();
     for broken in ["{", "not json", ""] {
-        match ast::decode(&text, broken) {
+        match ast::decode(&source, broken) {
             Ok(module) => panic!("the decoder must reject {broken:?}, decoded {module:?}"),
             Err(fault) => assert_eq!(
-                fault.code,
+                fault.code(),
                 ReasonCode::AstSerialize,
                 "{broken:?} must be a serialization fault"
             ),
@@ -121,43 +136,43 @@ fn malformed_json_is_a_serialize_rejection() {
 
 #[test]
 fn an_unknown_key_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     module_of(&mut root).insert("surprise".to_owned(), Json::Null);
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstUnknownKey);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstUnknownKey);
 }
 
 #[test]
 fn a_missing_required_key_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     module_of(&mut root).remove("rego_v1");
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstMissingKey);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstMissingKey);
 }
 
 #[test]
 fn an_unknown_tag_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     let rule = first_rule(module_of(&mut root));
     let Some(body) = rule.remove("Default") else {
         panic!("the first rule must be the default rule");
     };
     rule.insert("Bogus".to_owned(), body);
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstUnknownTag);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstUnknownTag);
 }
 
 #[test]
 fn a_key_beside_a_tag_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     first_rule(module_of(&mut root)).insert("surprise".to_owned(), Json::Null);
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstUnknownKey);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstUnknownKey);
 }
 
 #[test]
 fn a_span_outside_the_source_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     let Some(package) = module_of(&mut root).get_mut("package") else {
         panic!("the module must declare a package");
@@ -166,12 +181,12 @@ fn a_span_outside_the_source_is_rejected() {
         panic!("the package must carry a span");
     };
     span.insert("end".to_owned(), Json::from(u32::MAX));
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstSpan);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstSpan);
 }
 
 #[test]
 fn a_second_module_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     let Some(entries) = root.as_array_mut() else {
         panic!("the AST must be an array");
@@ -180,12 +195,12 @@ fn a_second_module_is_rejected() {
         panic!("the AST must hold one entry");
     };
     entries.push(entry);
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstModuleCount);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstModuleCount);
 }
 
 #[test]
 fn a_source_echo_mismatch_is_rejected() {
-    let text = source();
+    let source = policy_source();
     let mut root = value(&ast_json());
     let Some(entries) = root.as_array_mut() else {
         panic!("the AST must be an array");
@@ -197,5 +212,81 @@ fn a_source_echo_mismatch_is_rejected() {
         panic!("the entry must echo its source");
     };
     echo.insert("contents".to_owned(), Json::from("package authz"));
-    assert_eq!(fault(&root, &text).code, ReasonCode::AstSourceMismatch);
+    assert_eq!(fault(&root, &source).code(), ReasonCode::AstSourceMismatch);
+}
+
+/// The first `Spec` rule's payload object.
+fn first_spec_payload(module: &mut Map<String, Json>) -> &mut Map<String, Json> {
+    let Some(rules) = module.get_mut("rules").and_then(Json::as_array_mut) else {
+        panic!("the module must hold a rule array");
+    };
+    for rule in rules {
+        let Some(object) = rule.as_object_mut() else {
+            panic!("each rule must be an object");
+        };
+        if let Some(Json::Object(payload)) = object.get_mut("Spec") {
+            return payload;
+        }
+    }
+    panic!("the baseline must contain a Spec rule");
+}
+
+/// The first `Spec` rule's decoded span.
+fn first_spec_span(module: &Module) -> ByteSpan {
+    for rule in &module.rules {
+        if let Rule::Spec { span, .. } = rule {
+            return *span;
+        }
+    }
+    panic!("the baseline must contain a Spec rule");
+}
+
+#[test]
+fn decode_fault_reports_enclosing_span() {
+    let source = policy_source();
+    let rule_span = first_spec_span(&baseline());
+    let mut root = value(&ast_json());
+    let payload = first_spec_payload(module_of(&mut root));
+    let Some(bodies) = payload.get_mut("bodies").and_then(Json::as_array_mut) else {
+        panic!("the Spec rule must carry a body array");
+    };
+    let Some(body) = bodies.first_mut().and_then(Json::as_object_mut) else {
+        panic!("the Spec rule must carry a body object");
+    };
+    body.insert("surprise".to_owned(), Json::Null);
+    let decoded = fault(&root, &source);
+    assert_eq!(decoded.code(), ReasonCode::AstUnknownKey);
+    assert_eq!(
+        decoded.span(),
+        rule_span,
+        "a fault in a rule body before the body's own span is validated reports the enclosing \
+         rule span"
+    );
+    assert_eq!(
+        decoded.basis(),
+        SpanBasis::Frontend,
+        "a validated enclosing node span rests on the frontend"
+    );
+    assert!(
+        !covers_whole(&source, decoded.span()),
+        "the reported span must be narrower than the whole source"
+    );
+}
+
+#[test]
+fn decode_fault_at_module_level_reports_the_whole_source() {
+    let source = policy_source();
+    let mut root = value(&ast_json());
+    module_of(&mut root).remove("rego_v1");
+    let decoded = fault(&root, &source);
+    assert_eq!(decoded.code(), ReasonCode::AstMissingKey);
+    assert!(
+        covers_whole(&source, decoded.span()),
+        "a fault before any node span is validated covers the whole source"
+    );
+    assert_eq!(
+        decoded.basis(),
+        SpanBasis::WholeSource,
+        "the whole-source span has the whole-source basis"
+    );
 }

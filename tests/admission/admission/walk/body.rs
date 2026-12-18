@@ -5,11 +5,13 @@
 //! rule heads. They still validate each statement's shape rather than trust
 //! it: the decoder accepted the frontend's tree, not the profile's subset.
 
-use super::{Ir, Rejection, range, text};
-use crate::{
-    ast::{Body, BoolOp, Expr, ExprKind, Literal, Span, Stmt},
-    corpus::{Profile, ReasonCode},
+use polean::frontend::{
+    ast::{Body, BoolOp, Expr, ExprKind, Literal, Stmt},
+    span::ByteSpan as NodeSpan,
 };
+
+use super::{Ir, Rejection, range, text};
+use crate::corpus::{Profile, ReasonCode};
 
 /// Check that every body's literal count is within the profile's bounds.
 pub(super) fn check_body_limits(profile: &Profile, bodies: &[&Body]) -> Result<(), Rejection> {
@@ -148,7 +150,7 @@ pub(super) fn collect_atoms(bodies: &[&Body]) -> Result<Ir, Rejection> {
 }
 
 /// Look up one comparison in the walker's own atom table.
-fn atom_name(lhs: &Expr, rhs: &Expr, span: Span) -> Result<&'static str, Rejection> {
+fn atom_name(lhs: &Expr, rhs: &Expr, span: NodeSpan) -> Result<&'static str, Rejection> {
     let canonical = match (text(lhs), text(rhs)) {
         (Some(left), Some(right)) => format!("{left} == {right}"),
         _ => {

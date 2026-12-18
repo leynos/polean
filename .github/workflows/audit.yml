@@ -1,0 +1,55 @@
+---
+name: Dependency audit
+
+# `regorus` is a production dependency that parses attacker-chosen policy
+# bytes, so a published advisory against it or anything it links must surface
+# without waiting for the next change to the lock file. The weekly schedule is
+# the control for an advisory published after the last change; the path filters
+# run the audit when the lock file itself changes.
+
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  schedule:
+    - cron: '17 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@900f2210b1d28bbbd0bd22d17926b9e224e8f231
+        with:
+          persist-credentials: false
+      - name: Setup Rust
+        uses: leynos/shared-actions/.github/actions/setup-rust@5a99aed78ce68dcebd3052b75c31e6f173162b1e
+        with:
+          rustflags: ''
+          install-mold: 'true'
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@848136c5ba4ea848a76ce75b8babe954359c4381
+        with:
+          tool: cargo-audit@0.23.0
+          fallback: none
+      - name: Probe cargo-audit
+        run: cargo audit --version
+      - name: Audit dependencies
+        run: make audit

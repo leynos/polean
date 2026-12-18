@@ -5,7 +5,7 @@
 //! the parts a decision reads. Statement and query indices are validated by the
 //! decoder and then dropped, because ordering is already the vector order.
 
-use super::{AssignOp, Expr, Span};
+use super::{AssignOp, ByteSpan, Expr};
 
 /// One decoded module.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,7 +24,7 @@ pub struct Module {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Package {
     /// The declaration's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The package reference.
     pub refr: Expr,
 }
@@ -33,11 +33,11 @@ pub struct Package {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Import {
     /// The declaration's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The imported reference.
     pub refr: Expr,
     /// The alias's source range, when the import is aliased.
-    pub alias: Option<Span>,
+    pub alias: Option<ByteSpan>,
 }
 
 /// One rule.
@@ -46,7 +46,7 @@ pub enum Rule {
     /// A normal rule: a head and one or more bodies.
     Spec {
         /// The rule's source range.
-        span: Span,
+        span: ByteSpan,
         /// The rule head.
         head: Head,
         /// The rule bodies, in source order.
@@ -55,7 +55,7 @@ pub enum Rule {
     /// A default rule.
     Default {
         /// The rule's source range.
-        span: Span,
+        span: ByteSpan,
         /// The assigned reference.
         refr: Expr,
         /// The head's arguments.
@@ -70,7 +70,7 @@ pub enum Rule {
 impl Rule {
     /// The rule's source range.
     #[must_use]
-    pub const fn span(&self) -> Span {
+    pub const fn span(&self) -> ByteSpan {
         match self {
             Self::Spec { span, .. } | Self::Default { span, .. } => *span,
         }
@@ -83,7 +83,7 @@ pub enum Head {
     /// A complete rule head.
     Compr {
         /// The head's source range.
-        span: Span,
+        span: ByteSpan,
         /// The head's reference.
         refr: Expr,
         /// The value the head assigns, when it assigns one.
@@ -92,7 +92,7 @@ pub enum Head {
     /// A partial set rule head.
     Set {
         /// The head's source range.
-        span: Span,
+        span: ByteSpan,
         /// The head's reference.
         refr: Expr,
         /// The head's key, when it declares one.
@@ -101,7 +101,7 @@ pub enum Head {
     /// A function rule head.
     Func {
         /// The head's source range.
-        span: Span,
+        span: ByteSpan,
         /// The head's reference.
         refr: Expr,
         /// The head's parameters.
@@ -114,7 +114,7 @@ pub enum Head {
 impl Head {
     /// The head's source range.
     #[must_use]
-    pub const fn span(&self) -> Span {
+    pub const fn span(&self) -> ByteSpan {
         match self {
             Self::Compr { span, .. } | Self::Set { span, .. } | Self::Func { span, .. } => *span,
         }
@@ -125,7 +125,7 @@ impl Head {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Assign {
     /// The assignment's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The assignment operator.
     pub op: AssignOp,
     /// The assigned value.
@@ -136,7 +136,7 @@ pub struct Assign {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Body {
     /// The body's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The value the body assigns, when it assigns one.
     pub assign: Option<Assign>,
     /// Whether the body is an `else` body.
@@ -149,7 +149,7 @@ pub struct Body {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Query {
     /// The query's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The statements, in source order.
     pub stmts: Vec<Stmt>,
 }
@@ -158,7 +158,7 @@ pub struct Query {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Stmt {
     /// The statement's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The statement's literal.
     pub literal: Literal,
     /// The statement's `with` modifiers, in source order.
@@ -169,7 +169,7 @@ pub struct Stmt {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WithMod {
     /// The modifier's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The reference being replaced.
     pub refr: Expr,
     /// The value it is replaced with.
@@ -180,7 +180,7 @@ pub struct WithMod {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Literal {
     /// A `some x, y` declaration.
-    SomeVars(Vec<Span>),
+    SomeVars(Vec<ByteSpan>),
     /// A `some x in xs` declaration.
     SomeIn {
         /// The optional key.

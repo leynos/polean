@@ -5,11 +5,18 @@
 //! corpus is exercised by the O3 test in [`crate::corpus`]; these tests pin the
 //! precedence itself, which one fixture per defect cannot observe.
 
+use polean::{
+    frontend::{
+        ast::{AssignOp, Body, Expr, ExprKind, Head, Literal, Module, Rule},
+        parse_module,
+        span::ByteSpan,
+    },
+    source::PolicySource,
+};
+
 use super::walk;
 use crate::{
-    ast::{self, AssignOp, Body, Expr, ExprKind, Head, Literal, Module, Rule, Span},
     corpus::{self, ReasonCode},
-    frontend,
     support::profile,
 };
 
@@ -19,21 +26,18 @@ fn baseline() -> Module {
         Ok(source) => source,
         Err(error) => panic!("the baseline policy must be readable: {error}"),
     };
-    let ast_json = match frontend::parse(&source) {
-        Ok(engine) => match engine.get_ast_as_json() {
-            Ok(ast_json) => ast_json,
-            Err(error) => panic!("the baseline policy must serialize: {error}"),
-        },
-        Err(message) => panic!("the baseline policy must parse: {message}"),
+    let policy_source = match PolicySource::from_bytes(source.into_bytes()) {
+        Ok(policy_source) => policy_source,
+        Err(error) => panic!("the baseline policy must ingest: {error}"),
     };
-    match ast::decode(&source, &ast_json) {
+    match parse_module(&policy_source) {
         Ok(module) => module,
-        Err(fault) => panic!("the baseline policy must decode: {}", fault.describe()),
+        Err(rejection) => panic!("the baseline policy must parse and decode: {rejection}"),
     }
 }
 
-/// A variable expression with an empty but valid span.
-fn var(name: &str) -> Expr { Expr::new(Span::new(1, 1, 0, 0), ExprKind::Var(name.to_owned())) }
+/// A variable expression reusing a node span.
+fn var(span: ByteSpan, name: &str) -> Expr { Expr::new(span, ExprKind::Var(name.to_owned())) }
 
 /// The first normal rule's first body.
 fn first_body(module: &mut Module) -> &mut Body {
@@ -108,7 +112,7 @@ fn comparison_reads_no_file_and_uses_the_loaded_rules() {
 #[test]
 fn the_package_is_checked_before_the_import() {
     let mut module = baseline();
-    module.package.refr = var("other");
+    module.package.refr = var(module.package.span, "other");
     module.imports.clear();
     let rejection = rejection(&module);
     assert_eq!(rejection.code, ReasonCode::PackageShape);
@@ -135,9 +139,10 @@ fn the_rule_head_is_checked_before_the_body() {
     let Some(Rule::Spec { head, bodies, .. }) = rule else {
         panic!("the baseline must contain a normal rule");
     };
+    let head_span = head.span();
     *head = Head::Compr {
-        span: head.span(),
-        refr: var("other"),
+        span: head_span,
+        refr: var(head_span, "other"),
         assign: None,
     };
     bodies.clear();

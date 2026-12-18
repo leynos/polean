@@ -23,6 +23,7 @@
 {"path": "examples/admission/default/other-name.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "default.shape"}}
 {"path": "examples/admission/default/true.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "default.shape"}}
 {"path": "examples/admission/default/two-defaults.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "default.shape"}}
+{"path": "examples/admission/engine/v1-literal-body.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "import.shape"}}
 {"path": "examples/admission/expr/array-compr.rego", "covers": ["ExprArrayCompr"], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/expr/array.rego", "covers": ["ExprArray"], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/expr/assign.rego", "covers": ["ExprAssign"], "expected": {"outcome": "rejected", "stage": "profile", "code": "expr.kind"}}
@@ -45,6 +46,7 @@
 {"generated": "crlf", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/trivia/crlf.json"}}
 {"generated": "leading_bom", "covers": [], "expected": {"outcome": "rejected", "stage": "parse", "code": "parse.syntax"}}
 {"generated": "nul_in_comment", "covers": [], "expected": {"outcome": "rejected", "stage": "recognizer", "code": "trivia.byte"}}
+{"generated": "over_line_count", "covers": [], "expected": {"outcome": "rejected", "stage": "parse", "code": "parse.syntax"}}
 {"generated": "over_long_line", "covers": [], "expected": {"outcome": "rejected", "stage": "parse", "code": "parse.syntax"}}
 {"path": "examples/admission/head/dotted-name.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "rule.head"}}
 {"path": "examples/admission/head/function.rego", "covers": ["HeadFunc"], "expected": {"outcome": "rejected", "stage": "profile", "code": "rule.head"}}
@@ -60,6 +62,7 @@
 {"path": "examples/admission/import/two-imports.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "import.shape"}}
 {"path": "examples/admission/limits/body-max.rego", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/limits/body-max.json"}}
 {"path": "examples/admission/limits/body-over.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "body.limit"}}
+{"path": "examples/admission/limits/nesting-depth.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "parse", "code": "parse.syntax"}}
 {"path": "examples/admission/limits/number-overflow.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "parse", "code": "parse.number"}}
 {"path": "examples/admission/limits/rules-max.rego", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/limits/rules-max.json"}}
 {"path": "examples/admission/limits/rules-over.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "rule.limit"}}

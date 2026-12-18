@@ -22,9 +22,11 @@ use regorus::Engine;
 
 use crate::frontend;
 
+mod count;
 mod kinds;
 mod walk;
 
+pub use count::count_module;
 pub use kinds::NodeKind;
 
 /// How many times each kind occurred in one module.

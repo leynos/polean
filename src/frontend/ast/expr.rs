@@ -9,13 +9,13 @@
 //! from the serialized tag rather than constructed, so an operator the table
 //! does not name is a decoding fault instead of a silently reused variant.
 
-use super::Span;
+use super::ByteSpan;
 
 /// An expression and the source range it occupies.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Expr {
     /// The expression's source range.
-    pub span: Span,
+    pub span: ByteSpan,
     /// The expression's shape.
     pub kind: ExprKind,
 }
@@ -23,7 +23,7 @@ pub struct Expr {
 impl Expr {
     /// Build an expression from its range and shape.
     #[must_use]
-    pub const fn new(span: Span, kind: ExprKind) -> Self { Self { span, kind } }
+    pub const fn new(span: ByteSpan, kind: ExprKind) -> Self { Self { span, kind } }
 }
 
 /// One key and value of an object literal.
