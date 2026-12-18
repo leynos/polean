@@ -308,7 +308,15 @@ another. The basis for these figures is in `Context and orientation`, under
 - [x] (2026-12-18) `EP-M0` feasibility probe recorded: Q1 final lines and
   D16, Q2 span comparison (7 agree, 14 differ), Q3 dependency inventory and go,
   Q4 proof-root and control-script wiring. Probe file and scratch copy removed.
-- [ ] `EP-M1` span and diagnostic vocabulary; ADR 0010 written.
+- [x] (2026-12-18) `EP-M1` complete in `c05d9e2`: `polean::frontend`
+  exports `ByteSpan`, `SpanBasis`, `Stage`, `Disposition`, `ReasonCode`, and
+  `Rejection`; the corpus manifest uses the production types; ADR 0010 is
+  accepted (D14). Measured against `83e894d`: code net 619 (limit 800), churn
+  1,025, configuration net 0, documentation net 176, 12 files, 0 new
+  `examples/` fixtures. Conformance: 28 wire names unchanged and one added; no
+  atom named in a neutral module; no dependency change; no trust boundary
+  moved. Gates: `make check-fmt`, `make typecheck`, `make lint`, `make test`,
+  `make markdownlint` green on the candidate.
 - [ ] `EP-M2` Regorus adapter and closed AST decoder promoted.
 - [ ] `EP-M3` recognizer and its proof promoted.
 - [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
