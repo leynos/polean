@@ -613,6 +613,57 @@ def test_check_scans_the_staged_tree_before_the_baseline(tmp_path: Path) -> None
     assert raised.value.findings == ("proof/main.rs:2: assume or admit",)
 
 
+def test_check_creates_scratch_under_target(tmp_path: Path) -> None:
+    """Disposable copies live under target/, not the ambient temp directory."""
+    source_root = tmp_path / "source"
+    source_file = source_root / "proof" / "main.rs"
+    source_file.parent.mkdir(parents=True)
+    source_file.write_text("fn body() {}\n", encoding="utf-8")
+    tree = catalogue.ProofTree(
+        name="located", entry=Path("proof/main.rs"), sources=(Path("proof"),)
+    )
+    control = catalogue.Control(
+        tree=tree,
+        kind="body",
+        name="located-control",
+        path=Path("proof/main.rs"),
+        anchor="fn body() {}",
+        replacement="fn body() {\n}",
+        expects=("fn body() {",),
+        obligation="body",
+    )
+    seen: list[Path] = []
+
+    def fake_run(
+        _verus: Path, _z3: Path, scratch: Path, _entry: Path
+    ) -> subprocess.CompletedProcess[str]:
+        """Record the staged root, verify the baseline and reject the control."""
+        seen.append(scratch)
+        if len(seen) == 1:
+            return completed(0, "verification results:: 1 verified, 0 errors\n")
+        return completed(
+            1,
+            "error: rejected fn body() {\n"
+            "  --> proof/main.rs:1:1\n"
+            "verification results:: 0 verified, 1 errors\n",
+        )
+
+    runner.check(
+        source_root,
+        (tree,),
+        (control,),
+        tmp_path / "verus",
+        tmp_path / "z3",
+        runner=fake_run,
+    )
+    assert len(seen) == 2, "the baseline and the control both run the verifier"
+    assert seen[0] == seen[1], "the baseline and the control share one scratch tree"
+    assert seen[0].parent == source_root / "target", (
+        "the scratch tree is created directly under target/"
+    )
+    assert not seen[0].exists(), "the scratch tree is removed after the check"
+
+
 def test_check_refuses_a_tree_with_no_controls(tmp_path: Path) -> None:
     """A verified proof with no negative evidence is a configuration fault."""
     tree = catalogue.ProofTree(

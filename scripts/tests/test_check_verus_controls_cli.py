@@ -295,9 +295,13 @@ def test_runs_the_baseline_and_every_control(fake_tools: Path) -> None:
         assert directory.name.startswith(f"polean-verus-controls-{tree.name}-"), (
             "the working directory is the script's own scratch tree"
         )
-        assert not directory.is_relative_to(ROOT), (
+        assert directory.parent == ROOT / "target", (
+            "controls run only in disposable copies under target/"
+        )
+        assert not directory.is_relative_to(ROOT / "verus"), (
             "the verifier runs on the staged copy, leaving the source unchanged"
         )
+        assert not directory.exists(), "the scratch tree is removed after the run"
 
 
 @pytest.mark.parametrize("missing", ["verus", "z3"])

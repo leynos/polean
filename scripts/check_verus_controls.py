@@ -10,8 +10,9 @@ is given. It does not establish that those obligations respond to a defect. This
 command boundary wires the static control catalogue, the forbidden-construct
 scanner and the verifier runner together, and reports each control's evidence.
 
-The runner invokes the pinned verifier on a scratch copy of each proof tree.
-Every edit's anchor must occur exactly once, and each control passes only when
+The runner invokes the pinned verifier on a disposable copy under ``target/``
+of each proof tree. Every edit's anchor must occur exactly once, and each
+control passes only when
 Verus rejects the edited copy at the control's declared obligation for the
 expected reason. The scan and the controls are described in
 ``verus_control_scanner`` and ``verus_control_runner``; the catalogue lives in

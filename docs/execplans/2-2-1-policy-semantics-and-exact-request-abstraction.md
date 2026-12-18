@@ -7,9 +7,9 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the D13 formal-review repair candidate (see Progress).
-The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
-overrun without raising the 40-file limit (D11).
+local gates are green on the D14 scratch-directory repair candidate (see
+Progress). The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as
+a recorded overrun without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -1160,7 +1160,7 @@ uncompleted obligations visibly unchecked.
     before its baseline; the negated `verus_keep_ghost` pattern requires a token
     boundary; and `enclosing_function` blanks comments and literal contents.
     Two findings are not applied with reasons recorded in D13 (fixture
-    extraction beyond the accepted file count, and an unauthorised new
+    extraction beyond the accepted file count, and an unauthorized new
     dependency). All local gates are green on the D13 repair candidate:
     `make check-fmt`, `make markdownlint` (0 issues), `make design-check`,
     `make design-properties`, `make design-boundary`, `make typecheck`,
@@ -1173,6 +1173,27 @@ uncompleted obligations visibly unchecked.
     the tooling's time limit while compiling, not by the gate; the single
     re-run completed cleanly and is the authoritative log. Logs:
     `/tmp/*-polean-2-2-1-r21b*.out` (`lint` in `-r21b-2.out`).
+  - [x] (2026-12-18) Repaired the completeness assessment's scratch-directory
+    finding (D14): the Verus control runner now creates each tree's disposable
+    scratch directory directly under `target/` and removes it when the tree
+    finishes. The CLI location test asserts the emitted working directory's
+    parent is `target/`; the new `test_check_creates_scratch_under_target`
+    asserts the staging root is under `target/` and removed. The developer
+    guide and plan record the location; D13's `unauthorised` is corrected to
+    the Oxford `unauthorized` per formal review `6419487580`. All local gates
+    are green on the D14 repair candidate: `make check-fmt`, `make
+    markdownlint` (0 issues), `make design-check`, `make design-properties`,
+    `make design-boundary`, `make typecheck`, `make lint` (interrogate
+    433/433, Whitaker, yamllint, actionlint, rustdoc and clippy clean),
+    `make test` (warmup 1 passed; timed run 525 passed, 52 skipped; doctests
+    passed), `make test-scripts` (242 passed), `make lean-semantics` (8
+    passed), `make verus` (89/64/29/106/26 verified, 0 errors, all 32
+    controls rejected, five `--no-cheating` runs) and `make
+    toolchain-smoke` (30 passed). The r22 `make test` warmup found the
+    restored `target/CACHEDIR.TAG` requirement again; after restoring the
+    marker, r22b's warmup timed out at its 2400-second bound on a cold nested
+    build under compile-admission load, and r22c passed warm in 453.7 s.
+    Logs: `/tmp/*-polean-2-2-1-r22*.out` and `/tmp/test-polean-2-2-1-r22c.out`.
 
 ## Surprises & discoveries
 
@@ -1367,11 +1388,35 @@ uncompleted obligations visibly unchecked.
   deviation, and the current `subprocess.run` passes an argument vector with no
   shell. No verifier configuration or proof source changed. Refreshed size
   measurement: against `561ca1d7` it is
-  `{'files': 49, 'code': 5867, 'configuration': 8, 'documentation': 341}`;
+  `{'files': 49, 'code': 5868, 'configuration': 8, 'documentation': 341}`;
   against `8b23af8d` it is
-  `{'files': 47, 'code': 5867, 'configuration': 3, 'documentation': 340}`.
+  `{'files': 47, 'code': 5868, 'configuration': 3, 'documentation': 340}`.
   Affected trace identifiers: REQ-COMPANION, REQ-OBSERVATION, REQ-SCOPE.
   Date/Author: 2026-12-18, implementation agent.
+- **D14 — 2026-12-18, scratch directory conformance:** the completeness
+  assessment `ep-completeness-r21-59739a7` found one remaining in-scope gap:
+  the Verus control runner used `tempfile.TemporaryDirectory` without a parent,
+  so controls did not run under `target/` as the plan's negative-controls
+  section requires. `check_tree` now creates each tree's disposable scratch
+  directory directly under `root / "target"` and removes it when the tree
+  finishes; a failure to create `target/` is reported as a `ControlError`. The
+  CLI location test asserts the emitted working directory's parent is
+  `ROOT / "target"` and that the registered tree no longer exists after the run;
+  `test_check_creates_scratch_under_target` asserts the scratch root's parent
+  is `source / "target"` and that it is removed. The developer guide records the
+  `target/` location. Formal review `6419487580`'s single inline finding
+  (`unauthorised` to `unauthorized`) is applied in the same repair. The
+  `make test` warmup initially failed on the restored `target/CACHEDIR.TAG`
+  requirement and then timed out at its 2400-second bound on a cold nested
+  build; the warm rerun passed. Refreshed size measurement against planning base
+  `561ca1d7`:
+  `{'files': 49, 'code': 5934, 'configuration': 8, 'documentation': 343}`;
+  against PR base `8b23af8d`:
+  `{'files': 47, 'code': 5934, 'configuration': 3, 'documentation': 342}`. Both
+  remain within the approved 6,000 / 200 / 1,000 line limits, and the
+  49/47-file count remains the overrun accepted under D11. Affected trace
+  identifiers: REQ-COMPANION, REQ-SCOPE. Date/Author: 2026-12-18,
+  implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1514,9 +1559,9 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5867, 'configuration': 8, 'documentation': 341}`.
+`{'files': 49, 'code': 5934, 'configuration': 8, 'documentation': 343}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5867, 'configuration': 3, 'documentation': 340}`; the
+`{'files': 47, 'code': 5934, 'configuration': 3, 'documentation': 342}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
@@ -1529,8 +1574,8 @@ the PR base; the 2026-12-16 measurement of
 `{'files': 33, 'code': 3019, 'configuration': 3, 'documentation': 226}` does
 not describe this head. The owner accepted the 49-file (47 against the PR base)
 overrun as a recorded overrun without raising the 40-file limit on 2026-12-18
-(D11); the Unit Architecture repair in D12 keeps the same file count and
-remains within the line limits.
+(D11); the Unit Architecture repair in D12 and the scratch-directory repair in
+D14 keep the same file count and remain within the line limits.
 
 ## Interfaces and dependencies
 
@@ -1591,6 +1636,9 @@ and current scripting conventions. No new dependency is authorized.
   clippy-driven adjustments (`Progress` holds the deadline and clock;
   `baseline_and_weakened` is infallible).
 - 2026-12-18: recorded the D13 formal-review repairs and rebuttals, the r21b
-  gate evidence, and the refreshed size measurement (5,867 code / 8
+  gate evidence, and the refreshed size measurement (5,868 code / 8
   configuration / 341 documentation lines against the planning base; 47 files
   against the PR base).
+- 2026-12-18: recorded D14, which moves the Verus controls' scratch tree under
+  `target/` to satisfy the plan's negative-controls requirement, refreshed the
+  size measurement (5,934 code lines) and the developer guide.

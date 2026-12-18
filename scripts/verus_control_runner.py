@@ -1,10 +1,11 @@
 """The Verus negative-control runner: staging, invocation and attribution.
 
-The runner copies a proof tree into a scratch directory, runs the verifier
-through an injected :data:`Runner`, applies each control's anchored edits and
-attributes a rejection to the diagnostic block at the control's declared
-obligation. It takes its trees, controls and runner as parameters; the command
-boundary wires the static catalogue, scanner and pinned verifier into it.
+The runner copies a proof tree into a disposable scratch directory under
+``target/``, runs the verifier through an injected :data:`Runner`, applies
+each control's anchored edits and attributes a rejection to the diagnostic
+block at the control's declared obligation. It takes its trees, controls and
+runner as parameters; the command boundary wires the static catalogue,
+scanner and pinned verifier into it.
 """
 
 from __future__ import annotations
@@ -264,20 +265,29 @@ def check_tree(
     """Run one tree's baseline and ``controls`` in a fresh scratch tree.
 
     The controls are supplied rather than selected here, so a caller can check a
-    tree against a collection this module does not configure. The staged tree is
-    scanned for forbidden constructs before its baseline runs, so the verifier
-    checks the same bytes the scanner accepted. Each control is applied to the
-    restored staged baseline, not to the live checkout, so a concurrent edit to
-    the source cannot enter the verifier input. A tree with no controls is a
-    configuration fault: a verified proof with no negative evidence would
-    otherwise report success with nothing to show.
+    tree against a collection this module does not configure. Each tree's
+    baseline and controls run in a disposable copy under ``target/`` that is
+    removed when the tree finishes. The staged tree is scanned for forbidden
+    constructs before its baseline runs, so the verifier checks the same bytes
+    the scanner accepted. Each control is applied to the restored staged
+    baseline, not to the live checkout, so a concurrent edit to the source
+    cannot enter the verifier input. A tree with no controls is a configuration
+    fault: a verified proof with no negative evidence would otherwise report
+    success with nothing to show.
     """
     if not controls:
         message = f"tree {tree.name} has no controls to replay"
         raise ControlError(message)
+    target_dir = root / "target"
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise ControlError(
+            f"cannot create the scratch directory under {target_dir}: {error}"
+        ) from error
     lines: list[str] = []
     with tempfile.TemporaryDirectory(
-        prefix=f"polean-verus-controls-{tree.name}-"
+        prefix=f"polean-verus-controls-{tree.name}-", dir=target_dir
     ) as directory:
         scratch = Path(directory)
         stage(root, scratch, tree)
