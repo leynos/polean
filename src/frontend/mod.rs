@@ -8,6 +8,8 @@
 //! - [`diagnostic`] holds the closed stages, dispositions, reason codes, and the text-free
 //!   [`Rejection`] value;
 //! - [`ast`] holds the closed Polean tree for the pinned frontend's AST JSON and its decoder;
+//! - [`recognizer`] holds the verified canonical-token kernel, its independent witness, and the
+//!   refusal classifier;
 //! - `regorus` is the private seam that turns a policy source into that AST JSON with the pinned
 //!   frontend.
 //!
@@ -19,6 +21,7 @@
 #[doc(hidden)]
 pub mod ast;
 pub mod diagnostic;
+pub mod recognizer;
 mod regorus;
 pub mod span;
 

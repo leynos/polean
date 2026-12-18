@@ -5,8 +5,8 @@
 //! ending and comment-body tests, and the token match. The scanning loops and
 //! the gap and token invariants stay in the parent module.
 //!
-//! This module is compiled twice, as test code by Cargo and for the proof by
-//! Verus, exactly as its parent is.
+//! This module is compiled by Cargo as library code and checked by Verus,
+//! exactly as its parent is.
 
 use vstd::prelude::*;
 

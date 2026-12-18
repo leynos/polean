@@ -3,6 +3,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap};
 
+use polean::frontend::recognizer::confirm;
 use proptest::{
     collection::vec as strategy_vec,
     prop_assert_eq,
@@ -119,7 +120,7 @@ fn check_case(profile: &Profile, generated: &Case) -> TestCaseResult {
             "an admitted source must carry a recognizer witness",
         ));
     };
-    if let Err(detail) = recognizer::confirm(
+    if let Err(detail) = confirm(
         source.as_bytes(),
         &tokens.bytes(),
         &tokens.needs_newline,

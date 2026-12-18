@@ -5,8 +5,8 @@
 //! loop invariants here are what carry the specification's [`trivia`] predicate
 //! and line-feed record from one consumed item to the next.
 //!
-//! This module is compiled twice, as test code by Cargo and for the proof by
-//! Verus, exactly as its parent is.
+//! This module is compiled by Cargo as library code and checked by Verus,
+//! exactly as its parent is.
 
 use vstd::prelude::*;
 
@@ -18,7 +18,10 @@ use super::completeness::*;
 use super::lemmas::*;
 #[cfg(verus_keep_ghost)]
 use super::spec::*;
-use super::{Gap, scan::*};
+use super::{
+    Gap,
+    scan::{byte_at, contains_metadata, is_body_byte, is_line_end, is_trivia_start},
+};
 
 verus! {
 

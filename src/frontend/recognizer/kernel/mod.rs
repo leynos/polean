@@ -8,18 +8,12 @@
 //!
 //! # Contract
 //!
-//! ```text
-//! recognize(src, toks, needs_newline)
-//!   requires every token is non-empty and `needs_newline` gives one flag per
-//!            token
-//!   ensures  Ok(offsets) gives one start offset per token, each token's exact
-//!            bytes sit at its offset, the gaps between consecutive tokens are
-//!            non-empty permitted trivia, the gap before a token whose flag is
-//!            set contains a line feed, and the bytes after the last token are
-//!            permitted trivia;
-//!            Err(offset) names where recognition stopped, and that offset is
-//!            never past the end of the source.
-//! ```
+//! `recognize(src, toks, needs_newline)` requires every token non-empty and
+//! one flag per token. `Ok(offsets)` ensures one offset per token, each token's
+//! exact bytes at its offset, non-empty permitted trivia between consecutive
+//! tokens, a line feed before a token whose flag is set, and permitted trivia
+//! after the last token. `Err(offset)` names where recognition stopped, never
+//! past the end of the source.
 //!
 //! Permitted trivia is a space, a tab, a line feed, a carriage return that
 //! immediately precedes a line feed, or a comment. A comment starts with `#`,
@@ -32,17 +26,20 @@
 //! The specification lives in `verus/admission_spec.rs` and the proofs that
 //! lift each scan step to it in `verus/admission_lemmas.rs`.
 //! `verus/admission_recognizer.rs` pulls this module into the Verus entry point
-//! with `#[path]`, so this file is the same source Cargo compiles as test code
-//! and Verus verifies. The proof establishes kernel soundness only: it says an
-//! `Ok` decomposes the source as the tokens say, not that Rego assigns those
-//! tokens the same meaning.
+//! with `#[path]`, so this file is the same source Cargo compiles as library
+//! code and Verus verifies. The proof establishes kernel soundness only: it
+//! says an `Ok` decomposes the source as the tokens say, not that Rego assigns
+//! those tokens the same meaning.
 
+#[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_spec.rs"]
 mod spec;
 
+#[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_spec_completeness.rs"]
 mod completeness;
 
+#[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_lemmas.rs"]
 mod lemmas;
 
@@ -61,7 +58,7 @@ use self::completeness::*;
 use self::lemmas::*;
 #[cfg(verus_keep_ghost)]
 use self::spec::*;
-use self::{scan::*, trivia::*};
+use self::{scan::matches_at, trivia::skip_trivia};
 
 /// The bytes a comment may not spell.
 pub const METADATA: &[u8] = b"METADATA";

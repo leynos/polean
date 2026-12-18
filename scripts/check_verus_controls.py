@@ -54,7 +54,7 @@ from pathlib import Path
 Runner = Callable[[Path, Path, Path, Path], subprocess.CompletedProcess[str]]
 
 ROOT = Path(__file__).resolve().parents[1]
-KERNEL_DIR = Path("tests/admission/recognizer/kernel")
+KERNEL_DIR = Path("src/frontend/recognizer/kernel")
 SETTLEMENT_DIR = Path("tests/toolchain/audit/settlement/decision")
 MODEL_DIR = Path("src/ir/model")
 CAPTURE_DIR = Path("tests/toolchain/boundary/capture")

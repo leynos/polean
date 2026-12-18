@@ -3,7 +3,9 @@
 //!
 //! The seeded kernel faults the witness must catch live in [`super::faults`].
 
-use super::{Refusal, Tokens, canonical_tokens, confirm, cross_check, rejection};
+use polean::frontend::recognizer::{baseline_is_recognised, confirm};
+
+use super::{Refusal, Tokens, canonical_tokens, cross_check, rejection};
 use crate::{
     corpus::{Profile, ReasonCode, Stage},
     support::profile,
@@ -122,7 +124,7 @@ fn the_concrete_baseline_is_recognised_at_the_proved_offsets() {
     // The verified instance runs the same kernel on the same bytes, and its
     // postcondition fixes these offsets.
     let instance =
-        super::baseline_is_recognised(source.as_bytes(), &tokens.bytes(), &tokens.needs_newline);
+        baseline_is_recognised(source.as_bytes(), &tokens.bytes(), &tokens.needs_newline);
     assert_eq!(
         instance,
         Ok(offsets),
