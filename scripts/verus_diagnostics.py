@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from check_verus_controls import Control
+    from verus_control_catalogue import Control
 
 
 class ControlError(Exception):

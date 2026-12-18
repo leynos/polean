@@ -16,7 +16,8 @@ from __future__ import annotations
 import fnmatch
 from pathlib import Path
 
-import check_verus_controls as controls
+import verus_control_catalogue as catalogue
+import verus_control_scanner as scanner
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,9 +25,9 @@ MAKEFILE = ROOT / "Makefile"
 WORKFLOW = ROOT / ".github" / "workflows" / "proofs.yml"
 
 
-def make_tree(root: Path, relative: Path) -> controls.ProofTree:
+def make_tree(root: Path, relative: Path) -> catalogue.ProofTree:
     """A one-file proof tree rooted at ``root``."""
-    return controls.ProofTree(
+    return catalogue.ProofTree(
         name="scratch",
         entry=relative,
         sources=(relative.parent,),
@@ -39,10 +40,36 @@ def test_a_real_assume_is_reported(tmp_path: Path) -> None:
     source.write_text("fn main() {\n    assume(false);\n}\n", encoding="utf-8")
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "assume or admit" in findings[0]
+
+
+def test_a_scan_reports_the_source_line(tmp_path: Path) -> None:
+    """A finding names the relative path and line of the construct."""
+    source = tmp_path / "proof.rs"
+    source.write_text("fn main() {\n\n    assume(false);\n}\n", encoding="utf-8")
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = scanner.scan_tree(tmp_path, tree)
+
+    assert findings == ["proof.rs:3: assume or admit"], findings
+
+
+def test_comment_blanking_preserves_line_numbers() -> None:
+    """Comments and literals are blanked without shifting the source lines."""
+    text = (
+        "// assume(false)\n"
+        'let marker = "//";\n'
+        "/* nested /* assume(false) */ */\n"
+    )
+
+    stripped = scanner.strip_comments(text)
+
+    assert stripped.count("\n") == text.count("\n")
+    assert "assume(false)" not in stripped
+    assert "let marker" in stripped
 
 
 def test_a_commented_assume_is_not_reported(tmp_path: Path) -> None:
@@ -56,7 +83,7 @@ def test_a_commented_assume_is_not_reported(tmp_path: Path) -> None:
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    assert controls.scan_tree(tmp_path, tree) == []
+    assert scanner.scan_tree(tmp_path, tree) == []
 
 
 @pytest.mark.parametrize(
@@ -72,7 +99,7 @@ def test_identifiers_that_merely_spell_a_forbidden_word_are_not_reported(
     source.write_text(f"fn {identifier}() {{}}\n", encoding="utf-8")
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    assert controls.scan_tree(tmp_path, tree) == []
+    assert scanner.scan_tree(tmp_path, tree) == []
 
 
 def test_a_comment_marker_inside_a_string_does_not_hide_a_construct(
@@ -86,7 +113,7 @@ def test_a_comment_marker_inside_a_string_does_not_hide_a_construct(
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "assume or admit" in findings[0]
@@ -103,7 +130,7 @@ def test_a_quote_in_a_character_literal_does_not_open_a_string(
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "assume or admit" in findings[0]
@@ -118,7 +145,7 @@ def test_a_raw_string_is_not_code(tmp_path: Path) -> None:
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    assert controls.scan_tree(tmp_path, tree) == []
+    assert scanner.scan_tree(tmp_path, tree) == []
 
 
 def test_a_block_comment_between_tokens_does_not_hide_a_construct(
@@ -129,7 +156,7 @@ def test_a_block_comment_between_tokens_does_not_hide_a_construct(
     source.write_text("assume/* why */(false);\n", encoding="utf-8")
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "assume or admit" in findings[0]
@@ -144,7 +171,7 @@ def test_a_block_comment_hides_its_contents(tmp_path: Path) -> None:
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    assert controls.scan_tree(tmp_path, tree) == []
+    assert scanner.scan_tree(tmp_path, tree) == []
 
 
 def test_a_construct_after_a_block_comment_is_reported(tmp_path: Path) -> None:
@@ -153,7 +180,7 @@ def test_a_construct_after_a_block_comment_is_reported(tmp_path: Path) -> None:
     source.write_text("/* note */ assume(false);\n", encoding="utf-8")
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
 
@@ -166,7 +193,7 @@ def test_a_verifier_external_escape_is_reported(tmp_path: Path) -> None:
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "verifier external escape" in findings[0]
@@ -181,7 +208,7 @@ def test_an_uninterpreted_declaration_is_reported(tmp_path: Path) -> None:
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert len(findings) == 1, findings
     assert "uninterpreted declaration" in findings[0], findings[0]
@@ -197,14 +224,14 @@ def test_an_uninterpreted_identifier_is_not_a_declaration(
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 
-    findings = controls.scan_tree(tmp_path, tree)
+    findings = scanner.scan_tree(tmp_path, tree)
 
     assert findings == [], findings
 
 
 def test_every_committed_proof_tree_is_free_of_forbidden_constructs() -> None:
     """The committed proofs use no escape hatch."""
-    assert controls.scan_trees(ROOT, controls.TREES) == []
+    assert scanner.scan_trees(ROOT, catalogue.TREES) == []
 
 
 def test_the_makefile_and_the_script_name_the_same_entry_points() -> None:
@@ -216,7 +243,7 @@ def test_the_makefile_and_the_script_name_the_same_entry_points() -> None:
             break
 
     assert declared is not None, "VERUS_PROOF_FILES is not declared"
-    assert set(declared) == {str(tree.entry) for tree in controls.TREES}
+    assert set(declared) == {str(tree.entry) for tree in catalogue.TREES}
 
 
 def path_filters(event: str) -> list[str]:
@@ -244,7 +271,7 @@ def test_every_proof_input_is_covered_by_the_path_filters(event: str) -> None:
     patterns = path_filters(event)
     assert patterns, f"no path filters found for {event}"
 
-    for tree in controls.TREES:
+    for tree in catalogue.TREES:
         required = [str(tree.entry)]
         for source in tree.sources:
             required.extend(
@@ -261,13 +288,16 @@ def test_every_proof_input_is_covered_by_the_path_filters(event: str) -> None:
 def test_the_verus_controls_modules_are_covered_by_the_path_filters(
     event: str,
 ) -> None:
-    """A change to the control script or its parser triggers the gate."""
+    """A change to any control unit or its parser triggers the gate."""
     patterns = path_filters(event)
     assert patterns, f"no path filters found for {event}"
 
     for path in (
         "scripts/check_verus_controls.py",
         "scripts/verus_diagnostics.py",
+        "scripts/verus_control_catalogue.py",
+        "scripts/verus_control_runner.py",
+        "scripts/verus_control_scanner.py",
     ):
         assert any(fnmatch.fnmatch(path, pattern) for pattern in patterns), (
             f"{path} is not matched by any {event} path filter"

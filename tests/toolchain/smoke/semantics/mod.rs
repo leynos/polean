@@ -12,32 +12,16 @@
 //!
 //! The focused lane is eight tests: one clean root check, three behavioural
 //! scenarios, three parameterized semantic controls, and one admitted-proof
-//! axiom control. The clean root check and the three scenarios share a `OnceLock`
-//! build, so the package is compiled once per process rather than once per
-//! assertion; each negative fixture builds its own disposable copy.
+//! axiom control. Each test builds its own package copy; the behavioural
+//! scenarios receive the clean package's report through an explicit fixture
+//! rather than a process-global cache, and each negative fixture builds its own
+//! disposable copy.
 
 mod bdd;
 
-use std::sync::OnceLock;
-
 use rstest::rstest;
 
-use crate::semantics::{controls, package::Package, report::Report};
-
-/// The clean package's report, built once and shared.
-///
-/// The `Result` is stored, so a failed preparation is reported to every test
-/// that asks rather than retried into a different outcome.
-fn clean() -> Result<&'static Report, String> {
-    static REPORT: OnceLock<Result<Report, String>> = OnceLock::new();
-    REPORT
-        .get_or_init(|| {
-            let package = Package::prepare()?;
-            package.check()
-        })
-        .as_ref()
-        .map_err(Clone::clone)
-}
+use crate::semantics::{controls, package::Package};
 
 /// The clean package builds and its fixed checks pass silently.
 #[test]

@@ -6,18 +6,21 @@
 //! left running, because the wait after an overflow has no other bound. Each is
 //! exercised with a real shell in its own process group, which is what the
 //! runner sees from `lake` and `lean`, alongside a quiet child, captured output
-//! and a plain deadline.
+//! and a plain deadline. The process tests deliberately measure real elapsed
+//! time with the system monotonic clock because they observe real scheduling;
+//! the deadline path also has a deterministic test through a stepping clock.
 //!
 //! The tests return `Result` so a failure names the observation, which means the
 //! repository's lint policy rules out `assert!` here; the `require` helpers carry
 //! the message instead.
 
 use std::{
+    cell::Cell,
     path::Path,
     time::{Duration, Instant},
 };
 
-use super::{Bounded, Job, STREAM_CAP, run};
+use super::{Bounded, Clock, Job, STREAM_CAP, run};
 
 /// The shell these tests drive. It is present on every supported host.
 const SH: &str = "/bin/sh";
@@ -59,8 +62,46 @@ impl Shell {
         }
     }
 
-    /// Run this shell under `deadline`.
+    /// Run this shell under `deadline` with the system monotonic clock.
     fn run(&self, deadline: Duration) -> Result<Bounded, String> { run(&self.job(), deadline) }
+
+    /// Run this shell under `deadline`, measuring time with `clock`.
+    fn run_with_clock(&self, deadline: Duration, clock: &impl Clock) -> Result<Bounded, String> {
+        super::run_with_clock(&self.job(), deadline, clock)
+    }
+}
+
+/// A clock that starts at one instant and advances one step per reading.
+struct SteppingClock {
+    /// The first instant returned.
+    start: Instant,
+    /// The advance after the first reading.
+    step: Duration,
+    /// How many times `now` has been called.
+    reads: Cell<u32>,
+}
+
+impl SteppingClock {
+    /// A clock that advances by `step` after its first reading.
+    fn new(step: Duration) -> Self {
+        Self {
+            start: Instant::now(),
+            step,
+            reads: Cell::new(0),
+        }
+    }
+}
+
+impl Clock for SteppingClock {
+    fn now(&self) -> Instant {
+        let reads = self.reads.get();
+        self.reads.set(reads.saturating_add(1));
+        if reads == 0 {
+            self.start
+        } else {
+            self.start + self.step
+        }
+    }
 }
 
 /// Require `condition`, returning `message` as the error when it does not hold.
@@ -122,6 +163,20 @@ fn a_slow_child_is_stopped_at_the_deadline() -> Result<(), String> {
     require(
         elapsed < Duration::from_secs(10),
         &format!("the group was signalled rather than waited for; took {elapsed:?}"),
+    )
+}
+
+/// The deadline is measured through the supplied clock.
+#[test]
+fn a_supplied_clock_enforces_the_deadline() -> Result<(), String> {
+    let clock = SteppingClock::new(BRIEF);
+    let outcome = Shell::new("sleep 30").run_with_clock(BRIEF, &clock);
+    let error = outcome
+        .err()
+        .ok_or("a child that outlives the supplied deadline must be reported as an error")?;
+    require(
+        error.contains("did not finish within"),
+        &format!("the diagnostic names the deadline, got: {error}"),
     )
 }
 

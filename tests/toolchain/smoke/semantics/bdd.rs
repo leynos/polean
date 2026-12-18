@@ -1,12 +1,13 @@
 //! The checked tenant-write semantics, bound to
 //! `tests/features/policy_semantics.feature`.
 //!
-//! The feature file is the readable specification. The first scenario builds
-//! the clean package once and asserts the three results the development check
-//! establishes: the baseline denies a cross-tenant administrator write, the
-//! tenant-free rule allows it, and the universal theorem has its exact type. The
-//! fixed checks state all three directly, so the scenario reads the clean
-//! package's acceptance rather than re-deriving a decision in Rust.
+//! The feature file is the readable specification. The first scenario receives
+//! the clean package's report through an explicit fixture and asserts the three
+//! results the development check establishes: the baseline denies a cross-tenant
+//! administrator write, the tenant-free rule allows it, and the universal
+//! theorem has its exact type. The fixed checks state all three directly, so the
+//! scenario reads the clean package's acceptance rather than re-deriving a
+//! decision in Rust.
 //!
 //! The second and third scenarios are negative fixtures. Each builds its own
 //! disposable package copy with one exact edit and asserts that the check is
@@ -23,8 +24,11 @@
 use rstest_bdd::Slot;
 use rstest_bdd_macros::{ScenarioState, given, scenario, then, when};
 
-use super::clean;
-use crate::semantics::controls::{self, NATIVE_COMPUTATION, Outcome, WEAKENED_ROOT};
+use crate::semantics::{
+    controls::{self, NATIVE_COMPUTATION, Outcome, WEAKENED_ROOT},
+    package::Package,
+    report::Report,
+};
 
 /// Cargo recompiles this target when the specification changes.
 const _: [&str; 1] = [include_str!("../../../features/policy_semantics.feature")];
@@ -39,7 +43,7 @@ struct SemanticsState {
 }
 
 mod fixture {
-    //! The per-scenario state fixture.
+    //! The per-scenario state and clean-report fixtures.
     //!
     //! `rstest`'s fixture expansion wraps a single-expression body in braces,
     //! which `unused_braces` rejects. The expectation is scoped to this module so
@@ -52,21 +56,30 @@ mod fixture {
 
     use rstest::fixture;
 
-    use super::SemanticsState;
+    use super::{Package, Report, SemanticsState};
 
     /// A fresh, empty state for each scenario.
     #[fixture]
     pub fn state() -> SemanticsState { SemanticsState::default() }
+
+    /// Build the clean package and run its fixed checks for this scenario.
+    ///
+    /// Each scenario receives its own report through fixture injection; nothing
+    /// is memoised in process-global state, so the result is independent of
+    /// which test ran first.
+    #[fixture]
+    pub fn clean_report() -> Result<Report, String> {
+        let package = Package::prepare()?;
+        package.check()
+    }
 }
 
-pub use fixture::state;
+pub use fixture::{clean_report, state};
 
 /// Load the fixed baseline and weakened policies by running the clean check.
 #[given("the fixed baseline and weakened administrator policies")]
-fn baseline_and_weakened(state: &SemanticsState) -> Result<(), String> {
-    let report = clean()?;
-    state.clean_accepted.set(report.outcome.is_ok());
-    Ok(())
+fn baseline_and_weakened(state: &SemanticsState, clean_report: &Report) {
+    state.clean_accepted.set(clean_report.outcome.is_ok());
 }
 
 /// Select the cross-tenant administrator write request.
@@ -85,7 +98,7 @@ fn cross_tenant_request(state: &SemanticsState) -> Result<(), String> {
 
 /// Run the pinned Lean check over the fixed semantic examples.
 #[when("the pinned Lean checks the fixed semantic examples")]
-fn lean_checks(state: &SemanticsState) -> Result<(), String> {
+fn lean_checks(state: &SemanticsState, clean_report: &Report) -> Result<(), String> {
     let accepted = state
         .clean_accepted
         .get()
@@ -93,10 +106,9 @@ fn lean_checks(state: &SemanticsState) -> Result<(), String> {
     if accepted {
         return Ok(());
     }
-    let report = clean()?;
     Err(format!(
         "the clean fixed checks were not accepted:\n{}",
-        report.diagnostics()
+        clean_report.diagnostics()
     ))
 }
 
@@ -196,7 +208,12 @@ fn require_outcome(state: &SemanticsState, what: &str) -> Result<Outcome, String
     path = "tests/features/policy_semantics.feature",
     name = "The tenant guard changes the cross-tenant decision"
 )]
-fn tenant_guard_changes_decision(#[from(state)] _state: SemanticsState) {}
+fn tenant_guard_changes_decision(
+    #[from(state)] _state: SemanticsState,
+    #[from(clean_report)] _clean_report: Result<Report, String>,
+) -> Result<(), String> {
+    Ok(())
+}
 
 /// A conditional replacement is not the universal theorem.
 #[ignore = "needs make tools; run make lean-semantics"]
@@ -204,7 +221,12 @@ fn tenant_guard_changes_decision(#[from(state)] _state: SemanticsState) {}
     path = "tests/features/policy_semantics.feature",
     name = "A conditional replacement is not the universal theorem"
 )]
-fn conditional_replacement_is_rejected(#[from(state)] _state: SemanticsState) {}
+fn conditional_replacement_is_rejected(
+    #[from(state)] _state: SemanticsState,
+    #[from(clean_report)] _clean_report: Result<Report, String>,
+) -> Result<(), String> {
+    Ok(())
+}
 
 /// A shortcut cannot supply accepted semantic evidence.
 #[ignore = "needs make tools; run make lean-semantics"]
@@ -212,4 +234,9 @@ fn conditional_replacement_is_rejected(#[from(state)] _state: SemanticsState) {}
     path = "tests/features/policy_semantics.feature",
     name = "A shortcut cannot supply accepted semantic evidence"
 )]
-fn shortcut_is_rejected(#[from(state)] _state: SemanticsState) {}
+fn shortcut_is_rejected(
+    #[from(state)] _state: SemanticsState,
+    #[from(clean_report)] _clean_report: Result<Report, String>,
+) -> Result<(), String> {
+    Ok(())
+}

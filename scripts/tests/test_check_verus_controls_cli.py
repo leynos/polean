@@ -22,11 +22,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-import check_verus_controls as controls
+import check_verus_controls as cli
+import verus_control_catalogue as catalogue
+import verus_control_runner as runner
 import pytest
 
-ROOT = Path(controls.__file__).resolve().parents[1]
-SCRIPT = Path(controls.__file__).resolve()
+ROOT = Path(cli.__file__).resolve().parents[1]
+SCRIPT = Path(cli.__file__).resolve()
 
 FAKE_VERUS = '''#!{python}
 """A stand-in for the pinned Verus binary, driven by the staged tree."""
@@ -178,12 +180,12 @@ def fake_tools(tmp_path: Path) -> Path:
             {
                 "name": control.name,
                 "digest": hashlib.sha256(
-                    controls.apply_control(ROOT, control).encode("utf-8")
+                    runner.apply_control(ROOT, control).encode("utf-8")
                 ).hexdigest(),
                 "expects": list(control.expects),
                 "obligation": control.obligation,
             }
-            for control in controls.CONTROLS
+            for control in catalogue.CONTROLS
         ]
     }
     (bin_dir / "controls.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -237,27 +239,27 @@ def test_runs_the_baseline_and_every_control(fake_tools: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == len(controls.CONTROLS), "one evidence line per control"
-    for control, line in zip(controls.CONTROLS, lines, strict=True):
+    assert len(lines) == len(catalogue.CONTROLS), "one evidence line per control"
+    for control, line in zip(catalogue.CONTROLS, lines, strict=True):
         assert line.startswith(
             f"{control.kind}:{control.name}: rejected; output contained"
         ), line
     recorded = calls(fake_tools)
-    assert len(recorded) == len(controls.CONTROLS) + len(controls.TREES), (
+    assert len(recorded) == len(catalogue.CONTROLS) + len(catalogue.TREES), (
         "each tree's baseline runs once before its controls"
     )
     assert all(call["z3"] == str(z3) for call in recorded), (
         "the runner forwards the pinned Z3 path"
     )
     assert all(
-        call["argv"][:2] == ["--multiple-errors", str(controls.MULTIPLE_ERRORS)]
+        call["argv"][:2] == ["--multiple-errors", str(runner.MULTIPLE_ERRORS)]
         for call in recorded
     ), "every run reports every failing obligation, not only the first"
     entries = {call["argv"][-1] for call in recorded}
-    assert entries == {tree.entry.as_posix() for tree in controls.TREES}, (
+    assert entries == {tree.entry.as_posix() for tree in catalogue.TREES}, (
         "the runner names each staged proof entry point"
     )
-    for tree in controls.TREES:
+    for tree in catalogue.TREES:
         staged = {
             Path(call["cwd"])
             for call in recorded
@@ -389,8 +391,8 @@ def test_attributes_locations_inside_the_obligation(
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == len(controls.CONTROLS), "one evidence line per control"
-    for control, line in zip(controls.CONTROLS, lines, strict=True):
+    assert len(lines) == len(catalogue.CONTROLS), "one evidence line per control"
+    for control, line in zip(catalogue.CONTROLS, lines, strict=True):
         assert line.endswith(f" in {control.obligation}"), (
             f"the {location} location resolved to the control's obligation: {line}"
         )

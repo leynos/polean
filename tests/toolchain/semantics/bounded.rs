@@ -16,6 +16,12 @@
 //! This is not a general supervisor. It exists because `make lean-semantics`
 //! must not hang the gate, and the plan forbids promoting the boundary
 //! supervisor for one build and one compiler invocation.
+//!
+//! The deadline is measured through an injectable monotonic clock. [`run`]
+//! supplies the system clock; the real-process tests in `bounded_tests.rs`
+//! deliberately measure real elapsed time with that clock because they observe
+//! process-group and pipe scheduling, while a stepping clock gives deterministic
+//! deadline coverage without waiting on the wall clock.
 
 use std::{
     io::Read,
@@ -32,6 +38,19 @@ use std::{
 
 /// How often the deadline and the stream caps are polled.
 const POLL: Duration = Duration::from_millis(20);
+
+/// The source of monotonic time used to enforce a deadline.
+trait Clock {
+    /// The current monotonic instant.
+    fn now(&self) -> Instant;
+}
+
+/// The system monotonic clock used by [`run`].
+struct Monotonic;
+
+impl Clock for Monotonic {
+    fn now(&self) -> Instant { Instant::now() }
+}
 
 /// The path to the group-signalling utility.
 ///
@@ -89,6 +108,15 @@ pub struct Bounded {
 /// diagnostic names the deadline or the start failure; captured output is only
 /// available on a returned [`Bounded`].
 pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
+    run_with_clock(job, deadline, &Monotonic)
+}
+
+/// Run `job`, measuring its deadline with `clock`.
+fn run_with_clock(
+    job: &Job<'_>,
+    deadline: Duration,
+    clock: &impl Clock,
+) -> Result<Bounded, String> {
     let program = job.program;
     let mut child = Command::new(job.program)
         .args(job.arguments)
@@ -104,7 +132,7 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
         .map_err(|error| format!("cannot run {}: {error}", program.display()))?;
     let stdout = take_drain(&mut child, program, true)?;
     let stderr = take_drain(&mut child, program, false)?;
-    let mut progress = Progress::new(Instant::now());
+    let mut progress = Progress::new(clock.now(), deadline, clock);
     // Poll until the child has exited *and* both readers have reached end of
     // file, or the deadline passes. Neither condition alone is enough: a
     // descendant can hold a pipe after the direct child exits, and a child can
@@ -112,7 +140,7 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     // either outlast the deadline or kill a live child.
     let mut timed_out = false;
     while !progress.finished(&stdout, &stderr) {
-        if progress.overran(&mut child, program, deadline)? {
+        if progress.overran(&mut child, program)? {
             timed_out = true;
             break;
         }
@@ -148,21 +176,27 @@ pub fn run(job: &Job<'_>, deadline: Duration) -> Result<Bounded, String> {
     })
 }
 
-/// What the poll loop has observed so far.
-struct Progress {
+/// What the poll loop has observed so far, and the deadline it measures.
+struct Progress<'a, C: Clock> {
     /// When the run started.
     started: Instant,
+    /// How long the run may last.
+    deadline: Duration,
+    /// The source of monotonic time.
+    clock: &'a C,
     /// Whether the child has exited.
     exited: bool,
     /// Whether a stream reached its cap.
     overflowed: bool,
 }
 
-impl Progress {
-    /// Begin observing a run started at `started`.
-    const fn new(started: Instant) -> Self {
+impl<'a, C: Clock> Progress<'a, C> {
+    /// Begin observing a run started at `started` under `deadline`.
+    const fn new(started: Instant, deadline: Duration, clock: &'a C) -> Self {
         Self {
             started,
+            deadline,
+            clock,
             exited: false,
             overflowed: false,
         }
@@ -185,18 +219,13 @@ impl Progress {
     /// # Errors
     ///
     /// Returns a diagnostic when the child cannot be polled.
-    fn overran(
-        &mut self,
-        child: &mut Child,
-        program: &Path,
-        deadline: Duration,
-    ) -> Result<bool, String> {
+    fn overran(&mut self, child: &mut Child, program: &Path) -> Result<bool, String> {
         self.exited = match child.try_wait() {
             Ok(Some(_status)) => true,
             Ok(None) => self.exited,
             Err(error) => return Err(format!("cannot wait for {}: {error}", program.display())),
         };
-        Ok(self.started.elapsed() >= deadline)
+        Ok(self.clock.now().saturating_duration_since(self.started) >= self.deadline)
     }
 }
 

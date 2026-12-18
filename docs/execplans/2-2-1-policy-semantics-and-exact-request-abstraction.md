@@ -7,9 +7,9 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the settled candidate `2e6970b`. The owner accepted
-the 49/47-file tolerance overrun on 2026-12-18 as a recorded overrun without
-raising the 40-file limit (D11).
+local gates are green on the D12 repair candidate (see Progress). The owner
+accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded overrun
+without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -1045,8 +1045,8 @@ uncompleted obligations visibly unchecked.
     readers finish and the group is stopped on overflow, with `/bin/sh`
     regression tests for a pipe-holding descendant, a post-cap process and a
     slow child; the fixtures compilation obeys the same silent-output and
-    artefact contract as the checks, tabled in `report_tests.rs`; a zero-test
-    selection fails `make lean-semantics`, tested in
+    artefact contract as the checks, tabled in the inline tests in
+    `report.rs`; a zero-test selection fails `make lean-semantics`, tested in
     `test_lean_semantics_target.py`; the Verus controls run with
     `--multiple-errors 20` and require every expectation inside a single
     diagnostic, and a two-edit co-bug control was added; the additional exact
@@ -1133,6 +1133,25 @@ uncompleted obligations visibly unchecked.
     against the PR base) are accepted as a recorded overrun without raising the
     approved 40-file limit; code, configuration and documentation line counts
     are within their limits. Plan status returned to `COMPLETE`.
+  - [x] (2026-12-18) Repaired the live Unit Architecture pre-merge failure
+    (D12): split the Verus control catalogue, scanner, runner and thin command
+    boundary; replaced the smoke semantics `OnceLock` with an explicit `rstest`
+    clean-report fixture; added the injectable monotonic clock and stepping
+    clock test to the bounded runner; moved three test-only files inline to
+    keep the accepted 49/47-file count; refreshed the size measurement.
+  - [x] (2026-12-18) All local gates are green on the D12 repair candidate:
+    `make check-fmt`, `make markdownlint` (0 issues), `make design-check`,
+    `make design-properties`, `make design-boundary`, `make typecheck`,
+    `make lint` (interrogate 433/433, Whitaker, yamllint, actionlint, rustdoc
+    and clippy clean), `make test` (warmup 1 passed; timed run 525 passed,
+    52 skipped; doctests passed), `make test-scripts` (235 passed), `make
+    lean-semantics` (8 passed), `make verus` (89/64/29/106/26 verified, 0
+    errors, all 32 controls rejected, five `--no-cheating` runs) and `make
+    toolchain-smoke` (30 passed). The first r20 pass found two clippy errors;
+    the deadline and clock now live in `Progress` so the poll step takes three
+    arguments, and `baseline_and_weakened` is infallible. Restoring
+    `target/CACHEDIR.TAG` cleared the recorded Whitaker-first admission trap.
+    Logs: `/tmp/*-polean-2-2-1-r20*.out` and `/tmp/*-polean-2-2-1-r20b.out`.
 
 ## Surprises & discoveries
 
@@ -1269,6 +1288,38 @@ uncompleted obligations visibly unchecked.
   REQ-ABSTRACTION, REQ-COMPANION, REQ-OBSERVATION and REQ-SCOPE. The plan
   status returned to `COMPLETE` with this recorded overrun. Date/Author:
   2026-12-18, implementation agent, recording the owner's direction.
+- **D12 — 2026-12-18, Unit Architecture repair within the accepted file
+  count:** in response to the live Unit Architecture pre-merge failure at
+  `ca9cce8`, `scripts/check_verus_controls.py` is split into
+  `scripts/verus_control_catalogue.py` (data only: `ProofTree`, `Edit`,
+  `Control`, `TREES` and `CONTROLS`), `scripts/verus_control_scanner.py` (the
+  forbidden-construct scan and comment/literal lexer),
+  `scripts/verus_control_runner.py` (staging, verifier invocation, rejection
+  attribution and orchestration accepting the tree/control catalogue and
+  `runner=` injection) and a thin `scripts/check_verus_controls.py` command
+  boundary. Both `proofs.yml` path filters and the registration tests cover the
+  new modules, and scanner unit tests that invoke no verifier were added. The
+  process-global `OnceLock` in `tests/toolchain/smoke/semantics/mod.rs` is
+  removed; the BDD scenarios receive the clean report through an explicit
+  `rstest` `clean_report` fixture returning `Result<Report, String>`, and
+  `baseline_and_weakened` and `lean_checks` take that value. The deadline in
+  `tests/toolchain/semantics/bounded.rs` is measured through an injectable
+  monotonic `Clock`; `run` supplies the system clock, the real-process tests
+  deliberately use that clock for elapsed-time bounds, and a stepping-clock
+  unit test covers the deadline deterministically. The poll loop carries the
+  deadline and clock in `Progress` so its step keeps a small argument list. To
+  keep the non-ExecPlan file count at the owner-accepted 49 against the
+  planning base (47 against the PR base), the tests that were in
+  `observation_tests.rs`, `report_tests.rs` and `staging_tests.rs` move into
+  inline `#[cfg(test)]` modules in `observation.rs`, `report.rs` and
+  `staging.rs`. Refreshed size measurement: against `561ca1d7` it is
+  `{'files': 49, 'code': 5638, 'configuration': 8, 'documentation': 338}`;
+  against `8b23af8d` it is
+  `{'files': 47, 'code': 5638, 'configuration': 3, 'documentation': 337}`.
+  Code, configuration and documentation lines remain within their limits, and
+  the 49/47-file count remains the overrun accepted under D11. Affected trace
+  identifiers: REQ-MEANING, REQ-ABSTRACTION, REQ-COMPANION, REQ-OBSERVATION and
+  REQ-SCOPE. Date/Author: 2026-12-18, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1411,18 +1462,23 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 326}`.
+`{'files': 49, 'code': 5638, 'configuration': 8, 'documentation': 338}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 325}`; the
+`{'files': 47, 'code': 5638, 'configuration': 3, 'documentation': 337}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
 1,000 limits, but 49 files (47 against the PR base) exceed the approved 40-file
-limit. The earlier 2026-12-16 measurement of
+limit. The pre-repair `ca9cce8` measurement was
+`{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 326}` against
+planning base and
+`{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 325}` against
+the PR base; the 2026-12-16 measurement of
 `{'files': 33, 'code': 3019, 'configuration': 3, 'documentation': 226}` does
 not describe this head. The owner accepted the 49-file (47 against the PR base)
 overrun as a recorded overrun without raising the 40-file limit on 2026-12-18
-(D11).
+(D11); the Unit Architecture repair in D12 keeps the same file count and
+remains within the line limits.
 
 ## Interfaces and dependencies
 
@@ -1474,3 +1530,11 @@ and current scripting conventions. No new dependency is authorized.
 - 2026-12-18: recorded the owner's direction accepting the 49/47-file overrun
   as a recorded overrun without raising the limit (D11); the status returned to
   `COMPLETE`.
+- 2026-12-18: repaired the live Unit Architecture pre-merge failure (D12):
+  split the Verus control modules, removed the smoke semantics process-global
+  `OnceLock` in favour of an explicit per-scenario fixture, added an injectable
+  clock and stepping-clock test to the bounded runner, and refreshed the size
+  measurement while keeping the accepted 49/47-file count.
+- 2026-12-18: recorded the r20 gate evidence for the D12 repair and the
+  clippy-driven adjustments (`Progress` holds the deadline and clock;
+  `baseline_and_weakened` is infallible).

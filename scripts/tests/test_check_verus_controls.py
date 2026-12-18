@@ -11,7 +11,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-import check_verus_controls as controls
+import check_verus_controls as cli
+import verus_control_catalogue as catalogue
+import verus_control_runner as runner
 import pytest
 import verus_diagnostics as diagnostics_module
 
@@ -29,7 +31,7 @@ def _declaration_line(scratch: Path, obligation: str) -> str | None:
     return None
 
 
-def _located_line(scratch: Path, control: controls.Control) -> str:
+def _located_line(scratch: Path, control: catalogue.Control) -> str:
     """A `  --> path:line:col` line pointing at the control's obligation."""
     location = _declaration_line(scratch, control.obligation)
     if location is None:
@@ -49,22 +51,22 @@ def completed(
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
 
-@pytest.mark.parametrize("control", controls.CONTROLS, ids=lambda c: c.name)
+@pytest.mark.parametrize("control", catalogue.CONTROLS, ids=lambda c: c.name)
 def test_every_anchor_occurs_exactly_once_in_the_tracked_source(
-    control: controls.Control,
+    control: catalogue.Control,
 ) -> None:
     """The control describes the source as it is committed."""
     source = (ROOT / control.path).read_text(encoding="utf-8")
-    for edit in controls.control_edits(control):
+    for edit in runner.control_edits(control):
         assert source.count(edit.anchor) == 1, (
             f"control {control.name} must name exactly one anchor in {control.path}"
         )
 
 
-@pytest.mark.parametrize("control", controls.CONTROLS, ids=lambda c: c.name)
-def test_every_control_changes_the_source(control: controls.Control) -> None:
+@pytest.mark.parametrize("control", catalogue.CONTROLS, ids=lambda c: c.name)
+def test_every_control_changes_the_source(control: catalogue.Control) -> None:
     """The edit is a real change, not a rewrite to the same text."""
-    for edit in controls.control_edits(control):
+    for edit in runner.control_edits(control):
         assert edit.anchor != edit.replacement, (
             f"control {control.name} must change the source"
         )
@@ -74,22 +76,22 @@ def test_apply_control_applies_every_edit_together(tmp_path: Path) -> None:
     """A co-bug control flips both arms of the specification in one run."""
     control = next(
         control
-        for control in controls.CONTROLS
+        for control in catalogue.CONTROLS
         if control.name == "unlocked-cobug-both-evaluators"
     )
     path = tmp_path / control.path
     path.parent.mkdir(parents=True)
     path.write_text((ROOT / control.path).read_text(encoding="utf-8"), encoding="utf-8")
 
-    changed = controls.apply_control(tmp_path, control)
+    changed = runner.apply_control(tmp_path, control)
 
-    for edit in controls.control_edits(control):
+    for edit in runner.control_edits(control):
         assert edit.replacement in changed, "every edit's replacement is written"
         assert edit.anchor not in changed, "every edit's anchor is replaced"
 
 
-@pytest.mark.parametrize("control", controls.CONTROLS, ids=lambda c: c.name)
-def test_every_control_expects_a_named_obligation(control: controls.Control) -> None:
+@pytest.mark.parametrize("control", catalogue.CONTROLS, ids=lambda c: c.name)
+def test_every_control_expects_a_named_obligation(control: catalogue.Control) -> None:
     """A rejection must name the proof item the control targets."""
     assert control.expects, f"control {control.name} must expect an obligation"
     assert all(name.strip() == name and name for name in control.expects), (
@@ -99,80 +101,80 @@ def test_every_control_expects_a_named_obligation(control: controls.Control) -> 
 
 def test_the_controls_cover_both_kinds() -> None:
     """Both body and specification defects are represented."""
-    assert {control.kind for control in controls.CONTROLS} == {"body", "spec"}, (
+    assert {control.kind for control in catalogue.CONTROLS} == {"body", "spec"}, (
         "the controls must cover both body and specification defects"
     )
 
 
 def test_apply_control_replaces_the_anchor(tmp_path: Path) -> None:
     """A staged control writes the replacement text."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     path = tmp_path / control.path
     path.parent.mkdir(parents=True)
     path.write_text(f"before\n{control.anchor}after\n", encoding="utf-8")
-    changed = controls.apply_control(tmp_path, control)
+    changed = runner.apply_control(tmp_path, control)
     assert control.replacement in changed, "the replacement must be written"
     assert control.anchor not in changed, "the anchor must be replaced"
 
 
 def test_apply_control_rejects_a_missing_anchor(tmp_path: Path) -> None:
     """A drifted source fails closed instead of replacing nothing."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     path = tmp_path / control.path
     path.parent.mkdir(parents=True)
     path.write_text("unrelated text\n", encoding="utf-8")
-    with pytest.raises(controls.ControlError, match="found 0"):
-        controls.apply_control(tmp_path, control)
+    with pytest.raises(runner.ControlError, match="found 0"):
+        runner.apply_control(tmp_path, control)
 
 
 def test_apply_control_rejects_an_ambiguous_anchor(tmp_path: Path) -> None:
     """An edit that would not be the bounded change the control claims fails."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     path = tmp_path / control.path
     path.parent.mkdir(parents=True)
     path.write_text(control.anchor * 2, encoding="utf-8")
-    with pytest.raises(controls.ControlError, match="found 2"):
-        controls.apply_control(tmp_path, control)
+    with pytest.raises(runner.ControlError, match="found 2"):
+        runner.apply_control(tmp_path, control)
 
 
 def test_apply_control_rejects_a_missing_file(tmp_path: Path) -> None:
     """A control whose file is absent is a setup failure."""
-    with pytest.raises(controls.ControlError, match="cannot read"):
-        controls.apply_control(tmp_path, controls.CONTROLS[0])
+    with pytest.raises(runner.ControlError, match="cannot read"):
+        runner.apply_control(tmp_path, catalogue.CONTROLS[0])
 
 
 def test_results_parses_the_summary() -> None:
     """The verified and error counts come from Verus's own summary."""
     output = "note: x\nverification results:: 59 verified, 0 errors\n"
-    assert controls.results(output) == (59, 0), "the summary's counts must be read"
+    assert runner.results(output) == (59, 0), "the summary's counts must be read"
 
 
 def test_results_is_none_without_a_summary() -> None:
     """An unrecognized output is not mistaken for a clean run."""
-    assert controls.results("killed before verification\n") is None, (
+    assert runner.results("killed before verification\n") is None, (
         "output without a summary must not read as a pass"
     )
 
 
 def test_require_baseline_accepts_a_clean_run() -> None:
     """A zero-error baseline is the precondition for every control."""
-    controls.require_baseline(
+    runner.require_baseline(
         completed(0, "verification results:: 59 verified, 0 errors\n")
     )
 
 
 def test_require_baseline_rejects_an_erroring_run() -> None:
     """A broken baseline would make every control meaningless."""
-    with pytest.raises(controls.ControlError, match="did not verify"):
-        controls.require_baseline(
+    with pytest.raises(runner.ControlError, match="did not verify"):
+        runner.require_baseline(
             completed(0, "verification results:: 58 verified, 1 errors\n")
         )
 
 
 def test_require_baseline_rejects_a_missing_summary() -> None:
     """A run that never reported a summary is not a pass."""
-    with pytest.raises(controls.ControlError, match="did not verify"):
-        controls.require_baseline(completed(1, "error: cannot find crate\n"))
+    with pytest.raises(runner.ControlError, match="did not verify"):
+        runner.require_baseline(completed(1, "error: cannot find crate\n"))
 
 
 def _staged_with(tmp_path: Path, text: str) -> Path:
@@ -187,11 +189,11 @@ def test_require_rejection_accepts_a_failure_at_the_obligation(
     tmp_path: Path,
 ) -> None:
     """A located diagnostic inside the named obligation is the expected evidence."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     source = f"pub proof fn {control.obligation}(x: int)\n    ensures x == 1,\n{{\n}}\n"
     scratch = _staged_with(tmp_path, source)
     evidence = " ".join(control.expects)
-    obligation = controls.require_rejection(
+    obligation = runner.require_rejection(
         control,
         completed(
             1,
@@ -209,12 +211,12 @@ def test_require_rejection_rejects_a_failure_in_another_obligation(
     tmp_path: Path,
 ) -> None:
     """A located failure in a different function does not attribute the control."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     source = "pub proof fn some_other_lemma(x: int)\n    ensures x == 1,\n{\n}\n"
     scratch = _staged_with(tmp_path, source)
     evidence = " ".join(control.expects)
-    with pytest.raises(controls.ControlError, match="no located diagnostic at"):
-        controls.require_rejection(
+    with pytest.raises(runner.ControlError, match="no located diagnostic at"):
+        runner.require_rejection(
             control,
             completed(
                 1,
@@ -229,11 +231,11 @@ def test_require_rejection_reports_an_unreadable_staged_source(
     tmp_path: Path,
 ) -> None:
     """An unreadable staged file names the read failure, not a mismatch."""
-    control = controls.CONTROLS[0]
+    control = catalogue.CONTROLS[0]
     scratch = tmp_path
     evidence = " ".join(control.expects)
-    with pytest.raises(controls.ControlError, match="cannot read staged source"):
-        controls.require_rejection(
+    with pytest.raises(runner.ControlError, match="cannot read staged source"):
+        runner.require_rejection(
             control,
             completed(
                 1,
@@ -250,7 +252,7 @@ def test_require_rejection_rejects_expectations_split_across_diagnostics(
     """Two diagnostics that each hold one expectation do not attribute the control."""
     control = next(
         control
-        for control in controls.CONTROLS
+        for control in catalogue.CONTROLS
         if len(control.expects) > 1 and control.expects[0] != control.expects[1]
     )
     scattered = "".join(
@@ -259,8 +261,8 @@ def test_require_rejection_rejects_expectations_split_across_diagnostics(
     scratch = _staged_with(
         tmp_path, f"pub proof fn {control.obligation}() {{}}\n"
     )
-    with pytest.raises(controls.ControlError, match="located diagnostic"):
-        controls.require_rejection(
+    with pytest.raises(runner.ControlError, match="located diagnostic"):
+        runner.require_rejection(
             control,
             completed(
                 1,
@@ -311,7 +313,7 @@ def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
     """A standalone warning cannot attribute a control to an obligation."""
     control = next(
         control
-        for control in controls.CONTROLS
+        for control in catalogue.CONTROLS
         if control.obligation == "skip_comment"
     )
     source = "pub proof fn skip_comment() {\n}\n"
@@ -324,15 +326,15 @@ def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
         "  --> verus/lemmas.rs:1:1\n"
         "verification results:: 58 verified, 1 errors\n"
     )
-    with pytest.raises(controls.ControlError, match="no diagnostic named a source"):
-        controls.require_rejection(control, completed(1, output), scratch)
+    with pytest.raises(runner.ControlError, match="no diagnostic named a source"):
+        runner.require_rejection(control, completed(1, output), scratch)
 
 
 def test_require_rejection_rejects_an_accepted_defect(tmp_path: Path) -> None:
     """A verifier that accepts the defect proves nothing about sensitivity."""
-    control = controls.CONTROLS[0]
-    with pytest.raises(controls.ControlError, match="accepted the defect"):
-        controls.require_rejection(
+    control = catalogue.CONTROLS[0]
+    with pytest.raises(runner.ControlError, match="accepted the defect"):
+        runner.require_rejection(
             control,
             completed(0, "verification results:: 59 verified, 0 errors\n"),
             tmp_path,
@@ -341,18 +343,18 @@ def test_require_rejection_rejects_an_accepted_defect(tmp_path: Path) -> None:
 
 def test_require_rejection_rejects_an_unrelated_failure(tmp_path: Path) -> None:
     """A failure elsewhere does not show the control reached its obligation."""
-    control = controls.CONTROLS[0]
-    with pytest.raises(controls.ControlError, match="output lacks"):
-        controls.require_rejection(
+    control = catalogue.CONTROLS[0]
+    with pytest.raises(runner.ControlError, match="output lacks"):
+        runner.require_rejection(
             control, completed(1, "error: something else failed\n"), tmp_path
         )
 
 
 def test_require_rejection_rejects_a_run_without_an_error(tmp_path: Path) -> None:
     """A non-zero exit with no error message is a tool failure, not a verdict."""
-    control = controls.CONTROLS[0]
-    with pytest.raises(controls.ControlError, match="without reporting an error"):
-        controls.require_rejection(
+    control = catalogue.CONTROLS[0]
+    with pytest.raises(runner.ControlError, match="without reporting an error"):
+        runner.require_rejection(
             control, completed(101, "interrupted\n"), tmp_path
         )
 
@@ -361,19 +363,19 @@ def test_check_runs_each_tree_baseline_before_its_controls(tmp_path: Path) -> No
     """Each control runs on a tree restored to that tree's baseline text."""
     snapshots: list[tuple[Path, dict[str, str]]] = []
     seen: dict[Path, int] = {}
-    tree_controls: list[controls.Control] = []
+    tree_controls: list[catalogue.Control] = []
 
     def fake_run(
         _verus: Path, _z3: Path, scratch: Path, entry: Path
     ) -> subprocess.CompletedProcess[str]:
         """Record the staged files, then report the verifier's verdict."""
-        tree = next(tree for tree in controls.TREES if tree.entry == entry)
+        tree = next(tree for tree in catalogue.TREES if tree.entry == entry)
         tree_controls.clear()
         tree_controls.extend(
-            control for control in controls.CONTROLS if control.tree == tree
+            control for control in catalogue.CONTROLS if control.tree == tree
         )
         paths = {
-            control.path for control in controls.CONTROLS if control.tree == tree
+            control.path for control in catalogue.CONTROLS if control.tree == tree
         }
         snapshots.append(
             (
@@ -398,21 +400,21 @@ def test_check_runs_each_tree_baseline_before_its_controls(tmp_path: Path) -> No
             "verification results:: 58 verified, 1 errors\n",
         )
 
-    lines = controls.check(
+    lines = runner.check(
         ROOT,
-        controls.TREES,
-        controls.CONTROLS,
+        catalogue.TREES,
+        catalogue.CONTROLS,
         tmp_path / "verus",
         tmp_path / "z3",
         runner=fake_run,
     )
-    assert len(lines) == len(controls.CONTROLS), "one evidence line per control"
-    assert len(snapshots) == len(controls.CONTROLS) + len(controls.TREES), (
+    assert len(lines) == len(catalogue.CONTROLS), "one evidence line per control"
+    assert len(snapshots) == len(catalogue.CONTROLS) + len(catalogue.TREES), (
         "each tree's baseline runs once before its controls"
     )
-    for tree in controls.TREES:
+    for tree in catalogue.TREES:
         tree_controls = [
-            control for control in controls.CONTROLS if control.tree == tree
+            control for control in catalogue.CONTROLS if control.tree == tree
         ]
         tree_snapshots = [
             snapshot for entry, snapshot in snapshots if entry == tree.entry
@@ -434,15 +436,15 @@ def test_check_runs_each_tree_baseline_before_its_controls(tmp_path: Path) -> No
 
 def test_check_accepts_a_supplied_tree_and_its_controls(tmp_path: Path) -> None:
     """A caller can check a tree and a control set this module does not configure."""
-    tree = controls.ProofTree(
+    tree = catalogue.ProofTree(
         name="supplied",
-        entry=controls.PROOF_DIR / "audit_settlement.rs",
-        sources=(controls.PROOF_DIR, controls.SETTLEMENT_DIR),
+        entry=catalogue.PROOF_DIR / "audit_settlement.rs",
+        sources=(catalogue.PROOF_DIR, catalogue.SETTLEMENT_DIR),
     )
     template = next(
-        control for control in controls.CONTROLS if control.tree == controls.SETTLEMENT
+        control for control in catalogue.CONTROLS if control.tree == catalogue.SETTLEMENT
     )
-    control = controls.Control(
+    control = catalogue.Control(
         tree=tree,
         kind=template.kind,
         name=f"supplied-{template.name}",
@@ -464,7 +466,7 @@ def test_check_accepts_a_supplied_tree_and_its_controls(tmp_path: Path) -> None:
         where = _located_line(scratch, control)
         return completed(1, f"error: {' '.join(control.expects)}\n{where}")
 
-    lines = controls.check(
+    lines = runner.check(
         ROOT,
         (tree,),
         (control,),
@@ -479,10 +481,10 @@ def test_check_accepts_a_supplied_tree_and_its_controls(tmp_path: Path) -> None:
 
 def test_check_refuses_a_tree_with_no_controls(tmp_path: Path) -> None:
     """A verified proof with no negative evidence is a configuration fault."""
-    tree = controls.ProofTree(
+    tree = catalogue.ProofTree(
         name="bare",
-        entry=controls.PROOF_DIR / "audit_settlement.rs",
-        sources=(controls.PROOF_DIR, controls.SETTLEMENT_DIR),
+        entry=catalogue.PROOF_DIR / "audit_settlement.rs",
+        sources=(catalogue.PROOF_DIR, catalogue.SETTLEMENT_DIR),
     )
 
     def unreachable(*_arguments: object) -> subprocess.CompletedProcess[str]:
@@ -490,8 +492,8 @@ def test_check_refuses_a_tree_with_no_controls(tmp_path: Path) -> None:
         message = "a tree with no controls must not run the verifier"
         raise AssertionError(message)
 
-    with pytest.raises(controls.ControlError, match="no controls"):
-        controls.check(
+    with pytest.raises(runner.ControlError, match="no controls"):
+        runner.check(
             ROOT,
             (tree,),
             (),
@@ -503,8 +505,8 @@ def test_check_refuses_a_tree_with_no_controls(tmp_path: Path) -> None:
 
 def test_every_tree_has_body_and_specification_controls() -> None:
     """Each proof is shown sensitive to both its code and its specification."""
-    for tree in controls.TREES:
-        kinds = {control.kind for control in controls.CONTROLS if control.tree == tree}
+    for tree in catalogue.TREES:
+        kinds = {control.kind for control in catalogue.CONTROLS if control.tree == tree}
         assert kinds == {"body", "spec"}, (
             f"the {tree.name} proof must cover both kinds of defect"
         )
@@ -514,41 +516,41 @@ def test_every_tree_has_body_and_specification_controls() -> None:
     ("tree", "module_dir", "spec_name"),
     [
         pytest.param(
-            controls.ADMISSION,
-            controls.KERNEL_DIR,
+            catalogue.ADMISSION,
+            catalogue.KERNEL_DIR,
             "admission_spec.rs",
             id="admission",
         ),
         pytest.param(
-            controls.SETTLEMENT,
-            controls.SETTLEMENT_DIR,
+            catalogue.SETTLEMENT,
+            catalogue.SETTLEMENT_DIR,
             "audit_settlement_spec.rs",
             id="settlement",
         ),
         pytest.param(
-            controls.CAPTURE,
-            controls.CAPTURE_DIR,
+            catalogue.CAPTURE,
+            catalogue.CAPTURE_DIR,
             "boundary_capture_spec.rs",
             id="capture",
         ),
     ],
 )
 def test_stage_preserves_the_relative_paths(
-    tmp_path: Path, tree: controls.ProofTree, module_dir: Path, spec_name: str
+    tmp_path: Path, tree: catalogue.ProofTree, module_dir: Path, spec_name: str
 ) -> None:
     """Each proof's relative includes resolve in the staged tree."""
-    controls.stage(ROOT, tmp_path, tree)
+    runner.stage(ROOT, tmp_path, tree)
     assert (tmp_path / tree.entry).is_file(), "the proof entry point is staged"
     assert (tmp_path / module_dir / "mod.rs").is_file(), "the module tree is staged"
-    assert (tmp_path / controls.PROOF_DIR / spec_name).is_file(), (
+    assert (tmp_path / catalogue.PROOF_DIR / spec_name).is_file(), (
         "the specification is staged"
     )
 
 
 def test_verus_paths_reads_the_pin() -> None:
     """The default binary paths follow the pin file."""
-    version = (ROOT / controls.VERSION_FILE).read_text(encoding="utf-8").strip()
-    verus, z3 = controls.verus_paths(ROOT)
+    version = (ROOT / runner.VERSION_FILE).read_text(encoding="utf-8").strip()
+    verus, z3 = runner.verus_paths(ROOT)
     assert verus == ROOT / ".verus" / version / "verus" / "verus", (
         "the Verus path follows the pin"
     )
@@ -557,18 +559,18 @@ def test_verus_paths_reads_the_pin() -> None:
 
 def test_pinned_version_rejects_an_empty_pin(tmp_path: Path) -> None:
     """An empty pin cannot name a binary, so it fails closed."""
-    pin = tmp_path / controls.VERSION_FILE
+    pin = tmp_path / runner.VERSION_FILE
     pin.parent.mkdir(parents=True)
     pin.write_text("\n", encoding="utf-8")
-    with pytest.raises(controls.ControlError, match="empty"):
-        controls.pinned_version(tmp_path)
+    with pytest.raises(runner.ControlError, match="empty"):
+        runner.pinned_version(tmp_path)
 
 
 def test_main_reports_a_missing_verifier(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An absent Verus install is a setup error, not a control failure."""
-    code = controls.main(["--root", str(ROOT), "--verus", str(tmp_path / "missing")])
+    code = cli.main(["--root", str(ROOT), "--verus", str(tmp_path / "missing")])
     assert code == 2, "a missing verifier is a setup error"
     assert "make install-verus" in capsys.readouterr().err, (
         "the diagnostic names the install target"
