@@ -67,9 +67,11 @@ def test_comment_blanking_preserves_line_numbers() -> None:
 
     stripped = scanner.strip_comments(text)
 
-    assert stripped.count("\n") == text.count("\n")
-    assert "assume(false)" not in stripped
-    assert "let marker" in stripped
+    assert stripped.count("\n") == text.count("\n"), (
+        "blanking must preserve the line count"
+    )
+    assert "assume(false)" not in stripped, "commented construct text must be blanked"
+    assert "let marker" in stripped, "source code must remain"
 
 
 def test_a_commented_assume_is_not_reported(tmp_path: Path) -> None:
@@ -80,6 +82,31 @@ def test_a_commented_assume_is_not_reported(tmp_path: Path) -> None:
         "/// An `assume(false)` would be wrong, so this line is prose.\n"
         "fn main() {}\n",
         encoding="utf-8",
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    assert scanner.scan_tree(tmp_path, tree) == []
+
+
+def test_a_negated_verus_keep_ghost_is_reported(tmp_path: Path) -> None:
+    """The exact negated flag is a forbidden construct."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "#[cfg(not(verus_keep_ghost))]\nfn body() {}\n", encoding="utf-8"
+    )
+    tree = make_tree(tmp_path, Path("proof.rs"))
+
+    findings = scanner.scan_tree(tmp_path, tree)
+
+    assert len(findings) == 1, findings
+    assert "negated verus_keep_ghost" in findings[0]
+
+
+def test_a_prefixed_verus_keep_ghost_flag_is_not_reported(tmp_path: Path) -> None:
+    """A longer flag name must not match the exact negated flag."""
+    source = tmp_path / "proof.rs"
+    source.write_text(
+        "#[cfg(not(verus_keep_ghost_helpers))]\nfn body() {}\n", encoding="utf-8"
     )
     tree = make_tree(tmp_path, Path("proof.rs"))
 

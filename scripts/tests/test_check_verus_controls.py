@@ -307,6 +307,42 @@ def test_diagnostics_end_an_error_before_a_standalone_warning() -> None:
     )
 
 
+def test_enclosing_function_ignores_declarations_in_comments_and_strings(
+    tmp_path: Path,
+) -> None:
+    """Example declarations in comments or literals are not the enclosing function."""
+    source = (
+        "pub proof fn real() {\n"
+        "    /*\n"
+        "fn fake_comment() {}\n"
+        "    */\n"
+        '    let literal = r#"\n'
+        "fn fake_string() {}\n"
+        '"#;\n'
+        "    let value = 1;\n"
+        "}\n"
+    )
+    scratch = _staged_with(tmp_path, source)
+    line = source.splitlines().index("    let value = 1;") + 1
+
+    assert diagnostics_module.enclosing_function(
+        scratch, f"verus/lemmas.rs:{line}:5"
+    ) == "real", "the real declaration precedes the interior diagnostic"
+
+
+def test_enclosing_function_keeps_a_real_declaration_before_a_diagnostic(
+    tmp_path: Path,
+) -> None:
+    """A real declaration still resolves an interior diagnostic."""
+    scratch = _staged_with(
+        tmp_path, "pub proof fn target()\n    ensures true,\n{\n}\n"
+    )
+
+    assert diagnostics_module.enclosing_function(
+        scratch, "verus/lemmas.rs:2:5"
+    ) == "target", "the declaration line and its interior resolve to target"
+
+
 def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
     tmp_path: Path,
 ) -> None:
@@ -477,6 +513,104 @@ def test_check_accepts_a_supplied_tree_and_its_controls(tmp_path: Path) -> None:
     assert runs == [tree.entry, tree.entry], "the baseline runs before the control"
     assert len(lines) == 1, "one evidence line per supplied control"
     assert lines[0].startswith(f"{control.kind}:{control.name}:")
+
+
+def test_check_applies_controls_to_the_verified_snapshot(tmp_path: Path) -> None:
+    """A concurrent edit to the live checkout cannot enter a control's input."""
+    source_root = tmp_path / "source"
+    source_file = source_root / "proof" / "main.rs"
+    source_file.parent.mkdir(parents=True)
+    baseline = "pub proof fn target() {\n    let value = 1;\n}\n"
+    source_file.write_text(baseline, encoding="utf-8")
+    tree = catalogue.ProofTree(
+        name="snapshot",
+        entry=Path("proof/main.rs"),
+        sources=(Path("proof"),),
+    )
+    control = catalogue.Control(
+        tree=tree,
+        kind="body",
+        name="snapshot-control",
+        path=Path("proof/main.rs"),
+        anchor="let value = 1;",
+        replacement="let value = 2;",
+        expects=("let value = 2;",),
+        obligation="target",
+    )
+    snapshots: list[str] = []
+
+    def fake_run(
+        _verus: Path, _z3: Path, scratch: Path, _entry: Path
+    ) -> subprocess.CompletedProcess[str]:
+        """Record the staged input, edit the live source once, then reject."""
+        snapshots.append((scratch / control.path).read_text(encoding="utf-8"))
+        if len(snapshots) == 1:
+            source_file.write_text(
+                f"{baseline}// concurrent live edit\n", encoding="utf-8"
+            )
+            return completed(0, "verification results:: 1 verified, 0 errors\n")
+        return completed(
+            1,
+            "error: rejected let value = 2;\n"
+            "  --> proof/main.rs:1:1\n"
+            "verification results:: 0 verified, 1 errors\n",
+        )
+
+    lines = runner.check(
+        source_root,
+        (tree,),
+        (control,),
+        tmp_path / "verus",
+        tmp_path / "z3",
+        runner=fake_run,
+    )
+    assert len(lines) == 1, "one evidence line per control"
+    assert snapshots[0] == baseline, "the baseline sees the staged source"
+    assert control.replacement in snapshots[1], "the staged control is applied"
+    assert "concurrent live edit" not in snapshots[1], (
+        "the live checkout cannot enter the verifier input after the baseline"
+    )
+
+
+def test_check_scans_the_staged_tree_before_the_baseline(tmp_path: Path) -> None:
+    """A forbidden construct stops before the verifier sees the staged tree."""
+    source_root = tmp_path / "source"
+    source_file = source_root / "proof" / "main.rs"
+    source_file.parent.mkdir(parents=True)
+    source_file.write_text(
+        "fn body() {\n    assume(false);\n}\n", encoding="utf-8"
+    )
+    tree = catalogue.ProofTree(
+        name="forbidden",
+        entry=Path("proof/main.rs"),
+        sources=(Path("proof"),),
+    )
+    control = catalogue.Control(
+        tree=tree,
+        kind="body",
+        name="forbidden-control",
+        path=Path("proof/main.rs"),
+        anchor="assume(false);",
+        replacement="assert(false);",
+        expects=("assert(false);",),
+        obligation="body",
+    )
+
+    def fail(*_arguments: object) -> subprocess.CompletedProcess[str]:
+        """A forbidden construct must stop before the verifier runs."""
+        message = "the verifier ran on a forbidden staged tree"
+        raise AssertionError(message)
+
+    with pytest.raises(runner.ForbiddenConstructError) as raised:
+        runner.check(
+            source_root,
+            (tree,),
+            (control,),
+            tmp_path / "verus",
+            tmp_path / "z3",
+            runner=fail,
+        )
+    assert raised.value.findings == ("proof/main.rs:2: assume or admit",)
 
 
 def test_check_refuses_a_tree_with_no_controls(tmp_path: Path) -> None:

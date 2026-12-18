@@ -398,11 +398,14 @@ A new proof entry point needs all of:
    `scripts/verus_control_scanner.py`, staging, verifier invocation and
    rejection attribution live in `scripts/verus_control_runner.py`, and
    `scripts/check_verus_controls.py` is the thin command boundary that wires
-   them together. A rejection counts only when every expected substring appears
-   in one located `error:` block whose enclosing function is that obligation;
-   the parsing and location lookup live in `scripts/verus_diagnostics.py`, and
-   an unreadable staged source is reported as a read failure rather than a
-   mismatch;
+   them together. The runner scans the staged copy of each tree before its
+   baseline, so Verus checks the bytes the scanner accepted. A rejection counts
+   only when every expected substring appears in one located `error:` block
+   whose enclosing function is that obligation; the parsing and location lookup
+   live in `scripts/verus_diagnostics.py`, and an unreadable staged source is
+   reported as a read failure rather than a mismatch. The lookup blanks
+   comments and literal contents before matching declarations, and each control
+   is applied to the restored staged baseline rather than the live checkout;
 4. the verified paths added to the `pull_request` and `push` path filters in
    `.github/workflows/proofs.yml`, or the job will not run when they change.
 

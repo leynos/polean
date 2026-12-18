@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from verus_control_scanner import strip_comments
+
 if TYPE_CHECKING:
     from verus_control_catalogue import Control
 
@@ -90,8 +92,10 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
 
     A Verus diagnostic points at the failing obligation's ensures clause or
     assertion inside some function, so the nearest preceding ``fn`` declaration
-    in that staged file names the obligation that failed. The file is read from
-    the scratch copy, which is what Verus checked.
+    in that staged file names the obligation that failed. Comments and literal
+    contents are blanked before matching so an example declaration in either
+    cannot be mistaken for the enclosing function. The file is read from the
+    scratch copy, which is what Verus checked.
 
     Parameters
     ----------
@@ -127,7 +131,7 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
         message = f"cannot read staged source {path_text}: {error}"
         raise ControlError(message) from error
     enclosing = None
-    for number, text in enumerate(source.splitlines(), 1):
+    for number, text in enumerate(strip_comments(source).splitlines(), 1):
         declaration = DECLARATION.match(text)
         if declaration:
             enclosing = declaration.group(1)

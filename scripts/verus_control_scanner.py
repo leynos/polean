@@ -34,7 +34,7 @@ FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "exec_allows_no_decreases_clause",
         re.compile(r"\bexec_allows_no_decreases_clause\b"),
     ),
-    ("negated verus_keep_ghost", re.compile(r"not\s*\(\s*verus_keep_ghost")),
+    ("negated verus_keep_ghost", re.compile(r"not\s*\(\s*verus_keep_ghost\b")),
     ("axiom fn", re.compile(r"\baxiom\s+fn\b")),
     (
         # An uninterpreted declaration asserts a property without a body or a
@@ -52,6 +52,15 @@ FORBIDDEN_CONSTRUCTS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 RAW_PREFIX = re.compile(r'(?:b|c)?r(#*)"')
 CHAR_LITERAL = re.compile(r"'(?:\\.|[^'\\])'")
+
+
+class ForbiddenConstructError(Exception):
+    """A staged proof tree contains one or more forbidden constructs."""
+
+    def __init__(self, findings: Sequence[str]) -> None:
+        """Keep the scanner's findings for the command boundary to report."""
+        self.findings = tuple(findings)
+        super().__init__("; ".join(self.findings))
 
 
 def _blank(fragment: str) -> str:

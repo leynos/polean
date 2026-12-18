@@ -34,7 +34,7 @@ from verus_control_runner import (
     run_verus,
     verus_paths,
 )
-from verus_control_scanner import scan_trees
+from verus_control_scanner import ForbiddenConstructError
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -54,14 +54,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not z3.is_file():
         print(f"Z3 is not installed at {z3}; run 'make install-verus'", file=sys.stderr)
         return 2
-    findings = scan_trees(root, TREES)
-    if findings:
-        for finding in findings:
-            print(f"forbidden construct: {finding}", file=sys.stderr)
-        return 1
     try:
         for line in check(root, TREES, CONTROLS, verus, z3, runner=run_verus):
             print(line)
+    except ForbiddenConstructError as error:
+        for finding in error.findings:
+            print(f"forbidden construct: {finding}", file=sys.stderr)
+        return 1
     except ControlError as error:
         print(f"negative control failed: {error}", file=sys.stderr)
         return 1

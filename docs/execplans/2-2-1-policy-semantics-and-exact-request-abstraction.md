@@ -7,9 +7,9 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the D12 repair candidate (see Progress). The owner
-accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded overrun
-without raising the 40-file limit (D11).
+local gates are green on the D13 formal-review repair candidate (see Progress).
+The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
+overrun without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -1152,6 +1152,27 @@ uncompleted obligations visibly unchecked.
     arguments, and `baseline_and_weakened` is infallible. Restoring
     `target/CACHEDIR.TAG` cleared the recorded Whitaker-first admission trap.
     Logs: `/tmp/*-polean-2-2-1-r20*.out` and `/tmp/*-polean-2-2-1-r20b.out`.
+  - [x] (2026-12-18) Repaired the formal review findings (D13): the CLI
+    location test asserts the requested path and line for declaration, ensures
+    and body locations; the comment-blanking assertions carry failure messages;
+    each Verus control is applied to the restored staged baseline rather than
+    the live checkout; the forbidden-construct scan runs on the staged tree
+    before its baseline; the negated `verus_keep_ghost` pattern requires a token
+    boundary; and `enclosing_function` blanks comments and literal contents.
+    Two findings are not applied with reasons recorded in D13 (fixture
+    extraction beyond the accepted file count, and an unauthorised new
+    dependency). All local gates are green on the D13 repair candidate:
+    `make check-fmt`, `make markdownlint` (0 issues), `make design-check`,
+    `make design-properties`, `make design-boundary`, `make typecheck`,
+    `make lint` (interrogate 433/433, Whitaker, yamllint, actionlint, rustdoc
+    and clippy clean), `make test` (warmup 1 passed; timed run 525 passed,
+    52 skipped; doctests passed), `make test-scripts` (241 passed), `make
+    lean-semantics` (8 passed), `make verus` (89/64/29/106/26 verified, 0
+    errors, all 32 controls rejected, five `--no-cheating` runs) and `make
+    toolchain-smoke` (30 passed). The first r21b lint attempt was stopped by
+    the tooling's time limit while compiling, not by the gate; the single
+    re-run completed cleanly and is the authoritative log. Logs:
+    `/tmp/*-polean-2-2-1-r21b*.out` (`lint` in `-r21b-2.out`).
 
 ## Surprises & discoveries
 
@@ -1320,6 +1341,37 @@ uncompleted obligations visibly unchecked.
   the 49/47-file count remains the overrun accepted under D11. Affected trace
   identifiers: REQ-MEANING, REQ-ABSTRACTION, REQ-COMPANION, REQ-OBSERVATION and
   REQ-SCOPE. Date/Author: 2026-12-18, implementation agent.
+- **D13 — 2026-12-18, formal review edge-case repairs:** the CodeRabbit formal
+  review `6414619122` of `7e2310c` raised eight findings: six inline comments,
+  one outside-diff finding and one additional comment. Six are repaired in the
+  current repair commit: the CLI location test now asserts the emitted path and
+  line for declaration, ensures and body cases and the fake verifier fails
+  closed when an interior clause is missing; the comment-blanking assertions
+  carry failure messages; the runner applies each control to the restored
+  staged baseline (`apply_control(scratch, control)`) rather than the live
+  checkout, with a regression test that edits the live source during the
+  baseline; the negated `verus_keep_ghost` scan requires a token boundary so a
+  longer flag name is not rejected, with positive and negative tests;
+  `enclosing_function` blanks comments and literal contents through
+  `strip_comments` before resolving declarations, with a regression test
+  covering block comments and raw strings; and the forbidden-construct scan now
+  runs on the staged copy of each tree before its baseline, with a regression
+  test that no verifier runs on a forbidden staged tree. Two findings are not
+  applied. Moving the multiline Rust anchors out of
+  `verus_control_catalogue.py` into fixture files would add files beyond the
+  owner-accepted 49/47 non-ExecPlan file count, while the catalogue is
+  deliberately data-only and exactness is already enforced by the anchor tests.
+  Routing the Verus launch through a Cuprum catalogue would add a new runtime
+  dependency to the empty uv script metadata; the plan states that no new
+  dependency is authorized and that a new dependency requires an approved
+  deviation, and the current `subprocess.run` passes an argument vector with no
+  shell. No verifier configuration or proof source changed. Refreshed size
+  measurement: against `561ca1d7` it is
+  `{'files': 49, 'code': 5867, 'configuration': 8, 'documentation': 341}`;
+  against `8b23af8d` it is
+  `{'files': 47, 'code': 5867, 'configuration': 3, 'documentation': 340}`.
+  Affected trace identifiers: REQ-COMPANION, REQ-OBSERVATION, REQ-SCOPE.
+  Date/Author: 2026-12-18, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1462,9 +1514,9 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5638, 'configuration': 8, 'documentation': 338}`.
+`{'files': 49, 'code': 5867, 'configuration': 8, 'documentation': 341}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5638, 'configuration': 3, 'documentation': 337}`; the
+`{'files': 47, 'code': 5867, 'configuration': 3, 'documentation': 340}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
@@ -1538,3 +1590,7 @@ and current scripting conventions. No new dependency is authorized.
 - 2026-12-18: recorded the r20 gate evidence for the D12 repair and the
   clippy-driven adjustments (`Progress` holds the deadline and clock;
   `baseline_and_weakened` is infallible).
+- 2026-12-18: recorded the D13 formal-review repairs and rebuttals, the r21b
+  gate evidence, and the refreshed size measurement (5,867 code / 8
+  configuration / 341 documentation lines against the planning base; 47 files
+  against the PR base).

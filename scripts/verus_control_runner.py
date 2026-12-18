@@ -18,6 +18,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from verus_control_catalogue import Control, Edit, ProofTree
+from verus_control_scanner import ForbiddenConstructError, scan_tree
 from verus_diagnostics import (
     ControlError,
     diagnostics,
@@ -263,9 +264,13 @@ def check_tree(
     """Run one tree's baseline and ``controls`` in a fresh scratch tree.
 
     The controls are supplied rather than selected here, so a caller can check a
-    tree against a collection this module does not configure. A tree with no
-    controls is a configuration fault: a verified proof with no negative evidence
-    would otherwise report success with nothing to show.
+    tree against a collection this module does not configure. The staged tree is
+    scanned for forbidden constructs before its baseline runs, so the verifier
+    checks the same bytes the scanner accepted. Each control is applied to the
+    restored staged baseline, not to the live checkout, so a concurrent edit to
+    the source cannot enter the verifier input. A tree with no controls is a
+    configuration fault: a verified proof with no negative evidence would
+    otherwise report success with nothing to show.
     """
     if not controls:
         message = f"tree {tree.name} has no controls to replay"
@@ -276,6 +281,9 @@ def check_tree(
     ) as directory:
         scratch = Path(directory)
         stage(root, scratch, tree)
+        findings = scan_tree(scratch, tree)
+        if findings:
+            raise ForbiddenConstructError(findings)
         require_baseline(runner(verus, z3, scratch, tree.entry))
         staged_baseline = {
             path: (scratch / path).read_text(encoding="utf-8")
@@ -285,7 +293,7 @@ def check_tree(
             for path, text in staged_baseline.items():
                 (scratch / path).write_text(text, encoding="utf-8")
             (scratch / control.path).write_text(
-                apply_control(root, control), encoding="utf-8"
+                apply_control(scratch, control), encoding="utf-8"
             )
             diagnostic = require_rejection(
                 control, runner(verus, z3, scratch, tree.entry), scratch

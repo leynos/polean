@@ -25,6 +25,7 @@ from pathlib import Path
 import check_verus_controls as cli
 import verus_control_catalogue as catalogue
 import verus_control_runner as runner
+import verus_diagnostics as diagnostics_module
 import pytest
 
 ROOT = Path(cli.__file__).resolve().parents[1]
@@ -78,13 +79,16 @@ def located_block(obligation, kind=None):
         for number, line in enumerate(lines, 1):
             match = DECLARATION.match(line)
             if match and match.group(1) == obligation:
-                target = number
+                if kind == "declaration":
+                    return f"  --> {{relative(candidate)}}:{{number}}:1"
                 if kind == "ensures":
                     for offset in range(number, min(len(lines), number + 80)):
                         if "ensures" in lines[offset]:
-                            target = offset + 1
-                            break
-                elif kind == "body":
+                            return (
+                                f"  --> {{relative(candidate)}}:{{offset + 1}}:1"
+                            )
+                    raise SystemExit(f"no ensures clause for {{obligation}}")
+                if kind == "body":
                     for offset in range(number, min(len(lines), number + 120)):
                         if lines[offset].strip() == "{{":
                             target = min(offset + 2, len(lines))
@@ -92,8 +96,9 @@ def located_block(obligation, kind=None):
                                 lines[target - 1]
                             ):
                                 target = offset + 1
-                            break
-                return f"  --> {{relative(candidate)}}:{{target}}:1"
+                            return f"  --> {{relative(candidate)}}:{{target}}:1"
+                    raise SystemExit(f"no body for {{obligation}}")
+                raise SystemExit(f"unknown location kind {{kind!r}}")
     return f"  --> {{relative(mutated_path)}}:1:1"
 
 def neighbour_block(obligation):
@@ -228,6 +233,23 @@ def calls(fake_tools: Path) -> list[dict[str, object]]:
         for line in log.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def emitted_location(line: str) -> tuple[str, int]:
+    """The source path and line named by one evidence line."""
+    location = line.rsplit(" at ", 1)[1].split(" in ", 1)[0]
+    path, line_number, _column = location.rsplit(":", 2)
+    return path, int(line_number)
+
+
+def declaration_line(lines: list[str], obligation: str, path: str) -> int:
+    """The line of `obligation`'s declaration in the staged source lines."""
+    for number, text in enumerate(lines, 1):
+        match = diagnostics_module.DECLARATION.match(text)
+        if match and match.group(1) == obligation:
+            return number
+    message = f"{obligation} is not declared in {path}"
+    raise AssertionError(message)
 
 
 def test_runs_the_baseline_and_every_control(fake_tools: Path) -> None:
@@ -396,6 +418,33 @@ def test_attributes_locations_inside_the_obligation(
         assert line.endswith(f" in {control.obligation}"), (
             f"the {location} location resolved to the control's obligation: {line}"
         )
+        path, line_number = emitted_location(line)
+        source_path = ROOT / path
+        staged_text = (
+            runner.apply_control(ROOT, control)
+            if control.path.as_posix() == path
+            else source_path.read_text(encoding="utf-8")
+        )
+        source_lines = staged_text.splitlines()
+        declared = declaration_line(source_lines, control.obligation, path)
+        assert 1 <= line_number <= len(source_lines), line
+        if location == "declaration":
+            assert line_number == declared, (
+                f"the declaration case points at {control.obligation}'s "
+                f"declaration: {line}"
+            )
+        else:
+            assert line_number > declared, (
+                f"the {location} case points inside {control.obligation}: {line}"
+            )
+            if location == "ensures":
+                assert "ensures" in source_lines[line_number - 1], (
+                    f"the ensures case points at an ensures clause: {line}"
+                )
+            else:
+                assert not diagnostics_module.DECLARATION.match(
+                    source_lines[line_number - 1]
+                ), f"the body case points inside a body, not a declaration: {line}"
 
 
 def test_rejects_a_location_inside_a_neighbouring_function(
