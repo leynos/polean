@@ -75,6 +75,8 @@ targets are:
 | `make clean`             | Remove Rust and Python build artefacts.                               |
 | `make all`               | Run every local commit gate in sequence.                              |
 
+_Table 1: Contributor command targets._
+
 `make lint-whitaker` runs `whitaker --all` over every target and feature. To
 set it up locally, install `whitaker-installer` 0.2.11 or later (for example
 with `cargo binstall whitaker-installer`) and run

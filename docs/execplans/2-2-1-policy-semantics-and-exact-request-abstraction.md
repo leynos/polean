@@ -4,12 +4,12 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 `Surprises & discoveries`, `Outcomes & retrospective`, `Conformance basis`, and
 `Verification plan` current at each milestone and before stopping.
 
-Status: BLOCKED (2026-12-18) — approved by the owner on 2026-12-16 and
+Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the settled candidate `2e6970b`, but the approved
-40-file tolerance is exceeded (49 non-ExecPlan files against the planning base,
-47 against the PR base) and explicit owner direction is awaited (D11).
+local gates are green on the settled candidate `2e6970b`. The owner accepted
+the 49/47-file tolerance overrun on 2026-12-18 as a recorded overrun without
+raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -20,8 +20,7 @@ Roadmap item: **2.2.1** in [the roadmap](../roadmap.md).
 Planning history: while this ExecPlan was a draft, only this ExecPlan was
 changed, and neither publication of the draft pull request nor completion of
 its documentation gates authorized implementation. Implementation is complete
-and roadmap item 2.2.1 is checked; completion awaits the owner direction
-recorded in D11.
+and roadmap item 2.2.1 is checked; D11 records the accepted file-count overrun.
 
 ## Purpose / big picture
 
@@ -1129,11 +1128,11 @@ uncompleted obligations visibly unchecked.
     `push_str(&format!(...))`, uses `or_else` in `report.rs`, makes the
     `control` test helper `const fn`, and removes a shadowed binding in
     `location_path`.
-  - [ ] (2026-12-18) Await explicit owner direction on the file-count tolerance
-    overrun (D11): head `2e6970b` has 49 non-ExecPlan files against the planning
-    base and 47 against the PR base, over the approved 40-file limit; code,
-    configuration and documentation line counts are within their limits. Plan
-    status is `BLOCKED`.
+  - [x] (2026-12-18) Recorded the owner's direction on the file-count tolerance
+    overrun (D11): the 49 non-ExecPlan files against the planning base (47
+    against the PR base) are accepted as a recorded overrun without raising the
+    approved 40-file limit; code, configuration and documentation line counts
+    are within their limits. Plan status returned to `COMPLETE`.
 
 ## Surprises & discoveries
 
@@ -1248,26 +1247,28 @@ uncompleted obligations visibly unchecked.
   the checks edited, so a shortcut is rejected by the axiom guard on a library
   that still builds. The semantic controls mutate the library and must fail to
   build or fail a named lemma.
-- **D11 — 2026-12-18, tolerance escalation (pending owner direction):** the
-  approved 40 non-ExecPlan file limit is exceeded. Against planning base
-  `561ca1d7`, excluding ExecPlan files, head `2e6970b` measures
-  `{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 323}`;
+- **D11 — 2026-12-18, tolerance overrun accepted as recorded:** the approved
+  40 non-ExecPlan file limit is exceeded. Against planning base `561ca1d7`,
+  excluding ExecPlan files, the delivered tree measures
+  `{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 326}`;
   against the PR base `8b23af8d` it measures
-  `{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 322}`. The
+  `{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 325}`. The
   two additional planning-base files are `Cargo.toml` and
   `.github/dependabot.yml`, changed on `main` between the two bases and not by
   this PR. The count first exceeded 40 at `87dc169` (40 at `728a041`, 46 at
   `87dc169`); code, configuration and documentation lines remain within their
   approved limits. The r17 completeness assessment
   (`ep-completeness-r17-2e6970b`) identified this and asked for owner
-  direction. Options: (1) accept the overrun as a recorded overrun without
-  raising the limit, as 2.1.1 D26 accepted its per-milestone line overrun; (2)
-  approve a revised file limit, a budget change the owner alone may make; or
-  (3) direct a reduction below 40 files, which would require consolidating
-  modules or tests and re-validating. The affected trace identifiers are
-  REQ-MEANING, REQ-ABSTRACTION, REQ-COMPANION, REQ-OBSERVATION and REQ-SCOPE.
-  Per the tolerance rule, the plan status is set to `BLOCKED` and awaits
-  explicit owner direction. Date/Author: 2026-12-18, implementation agent.
+  direction. The recorded options were (1) accept the overrun as a recorded
+  overrun without raising the limit, as 2.1.1 D26 accepted its per-milestone
+  line overrun; (2) approve a revised file limit, a budget change the owner
+  alone may make; or (3) direct a reduction below 40 files, which would require
+  consolidating modules or tests and re-validating. On 2026-12-18 the owner
+  directed option (1): accept the 49/47-file count as a recorded overrun
+  without raising the limit. The affected trace identifiers are REQ-MEANING,
+  REQ-ABSTRACTION, REQ-COMPANION, REQ-OBSERVATION and REQ-SCOPE. The plan
+  status returned to `COMPLETE` with this recorded overrun. Date/Author:
+  2026-12-18, implementation agent, recording the owner's direction.
 
 ## Outcomes & retrospective
 
@@ -1287,8 +1288,8 @@ rejected at their declared obligations, each attributed to one located
 diagnostic whose enclosing function is that obligation. The development harness
 reports 8/8 tests and the observation boundary 16/16 under `make test`. Net
 code, configuration and documentation lines are within the approved tolerances,
-but 49 non-ExecPlan files exceed the approved 40-file limit; D11 records the
-overrun and awaits explicit owner direction.
+but 49 non-ExecPlan files exceed the approved 40-file limit; the owner accepted
+the overrun as a recorded overrun without raising the limit on 2026-12-18 (D11).
 
 The principal execution lesson was that the harness, not the proof, needed the
 most care: Lean rejects an input outside its `--root`, so a mutated checks file
@@ -1408,19 +1409,20 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 ### Size measurement (2026-12-18)
 
-Against planning base `561ca1d7`, excluding ExecPlan files, head `2e6970b`
+Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 323}`.
+`{'files': 49, 'code': 5482, 'configuration': 8, 'documentation': 326}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 322}`; the
+`{'files': 47, 'code': 5482, 'configuration': 3, 'documentation': 325}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
 1,000 limits, but 49 files (47 against the PR base) exceed the approved 40-file
 limit. The earlier 2026-12-16 measurement of
 `{'files': 33, 'code': 3019, 'configuration': 3, 'documentation': 226}` does
-not describe this head. D11 records the options and awaits explicit owner
-direction.
+not describe this head. The owner accepted the 49-file (47 against the PR base)
+overrun as a recorded overrun without raising the 40-file limit on 2026-12-18
+(D11).
 
 ## Interfaces and dependencies
 
@@ -1469,3 +1471,6 @@ and current scripting conventions. No new dependency is authorized.
 - 2026-12-18: recorded the 49-file (planning base) and 47-file (PR base)
   tolerance overrun in D11, corrected the size measurement and outcome, and set
   the status to `BLOCKED` pending explicit owner direction.
+- 2026-12-18: recorded the owner's direction accepting the 49/47-file overrun
+  as a recorded overrun without raising the limit (D11); the status returned to
+  `COMPLETE`.

@@ -113,9 +113,10 @@ count printed is Hypothesis's budget, not a measured execution count, and the
 string domains are capped, so the search bounds what it reaches.
 
 Neither check parses Rego with OPA or Regorus, and neither invokes Lean. The
-model obligations `abstraction_preserves`, `check_sound`, and `witness_sound`
-remain unproved design targets; a passing property run is sampling, and it does
-not upgrade the explicitly trusted source frontend to a checked translation.
+model theorem `abstraction_preserves` is checked by `make lean-semantics`; the
+model obligations `check_sound` and `witness_sound` remain unproved design
+targets. A passing property run is sampling, and it does not upgrade the
+explicitly trusted source frontend to a checked translation.
 
 The toolchain observations are smoke checks and runtime observations, not
 proofs: Regorus agreeing with OPA on four requests is not conformance evidence.
