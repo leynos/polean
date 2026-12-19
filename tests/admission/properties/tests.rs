@@ -15,50 +15,25 @@ use proptest::{
     collection::vec as strategy_vec,
     prop_assert_eq,
     sample::select,
-    test_runner::{
-        Config,
-        FileFailurePersistence,
-        RngAlgorithm,
-        TestCaseError,
-        TestCaseResult,
-        TestRng,
-        TestRunner,
-    },
+    test_runner::{TestCaseError, TestCaseResult},
 };
 use rstest::rstest;
 
-use super::case::{self, Case, Gap};
+use super::{
+    case::{self, Case, Gap},
+    runner::{CASES, runner},
+};
 use crate::{
     corpus::Profile,
     recognizer,
     support::{Outcome, decide, policy, policy_rules, profile},
 };
 
-/// How many generated cases the property checks.
-const CASES: u32 = 64;
-
 /// The least number of cases that must use each trivia class.
 const FLOOR: usize = 4;
 
 /// How many comment insertions the second property checks.
 const INSERTIONS: u32 = 32;
-
-/// A shrinking runner with a fixed seed and explicit regression persistence.
-///
-/// The deterministic seed keeps the run reproducible; `run` still shrinks a
-/// failing case and reports the smallest one it finds, and a failing run is
-/// raised as a panic naming that case. `regressions` is the file a shrunk case
-/// is written to, so a later run replays it before generating new cases. Each
-/// property owns its own file because a persisted case only type-checks
-/// against the strategy that produced it.
-fn runner(cases: u32, regressions: &'static str) -> TestRunner {
-    let config = Config {
-        cases,
-        failure_persistence: Some(Box::new(FileFailurePersistence::Direct(regressions))),
-        ..Config::default()
-    };
-    TestRunner::new_with_rng(config, TestRng::deterministic_rng(RngAlgorithm::ChaCha))
-}
 
 #[test]
 fn every_generated_canonical_source_is_admitted() {

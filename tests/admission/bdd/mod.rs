@@ -14,6 +14,7 @@
 //! and fills one slot. The `Then` steps live in the child module so this file
 //! stays within the repository's module-size bound.
 
+mod source_map;
 mod then;
 
 mod fixture {

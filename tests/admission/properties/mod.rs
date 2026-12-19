@@ -12,6 +12,9 @@
 //! rather than quietly accepted.
 
 mod case;
+mod runner;
+mod source_map;
+mod total;
 
 #[cfg(test)]
 mod tests;

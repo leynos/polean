@@ -35,12 +35,29 @@ pub enum Expected {
         /// rather than a mismatch.
         rules: Vec<Vec<String>>,
     },
-    /// The fixture is rejected at the named stage with the named reason code.
+    /// The fixture is rejected at the named stage with the named reason code
+    /// and span.
     Rejected {
         /// The stage that must reject the fixture.
         stage: Stage,
         /// The reason code that stage must report.
         code: ReasonCode,
+        /// The span the rejection must carry.
+        span: ExpectedSpan,
+    },
+}
+
+/// The source span a rejected fixture must point at.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ExpectedSpan {
+    /// The whole source, `[0, len)`.
+    Whole,
+    /// The occurrence-th non-overlapping match of `needle`, counting from zero.
+    Needle {
+        /// The source text to search for.
+        needle: String,
+        /// The zero-based occurrence index among non-overlapping matches.
+        occurrence: usize,
     },
 }
 
@@ -140,23 +157,57 @@ fn admitted_expected(expected: &Map<String, Json>) -> Result<Expected, String> {
     })
 }
 
-/// Read a rejected entry's stage and reason code.
+/// Read a rejected entry's stage, reason code, and expected span.
 fn rejected_expected(expected: &Map<String, Json>) -> Result<Expected, String> {
-    let (stage, code) = rejected_texts(expected)?;
+    let (stage, code, span) = rejected_texts(expected)?;
     Ok(Expected::Rejected {
         stage: Stage::from_wire(stage).ok_or_else(|| format!("unknown stage `{stage}`"))?,
         code: ReasonCode::from_wire(code).ok_or_else(|| format!("unknown reason code `{code}`"))?,
+        span,
     })
 }
 
-/// Read a rejected entry's stage and code texts. Both are read, and both must
-/// be strings, before either is looked up, so a missing code is reported ahead
-/// of an unknown stage.
-fn rejected_texts(expected: &Map<String, Json>) -> Result<(&str, &str), String> {
-    check_keys(expected, &["outcome", "stage", "code"])?;
+/// Read a rejected entry's stage and code texts and its span. All three are
+/// read, and the texts must be strings, before either is looked up, so a
+/// missing code is reported ahead of an unknown stage.
+fn rejected_texts(expected: &Map<String, Json>) -> Result<(&str, &str, ExpectedSpan), String> {
+    check_keys(expected, &["outcome", "stage", "code", "span"])?;
     let stage = required_text(expected, "stage", "a rejected entry needs a `stage`")?;
     let code = required_text(expected, "code", "a rejected entry needs a `code`")?;
-    Ok((stage, code))
+    let span = expected
+        .get("span")
+        .ok_or_else(|| "a rejected entry needs a `span`".to_owned())?;
+    Ok((stage, code, parse_span(span)?))
+}
+
+/// Read a rejected entry's expected span.
+fn parse_span(value: &Json) -> Result<ExpectedSpan, String> {
+    match value {
+        Json::String(text) if text.as_str() == "whole" => Ok(ExpectedSpan::Whole),
+        Json::String(other) => Err(format!("unknown span `{other}`")),
+        Json::Object(object) => {
+            check_keys(object, &["needle", "occurrence"])?;
+            let needle = string(
+                object
+                    .get("needle")
+                    .ok_or_else(|| "a needle span needs a `needle`".to_owned())?,
+                "needle",
+            )?;
+            if needle.is_empty() {
+                return Err("a needle span needs a non-empty `needle`".to_owned());
+            }
+            let occurrence = object
+                .get("occurrence")
+                .and_then(Json::as_u64)
+                .ok_or_else(|| "a needle span needs an integer `occurrence`".to_owned())?;
+            Ok(ExpectedSpan::Needle {
+                needle: needle.to_owned(),
+                occurrence: usize::try_from(occurrence)
+                    .map_err(|error| format!("`occurrence` is too large: {error}"))?,
+            })
+        }
+        _ => Err("`span` must be `\"whole\"` or a needle object".to_owned()),
+    }
 }
 
 /// Read the string member `key`, or fail with `missing` when it is absent.

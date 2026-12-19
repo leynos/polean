@@ -18,7 +18,7 @@ use polean::{
 };
 
 use crate::{
-    corpus::{self, Entry, Expected, Origin, ReasonCode, Stage},
+    corpus::{self, Entry, Expected, ExpectedSpan, Origin, ReasonCode, Stage},
     recognizer,
     support::{Comparison, Outcome, compare, decide, manifest},
 };
@@ -61,7 +61,7 @@ impl Checker {
         if let Some(problem) = span_problem(&entry.label(), outcome.rejection(), source.len()) {
             self.failures.push(problem);
         }
-        match compare(&entry.expected, &outcome) {
+        match compare(&entry.expected, &outcome, &source) {
             Comparison::Match => self.admitted(entry, &source, &outcome),
             Comparison::Mismatch(detail) => {
                 self.failures.push(format!("{}: {detail}", entry.label()));
@@ -182,6 +182,10 @@ fn a_nul_in_a_trailing_comment_is_refused_before_the_frontend() {
         expected: Expected::Rejected {
             stage: Stage::Recognizer,
             code: ReasonCode::TriviaByte,
+            span: ExpectedSpan::Needle {
+                needle: "\u{0}".to_owned(),
+                occurrence: 0,
+            },
         },
     };
     let source = match corpus::source(&entry) {
@@ -221,7 +225,7 @@ fn a_nul_in_a_trailing_comment_is_refused_before_the_frontend() {
         "the NUL refusal rests on the recognizer's bytes"
     );
     assert_eq!(
-        compare(&entry.expected, &outcome),
+        compare(&entry.expected, &outcome, &source),
         Comparison::Match,
         "the production outcome must match the manifest"
     );
@@ -322,13 +326,14 @@ fn the_v0_sensitive_fixture_distinguishes_the_v1_engine() {
     let expected = Expected::Rejected {
         stage: Stage::Profile,
         code: ReasonCode::ImportShape,
+        span: ExpectedSpan::Whole,
     };
     let outcome = match decide(&source) {
         Ok(outcome) => outcome,
         Err(error) => panic!("{error}"),
     };
     assert_eq!(
-        compare(&expected, &outcome),
+        compare(&expected, &outcome, &source),
         Comparison::Match,
         "the production v1 outcome must match the manifest"
     );

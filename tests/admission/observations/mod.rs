@@ -67,7 +67,7 @@ fn describe(entry: &Entry) -> Result<String, String> {
         Observation::Rejected(message) => format!("regorus=rejected  {}", summarise(&message)),
     };
     let outcome = decide(&source)?;
-    let comparison = compare(&entry.expected, &outcome);
+    let comparison = compare(&entry.expected, &outcome, &source);
     let outcome_text = match comparison {
         Comparison::Match => "match".to_owned(),
         Comparison::Mismatch(detail) => format!("mismatch: {}", clip(&detail)),

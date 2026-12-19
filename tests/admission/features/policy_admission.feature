@@ -7,6 +7,7 @@ Feature: Admission of polean.tenant-write.v0 sources
     Given the baseline tenant-write source
     When the library admits it
     Then the policy equals examples/tenant-write/policy.json
+    And the source map has one rule entry per rule and one span per atom
 
   Scenario: The weakened administrator rule is admitted
     Given the cross-tenant-admin mutation source
@@ -18,6 +19,7 @@ Feature: Admission of polean.tenant-write.v0 sources
     Given a one-rule source whose only comparison is <comparison>
     When the library admits it
     Then the only atom is <atom>
+    And the atom span covers exactly the comparison
 
     Examples:
       | comparison                                    | atom          |
@@ -90,3 +92,4 @@ Feature: Admission of polean.tenant-write.v0 sources
     Given the baseline source and a copy with extra blank lines and comments
     When the library admits both
     Then the two policies and their canonical bytes are equal
+    And the two source maps differ
