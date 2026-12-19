@@ -38,7 +38,7 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
   recognizer with a Verus-verified kernel.
 - [Execution-boundary decision][adr-0007]: a systemd user scope around
   bubblewrap, the probe that showed it enforceable, the alternatives, and the
-  residual trust (proposed, 2026-11-22).
+  residual trust.
 - [Canonical-encoding decision][adr-0008]: verifying the IR encoder where it
   ships, the four claims it separates, the two decoders, and the proof's
   boundaries.
@@ -56,6 +56,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Ingestion and IR ExecPlan](execplans/2-1-1-bounded-source-ingestion-and-closed-policy-ir-types.md):
   the approved plan for bounded ingestion, the closed policy IR, and the
   canonical-encoding proof.
+- [Production admission ExecPlan](execplans/2-1-2-regorus-admission-with-diagnostic-source-maps.md):
+  the approved plan for promoting the admission frontend with diagnostic source
+  maps.
 - [Lean environment integrity findings](lean-environment-integrity-findings.md):
   adversarial research and regression candidates for roadmap 4.3.2.
 - [Draft-pack validation](../validation/README.md): checks that ran, results,

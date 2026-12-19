@@ -7,9 +7,13 @@ Start with [documentation contents](docs/contents.md), the
 [technical design](docs/technical-design.md), and the
 [repository layout](docs/repository-layout.md).
 
-The repository currently contains a design scaffold, not a working policy
-checker. Do not describe proposed commands, Lean theorems, Regorus integration,
-OPA replay, source translation, or evidence verification as implemented.
+The repository contains production admission for the `polean.tenant-write.v0`
+profile — bounded ingestion, the closed policy IR, the closed AST decoder, the
+profile walk, and the verified canonical-token recognizer with a diagnostic
+source map — but it is not yet a working policy checker. Do not describe
+proposed commands, Lean theorems, OPA replay, source translation, or evidence
+verification as implemented; admission establishes profile membership only
+(claim 1).
 
 ## Assurance discipline
 

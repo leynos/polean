@@ -1,9 +1,11 @@
 # Developer guide
 
 Polean currently consists of the first production Rust modules — bounded
-ingestion and the closed policy IR — plus an executable design pack. Each
-milestone must preserve the assurance distinctions in the technical design
-rather than racing ahead to a broad Rego interpreter.
+ingestion, the closed policy IR, and complete admission of
+`polean.tenant-write.v0` with diagnostic source maps — plus an executable
+design pack and retained test-only probes. Each milestone must preserve the
+assurance distinctions in the technical design rather than racing ahead to a
+broad Rego interpreter.
 
 ## Prerequisites
 
@@ -115,7 +117,7 @@ gate runs interleave their output. `make verus` is a proof check, not part of
 that loop or of `make all`; run it when the recognizer kernel, the settlement
 decision, the capture kernel, the canonical encoder, or any proof's
 specification or lemmas change. It scans every proof tree for forbidden
-constructs, runs all four entry points, and then replays the twenty-seven
+constructs, runs all four entry points, and then replays the thirty-four
 negative controls. CI runs it through `.github/workflows/proofs.yml` on
 GitHub-hosted runners, installing Verus and Z3 only through the shared
 `install-prover-tools` action, on pull requests and pushes that touch the
@@ -219,7 +221,7 @@ ordinary allowance would fail such a run for queueing alone, which is why the
 bound is generous.
 
 That test is selected by name rather than by binary. Selecting
-`binary(=admission)` would put all 76 tests in that binary into the serial
+`binary(=admission)` would put all 102 tests in that binary into the serial
 `nested-cargo-builds` group and onto the wide allowance, which slows the suite
 and hides a genuinely slow ordinary test. If a second test starts a child
 cargo, add it to the filter rather than widening the selection.
@@ -312,20 +314,28 @@ it.
 
 ## The production modules
 
-The crate now holds the trusted frontend that roadmap 2.1.1 delivered, not a
-scaffold. `src/lib.rs` still exports `STATUS` and `project_name()` so the
-crate's identity survives, but no part of the library is a placeholder:
+The crate now holds the production modules that roadmaps 2.1.1 and 2.1.2
+delivered, not a scaffold. `src/lib.rs` still exports `STATUS` and
+`project_name()` so the crate's identity survives, but no part of the library
+is a placeholder:
 
-| Module           | What it owns                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| `src/profile.rs` | The profile's constants: identifier, size caps, rule and atom bounds.                             |
-| `src/bounded/`   | `read_bounded`, a size-capped reader over any `io::Read`.                                         |
-| `src/source/`    | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.        |
-| `src/ir/model/`  | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`. |
-| `src/ir/decode/` | The general and strict JSON decoders and their one-fault-per-input classification.                |
+| Module                       | What it owns                                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `src/profile.rs`             | The profile's constants: identifier, size caps, rule and atom bounds.                                       |
+| `src/bounded/`               | `read_bounded`, a size-capped reader over any `io::Read`.                                                   |
+| `src/source/`                | `PolicySource`: bounded, UTF-8-checked, NUL-free ingestion that preserves every kept byte.                  |
+| `src/ir/model/`              | The closed `Atom`, `Rule`, and `Policy` types and the canonical encoder, written inside `verus!`.           |
+| `src/ir/decode/`             | The general and strict JSON decoders and their one-fault-per-input classification.                          |
+| `src/frontend/span.rs`       | `ByteSpan` and the `SpanBasis` a diagnostic span rests on.                                                  |
+| `src/frontend/diagnostic.rs` | The closed `Stage`, `Disposition`, and `ReasonCode` vocabulary and the text-free `Rejection`.               |
+| `src/frontend/regorus.rs`    | The private seam to the pinned Regorus frontend, its `AstProvider` fault-injection point, and `Pinned`.     |
+| `src/frontend/ast/`          | The closed AST types for the pinned AST JSON and their decoder tables.                                      |
+| `src/frontend/recognizer/`   | The verified canonical-token kernel, run-time token checks, verified span wrapper, and refusal classifier.  |
+| `src/frontend/tenant_write/` | The frozen `polean.tenant-write.v0` walk, canonical renderer, layout, `admit`, `Admitted`, and `SourceMap`. |
 
 `source` is a deliberate departure from the design's `frontend` name: ingestion
-is not the frontend, which is the Regorus adapter roadmap 2.1.2 owns.
+is not the frontend, which is the Regorus adapter and admission layers in
+`src/frontend/`.
 
 ### Re-use `bounded::read_bounded`
 
@@ -383,25 +393,58 @@ A new proof entry point needs all of:
 
 `make verus` runs the proofs and the controls. It is not part of `make all`.
 
-## Admission spike
+## The production frontend
 
-`tests/admission/` is the test-only spike from roadmap 1.2.2. It classifies a
-committed corpus through a closed decode of the Regorus AST JSON, a profile
-walk, and a canonical-token recognizer. Nothing under `src/` is involved, and
-the spike decides nothing in production: 2.1.1 owns ingestion and IR types, and
-2.1.2 owns production admission and diagnostics.
+`src/frontend/` is the production admission frontend roadmap 2.1.2 delivered
+from the 1.2.2 spike. `polean::frontend::tenant_write::admit` is the only
+admission path: it parses the source once through the private pinned-Regorus
+seam, decodes the AST JSON under closed tables, checks the module against
+`polean.tenant-write.v0`, renders the admitted policy as canonical tokens and
+ordered layout groups, and runs the verified recognizer over the source bytes.
+An admitted source is therefore byte for byte those tokens separated by
+permitted trivia, and `Admitted` carries the policy together with a `SourceMap`
+derived from the kernel's token offsets. `Admitted` has one private
+constructor, so no caller can mint one from an invented AST. The crate-private
+`AstProvider` interface (`Pinned` is the production implementation) and the
+`parse_module_with` and `admit_with` seams inject frontend faults in tests
+without widening the public API; `parse_module` is the public non-admitting
+parse entry point.
 
-The spike's evidence is in three places:
+### Layers and what survives E0
+
+- Reusable after E0: `span::ByteSpan` and `SpanBasis`, the closed `Stage` and
+  `Disposition` vocabulary in `diagnostic`, `ast` with its closed decoder
+  tables, and the profile-neutral `recognizer` kernel.
+- Frozen to `polean.tenant-write.v0`: `tenant_write` (the profile walk, the
+  renderer, the layout, `admit`, `Admitted`, and `SourceMap`), the `ReasonCode`
+  vocabulary and its `tenant_write` mapping, and canonical-token recognition as
+  an admission technique. E1 replaces the profile adapter, not the vocabulary
+  or the kernel.
+
+Nothing on the admission path re-parses or re-decodes the source. `admit` calls
+`parse_module_with` once and passes the decoded module to the walk; the
+recognizer reads the rendered token table and never calls Regorus. The walk's
+operand-shape table and the renderer's byte-token table are deliberately
+separate, each maintained against `contracts/profile.json`; sharing one table
+would let a walk error and its rendering cancel each other out.
+
+### Evidence and maintenance
+
+The admission evidence is in three places:
 
 - `examples/admission/` holds one `.rego` fixture per profile and excluded
   construct, plus generated sources for byte sequences a file cannot carry
   safely. The manifest `examples/admission/manifest.json` is JSON Lines; each
-  entry names the fixture, the AST node kinds it adds, and the outcome the
-  admission spike must reach. A committed fixture without an entry, or an entry
-  without a fixture, fails the bijection test.
-- `tests/admission/snapshots/` holds the reviewed observation of every fixture
-  and the mutation counts. A diff means the frontend, the walk, or the corpus
-  changed; review it with `cargo insta review` rather than accepting it.
+  entry names the fixture, the AST node kinds it adds, and the outcome
+  production admission must reach. A committed fixture without an entry, or an
+  entry without a fixture, fails the bijection test.
+- `tests/admission/` is the retained evidence harness, not a second
+  implementation: corpus manifest and fixtures, `tests/admission/snapshots/`
+  snapshots of every fixture and the mutation counts, property tests,
+  feature-file scenarios, a layering guard, and a compile-fail guard for the
+  exhaustive walks. It calls production admission (`tenant_write::admit`) and
+  compares outcomes. A snapshot diff means the frontend, the walk, or the
+  corpus changed; review it with `cargo insta review` rather than accepting it.
 - `docs/admission-feasibility-record.md` states the verdict per construct class
   and what the evidence does and does not establish. Update it, not only the
   tests, when a verdict changes.
@@ -411,37 +454,52 @@ node kinds are the ones the entry claims. Do not widen the grammar to make a
 fixture pass: the profile is the specification, and the design check and the
 record both depend on it staying fixed.
 
+### Proof entry points
+
 `make install-verus` installs the Verus release and Z3 solver pinned in
 `tools/verus/`, digest-checked. `make verus` runs four proof entry points:
-`verus/admission_recognizer.rs`, which compiles the recognizer kernel through
-`#[path]`, `verus/audit_settlement.rs`, which compiles the settlement decision
-through `#[path]`, `verus/boundary_capture.rs`, which compiles the execution
-boundary's stream-capture kernel through `#[path]`, and
-`verus/policy_canonical.rs`, which compiles the canonical IR encoder in
-`src/ir/model/` through `#[path]`. Before running them it scans every proof
-tree's Rust sources for forbidden constructs, and afterwards it replays the
-twenty-seven negative controls that `scripts/check_verus_controls.py` holds.
-Each control requires a non-zero Verus exit, an error, and the expected output
-substrings, and each substring is searched for independently over the combined
-output. A passing control shows that its edit was detected and that the
-expected failure kind and source path appear somewhere; it does not show that
-the intended obligation rejected the defect. `make verus` is on-demand:
-`make all` needs no solver, network connection, or several gigabytes of disk
-for Verus, while the separate proofs workflow runs the same target in CI. The
-recognizer proof establishes the kernel's byte-level soundness for sources of
-any length; its completeness result is stated only for a canonical-token
-predicate, a sufficient condition rather than a characterization of every
-accepted input. The settlement proof establishes what acceptance means for a
-report settlement is given; it does not establish that the worker told the
-truth. The capture proof establishes that the stream capture keeps at most the
-cap, keeps the stream's first bytes, and trips exactly when the stream is
-longer. The canonical-encoding proof establishes that `src/ir/model/`'s encoder
-returns exactly `render`, that the encoding is injective over every atom
-sequence, and that the document's byte vocabulary is fixed.
+`verus/admission_recognizer.rs`, which compiles the recognizer kernel, token
+checks, and span wrapper through `#[path]`, `verus/audit_settlement.rs`, which
+compiles the settlement decision through `#[path]`,
+`verus/boundary_capture.rs`, which compiles the execution boundary's
+stream-capture kernel through `#[path]`, and `verus/policy_canonical.rs`, which
+compiles the canonical IR encoder in `src/ir/model/` through `#[path]`. Before
+running them it scans every proof tree's Rust sources for forbidden constructs,
+and afterwards it replays the thirty-four negative controls that
+`scripts/check_verus_controls.py` holds; twelve target admission. Each control
+requires a non-zero Verus exit, an error, and the expected output substrings,
+and each substring is searched for independently over the combined output. A
+passing control shows that its edit was detected and that the expected failure
+kind and source path appear somewhere; it does not show that the intended
+obligation rejected the defect. `make verus` is on-demand: `make all` needs no
+solver, network connection, or several gigabytes of disk for Verus, while the
+separate proofs workflow runs the same target in CI.
 
-None of the four establishes that the AST walk maps Regorus faithfully, that
-the renderer chooses the right tokens, or that Rego means what the model means.
-The canonical-encoding proof in particular concerns canonical IR bytes only: it
+The admission proof entry point has two parts. The kernel proof
+(`verus/admission_spec.rs` and `verus/admission_lemmas.rs`) establishes, for
+sources of any length, that `Ok` offsets decompose the source into the rendered
+tokens with permitted trivia and the demanded line feeds, and that an `Err`
+offset lies within the source; a witness supplies the accepting direction on
+the baseline, and completeness is stated only for a canonical-token predicate,
+a sufficient condition rather than a characterization of every accepted input.
+The span proof (`verus/admission_spans.rs`) establishes that `spans` maps
+in-bounds groups to bounded spans, preserves sibling order, nests atom spans in
+rule spans, and composes each span from the group's tokens and intervening
+trivia, and that the shipped `recognize_with_spans` wrapper returns those
+conditions (`L-spans-exec`) along with the no-metadata and no-hidden-bytes
+conclusions. Its witness lemmas check the concrete baseline spans.
+
+The settlement proof establishes what acceptance means for a report settlement
+is given; it does not establish that the worker told the truth. The capture
+proof establishes that the stream capture keeps at most the cap, keeps the
+stream's first bytes, and trips exactly when the stream is longer. The
+canonical-encoding proof establishes that `src/ir/model/`'s encoder returns
+exactly `render`, that the encoding is injective over every atom sequence, and
+that the document's byte vocabulary is fixed.
+
+None of the four establishes that the closed decoder, the AST walk, or the
+renderer maps Regorus faithfully, or that Rego means what the model means. The
+canonical-encoding proof in particular concerns canonical IR bytes only: it
 does not establish Rego admission, translation, or runtime agreement. Those
 remain tested or open as the record describes.
 

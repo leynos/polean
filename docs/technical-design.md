@@ -2,7 +2,7 @@
 
 **Status:** living design; the post-E0 direction is proposed in ADR 0009.
 Implemented components are identified explicitly; the remaining workflows and
-proof obligations are proposed. **Updated:** 2026-12-03. **Audience:** Rust and
+proof obligations are proposed. **Updated:** 2026-12-19. **Audience:** Rust and
 Lean implementers, security reviewers, and maintainers. **Scope:** verification
 of pure Rego over supplied facts against independent invariants, beginning with
 a closed-profile experiment.
@@ -242,7 +242,8 @@ unsupported even when logically equivalent. This deliberately limits the
 frontend proof obligation rather than implying that those forms are invalid
 Rego.
 
-The feasibility spike (1.2.2) fixed the following narrowings, recorded in the
+Production admission carries forward the narrowings the feasibility spike
+(1.2.2) fixed, recorded in the
 [admission feasibility record](admission-feasibility-record.md) and
 [ADR 0005](adrs/adr-0005-admit-by-ast-mapping-and-canonical-token-recognition.md):
 
@@ -258,8 +259,11 @@ The feasibility spike (1.2.2) fixed the following narrowings, recorded in the
   rule is rejected.
 
 These rules narrow §4.1 where it was silent; they do not admit a form it
-excludes. Admission is not proved: the frontend remains trusted in the sense
-ADR 0002 describes.
+excludes. `polean::frontend::tenant_write::admit` implements admission (roadmap
+2.1.2). Profile membership is not proved end to end: the closed decode, walk,
+and renderer remain trusted and tested, while the canonical-token kernel and
+span derivation are verified and the pinned frontend remains trusted in the
+sense ADR 0002 describes.
 
 Reject variables, unification, `not`, `else`, `with`, quantifiers, additional
 imports or modules, other rule names, function and built-in calls, `data`
@@ -454,13 +458,16 @@ examples/tenant-write/
 contracts/
 ```
 
-Implemented so far, in roadmap 2.1.1: `src/profile.rs`, `src/bounded/`,
-`src/source/`, and `src/ir/`. `source` is a deliberate departure from the
-`frontend` name above: ingestion is not the frontend, which is the Regorus
-adapter roadmap 2.1.2 owns, and naming it `frontend` would blur the boundary
-between reading bytes and deciding that they belong to the profile. `bounded`
-holds the size-capped reader that `source` uses now and that request decoding
-will use.
+Implemented so far: roadmap 2.1.1 delivered `src/profile.rs`, `src/bounded/`,
+`src/source/`, and `src/ir/`; roadmap 2.1.2 delivered `src/frontend/`, holding
+the profile-neutral span and diagnostic vocabulary, the private Regorus seam,
+the closed AST decoder, the verified canonical-token recognizer and span
+wrapper, and the frozen `polean.tenant-write.v0` adapter. `source` is a
+deliberate departure from the `frontend` name above: ingestion is not the
+frontend, which is the Regorus adapter and admission layers in `src/frontend/`,
+and naming it `frontend` would blur the boundary between reading bytes and
+deciding that they belong to the profile. `bounded` holds the size-capped
+reader that `source` uses now and that request decoding will use.
 
 The Rust package owns process supervision, bounded ingestion, Regorus
 adaptation, source maps, serialization, OPA invocation, and evidence packaging.
@@ -493,16 +500,52 @@ check or a documented upstream API rather than assert completeness. Metadata
 rejection, for example, may need a lexical check. If the adapter cannot enforce
 complete admission, block the milestone; do not quietly widen the trust claim.
 
-The 1.2.2 spike answered this for the pinned tuple. Admission is the
-conjunction of a closed decode of the AST JSON, a profile walk, and a
-canonical-token recognizer that checks the source bytes against tokens rendered
-from the profile. The recognizer's kernel is verified in Verus; its theorem
-concerns byte-level decomposition only, not what Rego means by those bytes. The
-[feasibility record](admission-feasibility-record.md)
-gives the evidence for each construct class, and
+The 1.2.2 spike established that the pinned tuple's API preserves enough
+information to enforce the allowlist, and the
+[feasibility record](admission-feasibility-record.md) gives the evidence per
+construct class. Production admission (roadmap 2.1.2) implements the conjunction
 [ADR 0005](adrs/adr-0005-admit-by-ast-mapping-and-canonical-token-recognition.md)
-records the design and the trust it removes and retains. Production admission
-(2.1.2) must carry both forward.
+records, in `polean::frontend`:
+
+- **Closed decode.** `parse_module` asks the pinned Regorus frontend for the
+  AST JSON and decodes the whole module under fixed tag, key, type, and arity
+  tables. Unknown variants and malformed nodes fail closed at the decode stage.
+- **Profile walk.** `tenant_write::walk` checks the package, import, default,
+  ordering, limits, heads, bodies, literal kinds, modifiers, and operators, and
+  names each atom by parsed operand structure: operator kind, operand node
+  kinds, reference root and field path, and the decoded literal value.
+  `ReasonCode` is the closed vocabulary of 29 codes in six stages; the stage
+  alone fixes the `Disposition`.
+- **Canonical-token recognition.** The renderer emits the policy's canonical
+  tokens and ordered layout groups from a byte-token table separate from the
+  walk's operand-shape table. The verified wrapper `recognize_with_spans`
+  checks the token and flag lists, runs the proved kernel, and derives spans
+  from the returned offsets. An admitted source is therefore, byte for byte,
+  the policy's rendered tokens separated by permitted trivia.
+
+Every rejection carries a `ByteSpan` and the `SpanBasis` it rests on: the
+character where the verified kernel stopped (`Recognizer`), a span the pinned
+frontend reported and the decoder validated (`Frontend`), or the whole source
+when there is no locus (`WholeSource`). No diagnostic contains source text. A
+failure that should be impossible inside Polean reports the Internal stage's
+`internal.inconsistency` code with a `ToolError` disposition rather than a
+misleading unsupported code. `InvalidInput` means the pinned frontend refused
+to parse the source, not that the source is invalid Rego.
+
+The source map is a `SourceMap` sidecar aligned by position with
+`Policy::rules()` and `Rule::atoms()`, absent from the semantic IR and its
+canonical bytes. Two proof obligations fixed its design. Regorus spans do not
+cover comments, `if`, or braces and remain trusted, so the map is derived from
+the proved kernel's token offsets with no run-time cross-check against trusted
+spans. The span arithmetic sits behind the verified `recognize_with_spans`
+wrapper, so a proof rather than a convention connects the kernel's offsets to
+the returned spans and makes the no-metadata and no-hidden-bytes conclusions
+consequences of the shipped call.
+
+The decode, walk, renderer, and layout remain trusted and tested, not proved;
+the recognizer kernel and span derivation are verified. Neither establishes
+what Rego means (claim 3) or any runtime correspondence. See
+[ADR 0010](adrs/adr-0010-promote-admission-to-production-with-a-diagnostic-sidecar.md).
 
 The v0 semantic IR contains only the profile ID and arrays of six ASCII atom
 names. Keep its adapter and contracts available for regression. E1 introduces
@@ -1030,12 +1073,12 @@ depend on it in v0.[^26]
 
 The remaining prerequisites follow. E0 is an experiment on trusted repository
 inputs: it needs a working toolchain and supervised local runs, not a sandbox.
-The admission spike (1.2.2) still gates semantics and supervisor work through
-2.1.1; the axiom-audit spike (1.2.3) no longer gates the start of those tasks.
-The E0 command itself still admits fail-closed (2.1.2) and accepts its theorem
-only with the foundational axioms (2.2.4). The roadmap tasks named in the last
-column track each item's state. Do not invent an upstream API or silently
-weaken a prerequisite when a spike fails.
+The admission frontend delivered by 2.1.2 and the axiom-audit spike (1.2.3) no
+longer gate semantics and supervisor work. The E0 command (2.1.4) will call the
+delivered admission path and accepts its theorem only with the foundational
+axioms (2.2.4). The roadmap tasks named in the last column track each item's
+state. Do not invent an upstream API or silently weaken a prerequisite when a
+spike fails.
 
 E1 inherits E0's development boundary and must establish the §12.1 result
 before E2. Completed audit, encoding, and isolation work remains useful; its
@@ -1043,19 +1086,19 @@ existence does not make further custody machinery a prerequisite for semantic
 generality. Roadmap 3.3 owns the new contracts and smallest sound proof
 strategy; phase 6 expands their language coverage while release work proceeds.
 
-| Prerequisite            | Role                   | E0 needs                                                                                                                                                                                                                             | Public release needs                                                                                       | Roadmap             |
-| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------- |
-| Toolchain tuple         | maintainer             | Met by ADR-003 and `make toolchain-smoke`                                                                                                                                                                                            | Lockfiles, Regorus features, and OPA digest pinned and replayed cleanly                                    | 1.2.1, 4.3.3        |
-| Admission coverage      | maintainer             | Met by 1.2.2 and the [feasibility record](admission-feasibility-record.md): a closed decode, a profile walk, and a verified canonical-token recognizer; the E0 command admits through 2.1.2, which fails closed on anything unmapped | Hostile-source coverage of the same fail-closed admission                                                  | 1.2.2, 2.1.2, 4.2.3 |
-| Axiom audit             | maintainer             | 1.2.3 demonstrates the audit interface under the §2.1 input model; 2.2.4 accepts the E0 theorem only with the foundational axioms, rejecting `sorryAx` and native-computation axioms                                                 | The same audit applied by `verify` to freshly regenerated jobs                                             | 1.2.3, 2.2.4, 4.1.3 |
-| Environment integrity   | maintainer             | Not needed; generated modules stay inside the §2.1 input model, and reports name it                                                                                                                                                  | Module provenance, a pinned replay base, and trusted-package identity enforced                             | 4.3.2               |
-| Execution environment   | maintainer             | Supervised local runs with a deadline, on trusted repository inputs; 1.2.4 selected the scope-and-bubblewrap mechanism and showed it enforceable on its probe host                                                                   | Enforced offline sandbox with memory and output limits, process-group kill, and private storage            | 1.2.4, 4.3.1        |
-| Resource budgets        | maintainer             | Not needed; measurement is E2 evidence                                                                                                                                                                                               | Measured limits on an agreed machine                                                                       | 4.3.3               |
-| Assurance statement     | sponsor                | ADR 0002 accepted                                                                                                                                                                                                                    | Profile-specific wording; ADR 0002 governs v0, and general claims name §5.1's premises and remaining trust | 1.1.1, 3.3.4, 5.2.1 |
-| Dependency distribution | sponsor                | Not needed                                                                                                                                                                                                                           | Decision covering dependency licences; Polean's own ISC licence is already settled (ADR 0001)              | 5.2.2               |
-| First user review       | sponsor, policy author | Not needed                                                                                                                                                                                                                           | SC8 proceed, revise, or stop decision                                                                      | 5.1.1               |
-| Attribute provenance    | application owner      | Outside the theorem                                                                                                                                                                                                                  | Still outside the theorem; integrator documents ingress (OQ3); not a release blocker                       | 5.1.1               |
-| Design transcript (OQ7) | sponsor                | Not needed                                                                                                                                                                                                                           | Not a blocker; the transcript is already excluded from acceptance evidence (ToR §8.3)                      | none                |
+| Prerequisite            | Role                   | E0 needs                                                                                                                                                                                                                                                                                                     | Public release needs                                                                                       | Roadmap                    |
+| ----------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Toolchain tuple         | maintainer             | Met by ADR-003 and `make toolchain-smoke`                                                                                                                                                                                                                                                                    | Lockfiles, Regorus features, and OPA digest pinned and replayed cleanly                                    | 1.2.1, 4.3.3               |
+| Admission coverage      | maintainer             | Met by 1.2.2 and the [feasibility record](admission-feasibility-record.md): a closed decode, a profile walk, a verified canonical-token recognizer, and a verified span derivation, delivered in `src/frontend/` by 2.1.2; the E0 command (2.1.4) will admit through it and fail closed on anything unmapped | Hostile-source coverage of the same fail-closed admission                                                  | 1.2.2, 2.1.2, 2.1.4, 4.2.3 |
+| Axiom audit             | maintainer             | 1.2.3 demonstrates the audit interface under the §2.1 input model; 2.2.4 accepts the E0 theorem only with the foundational axioms, rejecting `sorryAx` and native-computation axioms                                                                                                                         | The same audit applied by `verify` to freshly regenerated jobs                                             | 1.2.3, 2.2.4, 4.1.3        |
+| Environment integrity   | maintainer             | Not needed; generated modules stay inside the §2.1 input model, and reports name it                                                                                                                                                                                                                          | Module provenance, a pinned replay base, and trusted-package identity enforced                             | 4.3.2                      |
+| Execution environment   | maintainer             | Supervised local runs with a deadline, on trusted repository inputs; 1.2.4 selected the scope-and-bubblewrap mechanism and showed it enforceable on its probe host                                                                                                                                           | Enforced offline sandbox with memory and output limits, process-group kill, and private storage            | 1.2.4, 4.3.1               |
+| Resource budgets        | maintainer             | Not needed; measurement is E2 evidence                                                                                                                                                                                                                                                                       | Measured limits on an agreed machine                                                                       | 4.3.3                      |
+| Assurance statement     | sponsor                | ADR 0002 accepted                                                                                                                                                                                                                                                                                            | Profile-specific wording; ADR 0002 governs v0, and general claims name §5.1's premises and remaining trust | 1.1.1, 3.3.4, 5.2.1        |
+| Dependency distribution | sponsor                | Not needed                                                                                                                                                                                                                                                                                                   | Decision covering dependency licences; Polean's own ISC licence is already settled (ADR 0001)              | 5.2.2                      |
+| First user review       | sponsor, policy author | Not needed                                                                                                                                                                                                                                                                                                   | SC8 proceed, revise, or stop decision                                                                      | 5.1.1                      |
+| Attribute provenance    | application owner      | Outside the theorem                                                                                                                                                                                                                                                                                          | Still outside the theorem; integrator documents ingress (OQ3); not a release blocker                       | 5.1.1                      |
+| Design transcript (OQ7) | sponsor                | Not needed                                                                                                                                                                                                                                                                                                   | Not a blocker; the transcript is already excluded from acceptance evidence (ToR §8.3)                      | none                       |
 
 ## 14. Draft artefacts and provenance
 

@@ -13,23 +13,27 @@ merely because it grants nothing dangerous.
 
 ## Current reality
 
-This repository contains the start of the trusted frontend — bounded ingestion
-and the closed policy IR — and the revision 0.1 design pack. It does **not**
-yet contain:
+This repository contains production admission for the `polean.tenant-write.v0`
+profile — the trusted frontend's bounded ingestion, closed policy IR (whose
+encoder is verified where it ships), and Regorus-fronted admission pipeline —
+and the revision 0.1 design pack. It does **not** yet contain:
 
 - a Polean command-line implementation;
-- a Regorus frontend;
 - an OPA conformance runner;
 - a Lean development of Polean's semantics, or any checked proof about a
   policy;
 - verified Rego-to-model translation; or
 - evidence that a production authorization path refines the model.
 
-The library ingests a policy source and represents a policy as a closed,
-canonically encoded IR, whose encoder is verified where it ships. It does not
-decide whether a Rego source belongs to the profile. Commands and theorem
-interfaces shown in the design documents are proposals rather than functioning
-APIs.
+`polean::frontend::tenant_write::admit` parses and admits a Rego source into
+the profile, returning a closed, canonically encoded policy and a diagnostic
+source map whose spans are derived from the verified recognizer's token
+offsets. Admission establishes profile membership only: the closed decode,
+profile walk, and renderer remain trusted and tested, the canonical-token
+recognizer and span derivation are verified in Verus, and no admission result
+proves a model theorem, translation, or runtime correspondence. Commands and
+theorem interfaces shown in the design documents are proposals rather than
+functioning APIs.
 
 What does exist is a pinned Rust, Regorus, Lean, and OPA tuple, provisioned
 behind digest checks and observed by `make toolchain-smoke`. It shows that the

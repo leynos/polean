@@ -158,14 +158,17 @@ no Lean proof, ran no OPA/Regorus conformance comparison, and built no Rust
 orchestrator, sandbox, evidence verifier, or axiom audit.
 
 Since then the repository has grown separate lanes that this harness still does
-not exercise: 1.2.1 added the Rust scaffold, 1.2.2 the test-only admission
-spike and its Verus proof, and 1.2.3 the audit worker, the Verus-verified
-settlement, and the end-to-end corpus. `make toolchain-smoke` runs the pinned
-Lean and OPA observations, and `make verus` runs the two proofs. The harness
-here checks design-fixture consistency only, and none of those lanes upgrades
-what a passing design-check establishes. Production orchestration, sandboxing,
-evidence verification, and policy proof generation remain the technical
-design's implementation and release gates.
+not exercise: 1.2.1 added the Rust scaffold, 1.2.2 the admission feasibility
+spike and its Verus proof, 1.2.3 the audit worker, the Verus-verified
+settlement, and the end-to-end corpus, 2.1.1 production ingestion and the
+policy IR, and 2.1.2 the production admission frontend with diagnostic source
+maps. `make toolchain-smoke` runs the pinned Lean and OPA observations, and
+`make verus` runs the admission, settlement, capture, and canonical-encoding
+proofs with their negative controls. The harness here checks design-fixture
+consistency only, and none of those lanes upgrades what a passing design-check
+establishes. Production orchestration, sandboxing, evidence verification, and
+policy proof generation remain the technical design's implementation and
+release gates.
 
 Python enumeration is a finite design sanity check. The proposed universal
 request theorem requires the Lean abstraction, coverage, checker-soundness, and
