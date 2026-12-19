@@ -1,16 +1,17 @@
-//! The parts of `contracts/profile.json` that the admission spike enforces.
+//! The parts of `contracts/profile.json` the harness reads.
 //!
 //! The contract is a machine-readable input, so it is read strictly: a missing
 //! key, a mistyped value, or an atom that is not a non-empty string is an error
-//! rather than something quietly defaulted. Only the sections EP-M2 needs are
-//! decoded here, so this reader neither claims nor widens the contract's other
-//! sections.
+//! rather than something quietly defaulted. Only the sections the property
+//! generator and the corpus tests need are decoded here, so this reader neither
+//! claims nor widens the contract's other sections.
 //!
-//! The atoms are keyed by their canonical source text. The recognizer's
-//! renderer reads that table, so the contract is its single source of truth
-//! (D13). The profile walk deliberately does not: it carries its own hand-
-//! written pattern table in [`crate::admission::walk`], so the two conjuncts
-//! cannot agree on a wrong text-to-name association by sharing it.
+//! The atoms are keyed by their canonical source text. The property generator's
+//! source assembler reads that table, so the contract is its single source of
+//! truth (D13). The production walk deliberately does not: it carries its own
+//! hand-written shape table in
+//! [`polean::frontend::tenant_write`], so the two conjuncts cannot agree on a
+//! wrong text-to-name association by sharing it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,26 +56,6 @@ impl Profile {
             .iter()
             .find(|(_, registered)| registered.as_str() == name)
             .map(|(canonical, _)| canonical.as_str())
-    }
-
-    /// A copy of this profile whose `locked` and `unlocked` texts are exchanged.
-    ///
-    /// The tests call this a renderer fault: the walker still names each
-    /// source spelling from its own table, but the renderer now demands the
-    /// other atom's text, so a source it used to admit is refused. It exists to
-    /// show that a wrong association would be caught rather than agreed with.
-    #[cfg(test)]
-    #[must_use]
-    pub fn with_swapped_lock_atoms(&self) -> Self {
-        let mut swapped = self.clone();
-        for name in swapped.atoms.values_mut() {
-            match name.as_str() {
-                "locked" => *name = "unlocked".to_owned(),
-                "unlocked" => *name = "locked".to_owned(),
-                _ => {}
-            }
-        }
-        swapped
     }
 }
 

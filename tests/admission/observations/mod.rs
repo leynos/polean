@@ -1,4 +1,5 @@
-//! What the pinned Regorus, the walk, and the recognizer do with every fixture.
+//! What the pinned Regorus, the profile walk, and the recognizer do with every
+//! fixture.
 //!
 //! One line per fixture records what the feasibility record needs: whether
 //! `Engine::add_policy` accepted the source, whether `get_ast_as_json` then
@@ -6,7 +7,7 @@
 //! the walk decided, what the recognizer decided, and how admission as a whole
 //! compares with the manifest. A fixture that parses is not thereby admitted to
 //! the profile, and one the walk admits is not thereby written canonically, so
-//! the three fields are kept apart.
+//! the layers are kept apart.
 //!
 //! The snapshot is a change detector. A Regorus bump that changes which sources
 //! parse, or which node kinds they contain, changes the snapshot and must be
@@ -14,24 +15,25 @@
 
 use std::fmt::Write as _;
 
+use polean::frontend::diagnostic::{Rejection, Stage};
+
 use crate::{
-    admission::{self, Classification, Comparison, Decision, Rejection},
-    corpus::{self, Entry, Profile},
+    corpus::{self, Entry},
     inventory::{Observation, observe},
+    support::{Comparison, Outcome, compare, decide},
 };
 
 /// Render the observation snapshot: one sorted line per manifest entry.
 pub fn render() -> Result<String, String> {
     let entries = corpus::entries()?;
-    let profile = corpus::profile_contract()?;
-    snapshot_text(&described_lines(&entries, &profile)?)
+    snapshot_text(&described_lines(&entries)?)
 }
 
 /// Describe every entry, sorted by its label.
-fn described_lines(entries: &[Entry], profile: &Profile) -> Result<Vec<(String, String)>, String> {
+fn described_lines(entries: &[Entry]) -> Result<Vec<(String, String)>, String> {
     let mut lines = entries
         .iter()
-        .map(|entry| describe(entry, profile).map(|description| (entry.label(), description)))
+        .map(|entry| describe(entry).map(|description| (entry.label(), description)))
         .collect::<Result<Vec<_>, _>>()?;
     lines.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(lines)
@@ -48,7 +50,7 @@ fn snapshot_text(lines: &[(String, String)]) -> Result<String, String> {
 }
 
 /// Describe one fixture's observation and decision.
-fn describe(entry: &Entry, profile: &Profile) -> Result<String, String> {
+fn describe(entry: &Entry) -> Result<String, String> {
     let source = corpus::source(entry)?;
     let observed = match observe(&source) {
         Observation::Parsed(counts) => {
@@ -64,47 +66,44 @@ fn describe(entry: &Entry, profile: &Profile) -> Result<String, String> {
         }
         Observation::Rejected(message) => format!("regorus=rejected  {}", summarise(&message)),
     };
-    let classification = admission::classify(profile, &source);
-    let outcome = match admission::compare(&entry.expected, &classification) {
+    let outcome = decide(&source)?;
+    let comparison = compare(&entry.expected, &outcome, &source);
+    let outcome_text = match comparison {
         Comparison::Match => "match".to_owned(),
         Comparison::Mismatch(detail) => format!("mismatch: {}", clip(&detail)),
     };
-    let (walk, recognizer) = stages(&classification);
+    let (walk, recognizer) = stages(&outcome);
     Ok(format!(
-        "{observed}  walk={walk}  recognizer={recognizer}  outcome={outcome}"
+        "{observed}  walk={walk}  recognizer={recognizer}  outcome={outcome_text}"
     ))
 }
 
-/// Render the walk and recognizer fields of one classification.
+/// Render the walk and recognizer fields of one outcome.
 ///
 /// The recognizer runs only on a module the walk admitted, so a recognizer
 /// trace means the walk admitted even when admission as a whole rejected the
 /// source. A `-` in the recognizer field means the source never reached it.
-fn stages(classification: &Classification) -> (String, String) {
-    let walk = match &classification.decision {
-        Some(Decision::Admitted(_)) => "admitted".to_owned(),
-        Some(Decision::Rejected(_)) if classification.recognizer.is_some() => "admitted".to_owned(),
-        Some(Decision::Rejected(rejection)) => rejection_text(rejection),
-        None => "-".to_owned(),
-    };
-    let recognizer = match (&classification.recognizer, &classification.decision) {
-        (None, _) => "-".to_owned(),
-        (Some(Ok(_)), _) => "accepted".to_owned(),
-        (Some(Err(_)), Some(Decision::Rejected(rejection))) => rejection_text(rejection),
-        (Some(Err(_)), Some(Decision::Admitted(_)) | None) => "rejected".to_owned(),
-    };
-    (walk, recognizer)
+fn stages(outcome: &Outcome) -> (String, String) {
+    match outcome {
+        Outcome::Admitted(_) => ("admitted".to_owned(), "accepted".to_owned()),
+        Outcome::Rejected(rejection) | Outcome::NotIngested(rejection) => match rejection.stage() {
+            Stage::Profile => (rejection_text(*rejection), "-".to_owned()),
+            Stage::Recognizer => ("admitted".to_owned(), rejection_text(*rejection)),
+            Stage::Parse | Stage::Serialize | Stage::Decode | Stage::Internal => {
+                ("-".to_owned(), "-".to_owned())
+            }
+        },
+    }
 }
 
 /// Render a rejection as its stage, code, and span.
-fn rejection_text(rejection: &Rejection) -> String {
-    let span = rejection
-        .span
-        .map_or_else(String::new, |(start, end)| format!(" [{start}, {end})"));
+fn rejection_text(rejection: Rejection) -> String {
     format!(
-        "rejected {}.{}{span}",
-        rejection.stage.as_wire(),
-        rejection.code.as_wire()
+        "rejected {}.{} [{}, {})",
+        rejection.stage().as_wire(),
+        rejection.code().as_wire(),
+        rejection.span().start(),
+        rejection.span().end()
     )
 }
 

@@ -14,6 +14,7 @@ mod bdd;
 mod boundary;
 mod engine;
 mod json;
+mod manifest;
 mod regorus;
 mod scratch;
 mod smoke;

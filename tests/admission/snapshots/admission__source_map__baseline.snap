@@ -1,0 +1,9 @@
+---
+source: tests/admission/source_map.rs
+expression: rendered
+---
+package (479, 492)
+import (494, 508)
+default (510, 532)
+rule (534, 658) atoms [(549, 594), (599, 622), (627, 656)]
+rule (660, 830) atoms [(675, 720), (725, 748), (753, 793), (798, 828)]

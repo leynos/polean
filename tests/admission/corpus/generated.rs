@@ -2,12 +2,14 @@
 //!
 //! Three of these are evidence that the frontend refuses a byte sequence a
 //! committed file cannot round-trip through ordinary tooling: a leading BOM, a
-//! bare carriage return, and a line over the frontend's 1,024-column limit.
-//! The NUL fixture is the recognizer's boundary rather than the frontend's: the
-//! frontend reads a NUL inside a comment as the end of its input, so it parses
-//! and admits the prefix while the recognizer still sees the submitted bytes
-//! and refuses the NUL. The fifth, CRLF line endings, is admitted, so it also
-//! shows that permitted trivia does not change the outcome.
+//! bare carriage return, and a line over the frontend's 1,024-column limit. A
+//! fourth exceeds the frontend's 20,000-line limit, which a reviewable
+//! committed fixture cannot hold. The NUL fixture is the recognizer's boundary
+//! rather than the frontend's: production ingestion refuses it, and the
+//! harness classifies the prefix the frontend reads while the recognizer sees
+//! the submitted bytes and refuses the NUL. The last, CRLF line endings, is
+//! admitted, so it also shows that permitted trivia does not change the
+//! outcome.
 //!
 //! Each function is named in `examples/admission/manifest.json` by name, so the
 //! corpus can list them without a file path. The functions derive every
@@ -15,12 +17,13 @@
 //! visible.
 
 /// Every generated fixture name, in manifest order.
-pub const NAMES: [&str; 5] = [
-    "leading_bom",
+pub const NAMES: [&str; 6] = [
     "bare_carriage_return",
-    "nul_in_comment",
-    "over_long_line",
     "crlf",
+    "leading_bom",
+    "nul_in_comment",
+    "over_line_count",
+    "over_long_line",
 ];
 
 /// The baseline the committed fixtures also use, without a leading comment.
@@ -49,6 +52,7 @@ pub fn source(name: &str) -> Option<String> {
             "{BASELINE}# an embedded nul hides the trailing rule \u{0}\nallow if {{\n    \
              input.subject.role == \"root\"\n}}\n"
         )),
+        "over_line_count" => Some("\n".repeat(20_001)),
         "over_long_line" => Some(BASELINE.replace(
             "    input.action == \"write\"",
             &format!("    \"{}\" == \"x\"", "x".repeat(1_100)),

@@ -1,0 +1,374 @@
+//! The source-map sidecar properties: layout, span text, trivia invariance,
+//! and render injectivity.
+
+use polean::{frontend::tenant_write::canonical_tokens, ir::Atom};
+use proptest::{
+    arbitrary::any,
+    prop_assert,
+    prop_assert_eq,
+    prop_assert_ne,
+    test_runner::TestCaseError,
+};
+
+use super::{
+    case::{self, Case, Gap},
+    runner::{CASES, runner},
+};
+use crate::{
+    corpus::Profile,
+    support::{Outcome, decide, policy, profile},
+};
+
+/// Admit `source`, or fail the property naming the outcome.
+fn admit_source(
+    source: &str,
+    what: &str,
+) -> Result<polean::frontend::tenant_write::Admitted, TestCaseError> {
+    match decide(source) {
+        Ok(Outcome::Admitted(admitted)) => Ok(admitted),
+        Ok(Outcome::Rejected(rejection)) => Err(TestCaseError::fail(format!(
+            "{what}: the source was rejected: {rejection}"
+        ))),
+        Ok(Outcome::NotIngested(rejection)) => Err(TestCaseError::fail(format!(
+            "{what}: the source was not ingested: {rejection}"
+        ))),
+        Err(error) => Err(TestCaseError::fail(format!("{what}: {error}"))),
+    }
+}
+
+/// Whether `[start, end)` is a bounded UTF-8 range of `source`.
+fn bounded(source: &str, start: u32, end: u32) -> bool {
+    let Ok(start_index) = usize::try_from(start) else {
+        return false;
+    };
+    let Ok(end_index) = usize::try_from(end) else {
+        return false;
+    };
+    start_index <= end_index && source.get(start_index..end_index).is_some()
+}
+
+/// Collapse runs of spaces and tabs in `text` to one space.
+fn collapse_spaces_and_tabs(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_run = false;
+    for ch in text.chars() {
+        if ch == ' ' || ch == '\t' {
+            if !in_run {
+                out.push(' ');
+                in_run = true;
+            }
+        } else {
+            out.push(ch);
+            in_run = false;
+        }
+    }
+    out
+}
+
+/// Whether the source range is the contract text of `atom`, with runs of
+/// spaces and tabs collapsed to one space.
+fn atom_text_matches(profile: &Profile, source: &str, range: (usize, usize), atom: Atom) -> bool {
+    let Some(text) = source.get(range.0..range.1) else {
+        return false;
+    };
+    let Some(expected) = profile.atom_text(atom.name_str()) else {
+        return false;
+    };
+    collapse_spaces_and_tabs(text) == expected
+}
+
+/// Check that the header spans are bounded and ordered, and that the rule list
+/// has one entry per policy rule.
+fn check_header_layout(
+    source: &str,
+    admitted: &polean::frontend::tenant_write::Admitted,
+) -> Result<(), TestCaseError> {
+    let map = admitted.source_map();
+    let policy = admitted.policy();
+    for (what, span) in [
+        ("package", map.package()),
+        ("import", map.import()),
+        ("default", map.default_rule()),
+    ] {
+        prop_assert!(
+            bounded(source, span.start(), span.end()),
+            "the {what} span [{}..{}) is not bounded in the source",
+            span.start(),
+            span.end()
+        );
+    }
+    prop_assert_eq!(
+        map.rules().len(),
+        policy.rules().len(),
+        "one rule map per policy rule"
+    );
+    prop_assert!(
+        map.package().end() <= map.import().start(),
+        "the package span ends before the import span starts"
+    );
+    prop_assert!(
+        map.import().end() <= map.default_rule().start(),
+        "the import span ends before the default span starts"
+    );
+    if let Some(first) = map.rules().first() {
+        prop_assert!(
+            map.default_rule().end() <= first.span().start(),
+            "the default span ends before the first rule span starts"
+        );
+    }
+    Ok(())
+}
+
+/// Check that each rule map has one bounded, ordered atom span per atom and
+/// sits inside its rule's span.
+fn check_rule_layouts(
+    source: &str,
+    admitted: &polean::frontend::tenant_write::Admitted,
+) -> Result<(), TestCaseError> {
+    let policy = admitted.policy();
+    for (index, (rule, rule_map)) in policy
+        .rules()
+        .iter()
+        .zip(admitted.source_map().rules())
+        .enumerate()
+    {
+        prop_assert_eq!(
+            rule_map.atoms().len(),
+            rule.atoms().len(),
+            "rule {} has one atom span per atom",
+            index
+        );
+        prop_assert!(
+            bounded(source, rule_map.span().start(), rule_map.span().end()),
+            "rule {index} span [{}..{}) is not bounded",
+            rule_map.span().start(),
+            rule_map.span().end()
+        );
+        let mut previous_end = rule_map.span().start();
+        for (atom_index, atom_span) in rule_map.atoms().iter().enumerate() {
+            prop_assert!(
+                bounded(source, atom_span.start(), atom_span.end()),
+                "rule {index} atom {atom_index} span is not bounded"
+            );
+            prop_assert!(
+                rule_map.span().start() <= atom_span.start()
+                    && atom_span.end() <= rule_map.span().end(),
+                "rule {index} atom {atom_index} span is not nested in its rule"
+            );
+            prop_assert!(
+                previous_end <= atom_span.start(),
+                "rule {index} atom {atom_index} starts before its predecessor ends"
+            );
+            previous_end = atom_span.end();
+        }
+    }
+    for pair in admitted.source_map().rules().windows(2) {
+        let Some(first) = pair.first() else {
+            continue;
+        };
+        let Some(second) = pair.get(1) else {
+            continue;
+        };
+        prop_assert!(
+            first.span().end() <= second.span().start(),
+            "sibling rule spans overlap or are out of order"
+        );
+    }
+    Ok(())
+}
+
+/// Require the source map's spans to align with the policy and sit inside the
+/// source in order.
+fn check_layout(
+    source: &str,
+    admitted: &polean::frontend::tenant_write::Admitted,
+) -> Result<(), TestCaseError> {
+    check_header_layout(source, admitted)?;
+    check_rule_layouts(source, admitted)
+}
+
+#[test]
+fn trivia_changes_the_map_not_the_policy() {
+    let profile = profile();
+    let strategy = case::strategy(&profile);
+    let outcome = runner(CASES, "tests/admission/properties/regressions-sidecar.txt").run(
+        &strategy,
+        |generated| {
+            let generated_source = case::source(&profile, &generated);
+            let comment_case = Case {
+                ir: generated.ir.clone(),
+                gaps: vec![Gap::Comment],
+            };
+            let comment_source = case::source(&profile, &comment_case);
+            let other_source = if comment_source == generated_source {
+                let space_case = Case {
+                    ir: generated.ir.clone(),
+                    gaps: vec![Gap::Space],
+                };
+                case::source(&profile, &space_case)
+            } else {
+                comment_source
+            };
+            prop_assert_ne!(
+                &generated_source,
+                &other_source,
+                "the trivia variants must alter the source"
+            );
+            let left = admit_source(&generated_source, "generated source")?;
+            let right = admit_source(&other_source, "other trivia source")?;
+            prop_assert_eq!(left.policy(), right.policy(), "trivia keeps the policy");
+            let left_canonical = left.policy().to_canonical_bytes();
+            let right_canonical = right.policy().to_canonical_bytes();
+            prop_assert_eq!(
+                left_canonical.as_bytes(),
+                right_canonical.as_bytes(),
+                "trivia keeps the canonical bytes"
+            );
+            prop_assert_ne!(
+                left.source_map(),
+                right.source_map(),
+                "trivia moves the source map"
+            );
+            Ok(())
+        },
+    );
+    if let Err(error) = outcome {
+        panic!("the sidecar property failed: {error}");
+    }
+}
+
+/// The atom-span text check is stated for spaces and tabs, the trivia the
+/// invariant collapses. A generated comment or line feed inside an atom span
+/// is permitted trivia that the check does not erase, so the generator here
+/// uses only the two collapsible classes and upgrades required line feeds at
+/// the atom boundaries.
+#[test]
+fn atom_spans_match_the_contract_text() {
+    let profile = profile();
+    let strategy = (case::strategy(&profile), any::<bool>());
+    let outcome = runner(
+        CASES,
+        "tests/admission/properties/regressions-span-text.txt",
+    )
+    .run(&strategy, |(generated, use_tabs)| {
+        let gap = if use_tabs { Gap::Tab } else { Gap::Space };
+        let source_case = Case {
+            ir: generated.ir,
+            gaps: vec![gap],
+        };
+        let source = case::source(&profile, &source_case);
+        let admitted = admit_source(&source, "generated source")?;
+        let map = admitted.source_map();
+        for (rule, rule_map) in admitted.policy().rules().iter().zip(map.rules()) {
+            for (atom, span) in rule.atoms().iter().zip(rule_map.atoms()) {
+                let start = usize::try_from(span.start())
+                    .map_err(|_| TestCaseError::fail("the atom span start does not fit a usize"))?;
+                let end = usize::try_from(span.end())
+                    .map_err(|_| TestCaseError::fail("the atom span end does not fit a usize"))?;
+                prop_assert!(
+                    atom_text_matches(&profile, &source, (start, end), *atom),
+                    "the atom span [{}..{}) does not spell {}",
+                    span.start(),
+                    span.end(),
+                    atom.name_str()
+                );
+            }
+        }
+        Ok(())
+    });
+    if let Err(error) = outcome {
+        panic!("the span-text property failed: {error}");
+    }
+}
+
+#[test]
+fn every_generated_policy_has_an_ordered_source_map() {
+    let profile = profile();
+    let strategy = case::strategy(&profile);
+    let outcome = runner(CASES, "tests/admission/properties/regressions-layout.txt").run(
+        &strategy,
+        |generated| {
+            let source = case::source(&profile, &generated);
+            let admitted = admit_source(&source, "generated source")?;
+            check_layout(&source, &admitted)
+        },
+    );
+    if let Err(error) = outcome {
+        panic!("the layout property failed: {error}");
+    }
+}
+
+#[test]
+fn distinct_policies_render_distinct_tokens() {
+    let profile = profile();
+    let strategy = (case::strategy(&profile), case::strategy(&profile));
+    let outcome = runner(
+        CASES,
+        "tests/admission/properties/regressions-render-injective.txt",
+    )
+    .run(&strategy, |(left, right)| {
+        let left_policy = policy(&left.ir);
+        let right_policy = policy(&right.ir);
+        if left_policy != right_policy {
+            prop_assert_ne!(
+                canonical_tokens(&left_policy).bytes(),
+                canonical_tokens(&right_policy).bytes(),
+                "distinct policies must render different token sequences"
+            );
+        }
+        Ok(())
+    });
+    if let Err(error) = outcome {
+        panic!("the render-injective property failed: {error}");
+    }
+}
+
+#[test]
+fn a_shifted_atom_span_fails_the_text_check() {
+    let profile = profile();
+    let generated = Case {
+        ir: Case::rectangular(&profile, 1, 1).ir,
+        gaps: vec![Gap::Space],
+    };
+    let source = case::source(&profile, &generated);
+    let admitted = match admit_source(&source, "generated source") {
+        Ok(admitted) => admitted,
+        Err(error) => panic!("the pinned case must be admitted: {error:?}"),
+    };
+    let Some(atom) = admitted
+        .policy()
+        .rules()
+        .first()
+        .and_then(|rule| rule.atoms().first())
+        .copied()
+    else {
+        panic!("the pinned case must hold one atom");
+    };
+    let Some(span) = admitted
+        .source_map()
+        .rules()
+        .first()
+        .and_then(|rule| rule.atoms().first())
+        .copied()
+    else {
+        panic!("the pinned case must hold one atom span");
+    };
+    let Ok(start) = usize::try_from(span.start()) else {
+        panic!("the atom span start must fit a usize");
+    };
+    let Ok(end) = usize::try_from(span.end()) else {
+        panic!("the atom span end must fit a usize");
+    };
+    assert!(
+        atom_text_matches(&profile, &source, (start, end), atom),
+        "the true span must match the contract text"
+    );
+    assert!(
+        !atom_text_matches(&profile, &source, (start.saturating_add(1), end), atom),
+        "a span starting one byte late must fail the text check"
+    );
+    assert!(
+        !atom_text_matches(&profile, &source, (start, end.saturating_sub(1)), atom),
+        "a span ending one byte early must fail the text check"
+    );
+}

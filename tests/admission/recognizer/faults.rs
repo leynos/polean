@@ -6,12 +6,9 @@
 //! source, so a witness that merely repeats the kernel's loop cannot catch
 //! them.
 
-use super::{
-    Tokens,
-    confirm,
-    tests::{one_literal, same_tenant_ir, tokens_for},
-};
-use crate::support::profile;
+use polean::frontend::recognizer::{METADATA, WitnessFault, confirm, recognize};
+
+use super::tests::{one_literal, same_tenant_ir, tokens_for};
 
 /// The kernel signature the harness injects.
 type Kernel = fn(&[u8], &[&[u8]], &[bool]) -> Result<Vec<usize>, usize>;
@@ -21,15 +18,14 @@ type Kernel = fn(&[u8], &[&[u8]], &[bool]) -> Result<Vec<usize>, usize>;
 /// A faulty kernel must still recognize the source; if it does not, it was
 /// never given the chance to produce a wrong witness and the test proves
 /// nothing.
-fn witness_refusal(kernel: Kernel, source: &str, tokens: &Tokens<'_>) -> String {
-    let bytes = tokens.bytes();
-    let offsets = match kernel(source.as_bytes(), &bytes, &tokens.needs_newline) {
+fn witness_refusal(kernel: Kernel, source: &str, bytes: &[&[u8]], flags: &[bool]) -> WitnessFault {
+    let offsets = match kernel(source.as_bytes(), bytes, flags) {
         Ok(offsets) => offsets,
         Err(at) => panic!("the faulty kernel must recognise the source, stopped at {at}"),
     };
-    match confirm(source.as_bytes(), &bytes, &tokens.needs_newline, &offsets) {
+    match confirm(source.as_bytes(), bytes, flags, &offsets) {
         Ok(()) => panic!("the witness accepted offsets from a faulty kernel"),
-        Err(detail) => detail,
+        Err(fault) => fault,
     }
 }
 
@@ -39,7 +35,7 @@ fn skips_the_metadata_rule(
     toks: &[&[u8]],
     flags: &[bool],
 ) -> Result<Vec<usize>, usize> {
-    super::recognize(&without_metadata(src), toks, flags)
+    recognize(&without_metadata(src), toks, flags)
 }
 
 /// A kernel that treats a comment as ending at the next whitespace, so a token
@@ -49,7 +45,7 @@ fn lets_a_token_follow_a_comment(
     toks: &[&[u8]],
     flags: &[bool],
 ) -> Result<Vec<usize>, usize> {
-    super::recognize(&short_comments(src), toks, flags)
+    recognize(&short_comments(src), toks, flags)
 }
 
 /// A kernel without the non-empty-gap rule: it searches for each token at or
@@ -78,56 +74,70 @@ fn accepts_a_bare_carriage_return(
     toks: &[&[u8]],
     flags: &[bool],
 ) -> Result<Vec<usize>, usize> {
-    super::recognize(&without_bare_carriage_returns(src), toks, flags)
+    recognize(&without_bare_carriage_returns(src), toks, flags)
 }
 
 #[test]
 fn a_kernel_that_skips_the_metadata_rule_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = one_literal("# METADATA note");
-    let detail = witness_refusal(skips_the_metadata_rule, &source, &tokens);
-    assert!(
-        detail.contains("METADATA"),
-        "the witness must name the metadata rule, got: {detail}"
+    let fault = witness_refusal(
+        skips_the_metadata_rule,
+        &source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
+    assert_eq!(
+        fault,
+        WitnessFault::MetadataComment,
+        "the witness must name the metadata rule"
     );
 }
 
 #[test]
 fn a_kernel_that_lets_a_token_follow_a_comment_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = "package #c authz\nimport rego.v1\n\ndefault allow := false\n\nallow if {\n    \
                   input.subject.tenant == input.resource.tenant\n}\n";
-    let detail = witness_refusal(lets_a_token_follow_a_comment, source, &tokens);
-    assert!(
-        detail.contains("not followed by a line feed"),
-        "the witness must name the comment rule, got: {detail}"
+    let fault = witness_refusal(
+        lets_a_token_follow_a_comment,
+        source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
+    assert_eq!(
+        fault,
+        WitnessFault::CommentLineFeed,
+        "the witness must name the comment rule, got: {fault}"
     );
 }
 
 #[test]
 fn a_kernel_that_accepts_empty_trivia_is_caught() {
-    let tokens = Tokens {
-        text: vec!["package", "authz"],
-        needs_newline: vec![false, false],
-    };
-    let detail = witness_refusal(accepts_empty_trivia, "packageauthz", &tokens);
-    assert!(
-        detail.contains("empty"),
-        "the witness must name the empty gap, got: {detail}"
+    let bytes: [&[u8]; 2] = [b"package", b"authz"];
+    let flags = [false, false];
+    let fault = witness_refusal(accepts_empty_trivia, "packageauthz", &bytes, &flags);
+    assert_eq!(
+        fault,
+        WitnessFault::EmptyGap,
+        "the witness must name the empty gap, got: {fault}"
     );
 }
 
 #[test]
 fn a_kernel_that_accepts_a_bare_carriage_return_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = one_literal("# admission test").replacen("package ", "package\r ", 1);
-    let detail = witness_refusal(accepts_a_bare_carriage_return, &source, &tokens);
-    assert!(
-        detail.contains("not trivia"),
-        "the witness must name the bare carriage return, got: {detail}"
+    let fault = witness_refusal(
+        accepts_a_bare_carriage_return,
+        &source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
+    assert_eq!(
+        fault,
+        WitnessFault::GapByte,
+        "the witness must name the bare carriage return, got: {fault}"
     );
 }
 
@@ -136,14 +146,14 @@ fn a_kernel_that_accepts_a_bare_carriage_return_is_caught() {
 fn without_metadata(src: &[u8]) -> Vec<u8> {
     let mut masked = src.to_vec();
     let starts: Vec<usize> = masked
-        .windows(super::METADATA.len())
+        .windows(METADATA.len())
         .enumerate()
-        .filter(|(_, window)| *window == super::METADATA)
+        .filter(|(_, window)| *window == METADATA)
         .map(|(start, _)| start)
         .collect();
     for start in starts {
         if let Some(slot) = start
-            .checked_add(super::METADATA.len())
+            .checked_add(METADATA.len())
             .and_then(|end| end.checked_sub(1))
             .and_then(|last| masked.get_mut(last))
         {

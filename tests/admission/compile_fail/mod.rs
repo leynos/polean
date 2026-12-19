@@ -1,8 +1,8 @@
 //! A compile-fail guard for the exhaustive matches the walkers rely on.
 //!
-//! `inventory::walk` and `ast::count` both promise that their matches over the
-//! pinned Regorus AST, and over the decoded tree, stop compilation when a
-//! variant is added and left unhandled. Nothing exercised that promise, so this
+//! `inventory::walk` and `inventory::count_module` both promise that their
+//! matches over the pinned Regorus AST, and over the decoded tree, stop
+//! compilation when a variant is added and left unhandled. Nothing exercised that promise, so this
 //! module does. It copies the repository into a scratch directory beside the
 //! build's target directory and compiles the copy's `admission` test binary
 //! three times:
@@ -70,7 +70,7 @@ const PROTECTED: [(&str, &str); 2] = [
         "        Expr::Null { .. } => bump(counts, NodeKind::ExprNull),\n",
     ),
     (
-        "tests/admission/ast/count.rs",
+        "tests/admission/inventory/count.rs",
         "        ExprKind::Null => bump(counts, NodeKind::ExprNull),\n",
     ),
 ];

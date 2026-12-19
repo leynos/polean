@@ -1,16 +1,17 @@
 ---
 source: tests/admission/ast_mutations/tests.rs
+assertion_line: 124
 expression: self.rendered()
 ---
-fixtures  parsed=95
-unknown-tag        mutants=4852
-unknown-operator   mutants=325
-unknown-key        mutants=9562
-missing-key        mutants=26429
-wrong-type         mutants=28858
-wrong-arity        mutants=623
-span               mutants=7514
-optional-present   mutants=828
-module-count       mutants=95
-source-mismatch    mutants=95
-total     mutants=79181
+fixtures  parsed=100
+unknown-tag        mutants=4984
+unknown-operator   mutants=334
+unknown-key        mutants=9832
+missing-key        mutants=27177
+wrong-type         mutants=29672
+wrong-arity        mutants=634
+span               mutants=7714
+optional-present   mutants=854
+module-count       mutants=100
+source-mismatch    mutants=100
+total     mutants=81401
