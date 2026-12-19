@@ -5,9 +5,9 @@ This ExecPlan (execution plan) is a living document. Keep `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: APPROVED (revision 3; community-of-experts review applied; the owner's
-decisions of 2026-12-17 recorded; approved by the user on 2026-12-17).
-Implementation has begun.
+Status: COMPLETE (revision 3; community-of-experts review applied; the owner's
+decisions of 2026-12-17 recorded; approved by the user on 2026-12-17;
+implementation completed 2026-12-19).
 
 Branch: `2-1-2-regorus-admission-with-diagnostic-source-maps`.
 
@@ -440,7 +440,30 @@ another. The basis for these figures is in `Context and orientation`, under
   (42s; 22 passed), `make design-check` (1s), `make design-properties` (6s; 8
   properties), `make design-boundary` (6s; 11 tests), and `make verus` (448s;
   107/64/29/106 verified, 0 errors; 34 controls rejected).
-- [ ] `EP-M6` documentation and delivery closure.
+- [x] (2026-12-19) `EP-M6` complete in `2bbfd2d`: the ADR 0005 amendment,
+  technical design §§4.1, 6, 6.1, and 13, users' and developers' guides,
+  vocabulary, repository layout, contents index, README, AGENTS orientation,
+  `.config/nextest.toml`, `src/lib.rs` crate docs and `STATUS`,
+  `tests/stub.rs`, feasibility record, validation README, and roadmap 2.1.2
+  tick and `Recorded:` note are updated; `Conformance basis` names the
+  delivered evidence and its gaps are closed. `src/lib.rs`'s `STATUS` is now
+  `"admission frontend"`. Measured against `cd6ec0f`: code net 4 (limit 300),
+  churn 42, configuration net 0 (limit 150), documentation net 180 (limit
+  1,300), 15 non-ExecPlan files, 0 new `examples/` fixtures. Overall from
+  `561ca1d`: code net 6,036 (limit 6,500), churn 12,550 (limit 16,000),
+  configuration net 59, documentation net 380, 123 non-ExecPlan files, 7 new
+  fixtures; EP-M5's per-milestone overrun was accepted in D21 and every overall
+  tolerance holds. Gates green on `2bbfd2d`, all eleven sequential:
+  `make check-fmt` (6s; 42 files unchanged), `make markdownlint` (11s; 43
+  files, 0 issues), `make typecheck` (487s), `make lint` (988s; interrogate
+  395/395, Clippy under `-D warnings`, Whitaker, yamllint, actionlint),
+  `make test` (1,182s after one queued attempt was terminated by the harness
+  limit; 583 run, 583 passed, 44 skipped, 2 compile-fail cases, 10 doctests,
+  stub test 1 passed), `make test-scripts` (9s; 218 passed, Python 3.14.7),
+  `make toolchain-smoke` (248s; 22 passed), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  and `make verus` (629s; admission 107, settlement 64, capture 29, canonical
+  106 verified, 0 errors; 34 controls rejected, 12 admission).
 
 ## Surprises & discoveries
 
@@ -763,13 +786,66 @@ another. The basis for these figures is in `Context and orientation`, under
   Clippy with `-D warnings`, and the verified loops cannot be split without
   separating the proof from the code. Date/Author: 2026-12-19, implementation
   agent.
+- D24. Decision: reconcile `Conformance basis` with the delivered names: the
+  layering evidence is
+  `layering::neutral_modules_name_no_atom_or_profile_adapter` (the plan's
+  shortened name did not exist), the metadata scenario is "A metadata
+  annotation is refused although the frontend drops it", and the sidecar
+  property carries its harness path. Rationale: the plan requires a traced item
+  to name actual evidence; every named gap is now closed. Date/Author:
+  2026-12-19, implementation agent.
 
 ## Outcomes & retrospective
 
-Not yet started. At completion, record what was delivered against the five
-observable outcomes, the final sizes against each tolerance, the verified
-obligation count before and after, and every discovery reconciled with the
-documents in `Conformance basis`.
+Completed 2026-12-19 with all eleven gates green. The five observable outcomes
+are delivered:
+
+1. The baseline and all six tenant-write mutations are admitted with their
+   committed `policy.json` rule lists (`tenant_write::contract_tests`, the
+   corpus, and the BDD scenarios "The baseline is admitted with its committed
+   IR" and "The weakened administrator rule is admitted").
+2. Atom identity is decided by parsed operand structure
+   (`atoms_tests::exactly_six_pairs_map` and `contract_tests`); the recognizer
+   requires the canonical token sequence; reversed operands are refused with
+   `profile.atom.unknown` and the comparison span (`atom/reversed-*.rego` and
+   the feature's six examples).
+3. Unsupported forms, `METADATA`, unknown AST variants, and decoder faults
+   fail closed with a text-free rejection carrying a `ByteSpan`, `SpanBasis`,
+   closed stage and code, and disposition. The 114-entry manifest (21 admitted,
+   93 rejected) asserts stage, code, span, and basis for every entry; internal
+   faults report `internal.inconsistency`.
+4. The `SourceMap` sidecar is derived from the verified kernel's token offsets.
+   The sampled property `trivia_changes_the_map_not_the_policy` gives equal
+   `Policy` and canonical bytes with different maps, and the baseline map is
+   snapshotted.
+5. The spike decision path is deleted: `tenant_write::admit` is the only
+   admission path, and `tests/admission` exercises `polean::frontend`.
+
+Sizes, measured against `cd6ec0f`: `EP-M6` is code net 4 (limit 300), churn 42,
+configuration net 0, documentation net 180, 15 non-ExecPlan files, and 0 new
+`examples/` fixtures. Overall from `561ca1d`: code net 6,036 (limit 6,500),
+churn 12,550 (limit 16,000), configuration net 59 (limit 150), documentation
+net 380 (limit 1,300), 123 non-ExecPlan files (limit 140), and 7 new
+`examples/` fixtures (limit 20). `EP-M5`'s code net of 3,048 against its 1,600
+milestone figure (10% allowance 1,760) was accepted in D21; every overall
+tolerance holds and no evidence was removed.
+
+Proof: `make verus` reports 107 admission, 64 settlement, 29 capture, and 106
+canonical-encoding verified obligations, 0 errors, and all 34 negative controls
+rejected (12 admission). The admission count rose from the 89 baseline through
+the executable baseline, completeness, span, and token-check obligations; no
+`ensures` was weakened, no `requires` strengthened, and no control deleted.
+
+Retrospective: the promotion stayed close to its plan because the recognizer
+kernel and span arithmetic are compiled from the same files Verus checks, so
+the proof and shipped code cannot drift. The surprises were the span-basis
+rules (whole-source spans where the spike reported none, and frontend string
+spans excluding quotes), the CRLF gap in the generated span-text property,
+Whitaker's 400-line bound forcing `span_checks.rs`, and the frontend's
+20,000-line limit, which the pinned OPA did not impose on a padded valid
+module. The documents now state claim 1 only; claims 2-4 remain later roadmap
+items. No unresolved work remains in 2.1.2; pull-request review, CI, and merge
+are the delivery hand-off.
 
 ## Context and orientation
 
@@ -1045,16 +1121,24 @@ N1, SC6 -> TD-6.1 -> REQ-conjunction -> EP-M4 ->
   pipeline_tests::walk::a_lying_frontend_is_refused
 TD-4.1  -> REQ-identity  -> EP-M4 -> atoms_tests::exactly_six_pairs_map; feature "Each comparison maps to its atom"
 TD-4.1  -> REQ-reverse   -> EP-M4 -> corpus atom/reversed-*.rego; feature "Reversed operands are unsupported"
-TD-4.1  -> REQ-metadata  -> EP-M3, EP-M5 -> feature "metadata annotation"; L-admitted-bytes
+TD-4.1  -> REQ-metadata  -> EP-M3, EP-M5 -> feature "A metadata annotation is refused although the frontend drops it"; L-admitted-bytes
 TD-6.1  -> REQ-unknown   -> EP-M2, EP-M4 -> ast_mutations sweep with spans;
   pipeline_tests::decoder_faults_reject_at_the_decode_stage
 TD-6.1  -> REQ-span      -> EP-M1, EP-M2, EP-M5 -> manifest needles for all rejected entries; INV-total
-TD-6.1  -> REQ-sidecar   -> EP-M5 -> properties trivia_changes_the_map_not_the_policy; L-span-*
+TD-6.1  -> REQ-sidecar   -> EP-M5 -> tests/admission/properties/source_map.rs::trivia_changes_the_map_not_the_policy; L-span-*
 ADR0005 -> REQ-closed    -> EP-M1 -> snapshot reason_code_table
 TD-6.1  -> REQ-complete  -> EP-M2, EP-M3 -> inventory (46 kinds); K-contract
-TD-1.1  -> REQ-general   -> EP-M1..EP-M4 -> layering::neutral_modules_name_no_atom
+TD-1.1  -> REQ-general   -> EP-M1..EP-M4 -> layering::neutral_modules_name_no_atom_or_profile_adapter
 TD-2    -> REQ-claims    -> EP-M1, EP-M6 -> ADR 0010; users' guide; Rustdoc wording review
 ```
+
+Reconciled at `EP-M6` (2026-12-19): `GAP-production`, `GAP-ir`, `GAP-identity`,
+and `GAP-dup` closed by `EP-M4`; `GAP-span` by `EP-M1`, `EP-M2`, and `EP-M5`;
+`GAP-echo` by `EP-M1`, `EP-M2`, and `EP-M4`; `GAP-internal` by `EP-M1` and
+`EP-M5`; and `GAP-map` by `EP-M5`. The layering test's actual name is
+`neutral_modules_name_no_atom_or_profile_adapter`, and the metadata scenario's
+actual name is "A metadata annotation is refused although the frontend drops
+it"; both trace entries were updated (D24).
 
 If a traced item changes, update this block, the milestone, and the evidence
 name together, and record the change in `Decision log`.
