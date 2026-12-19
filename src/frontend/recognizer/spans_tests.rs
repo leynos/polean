@@ -32,52 +32,40 @@ fn spans_accepts_an_empty_group_list() {
     );
 }
 
-#[test]
-fn spans_refuses_a_length_mismatch() {
-    let offsets = [0, 4];
-    let tokens: [&[u8]; 1] = [b"ab"];
-    let groups = [group(0, 0)];
-    assert_eq!(
-        spans(&offsets, &tokens, &groups),
-        None,
-        "a token without an offset is refused"
-    );
-}
+/// One malformed offsets, tokens, groups, and failure description.
+type MalformedCase<'a> = (&'a [usize], &'a [&'a [u8]], &'a [Group], &'a str);
 
 #[test]
-fn spans_refuses_a_reversed_group() {
-    let offsets = [0, 4, 7];
-    let tokens: [&[u8]; 3] = [b"ab", b"cd", b"ef"];
-    let groups = [group(1, 0)];
-    assert_eq!(
-        spans(&offsets, &tokens, &groups),
-        None,
-        "first greater than last is refused"
-    );
-}
-
-#[test]
-fn spans_refuses_a_group_past_the_token_list() {
-    let offsets = [0, 4, 7];
-    let tokens: [&[u8]; 3] = [b"ab", b"cd", b"ef"];
-    let groups = [group(0, 3)];
-    assert_eq!(
-        spans(&offsets, &tokens, &groups),
-        None,
-        "a last token at the list length is refused"
-    );
-}
-
-#[test]
-fn spans_refuses_an_overflowing_end() {
-    let offsets = [usize::MAX];
-    let tokens: [&[u8]; 1] = [b"a"];
-    let groups = [group(0, 0)];
-    assert_eq!(
-        spans(&offsets, &tokens, &groups),
-        None,
-        "an end offset that does not fit is refused"
-    );
+fn spans_refuses_malformed_offset_shapes() {
+    let cases: [MalformedCase<'_>; 4] = [
+        (
+            &[0, 4],
+            &[b"ab"],
+            &[group(0, 0)],
+            "a token without an offset is refused",
+        ),
+        (
+            &[0, 4, 7],
+            &[b"ab", b"cd", b"ef"],
+            &[group(1, 0)],
+            "first greater than last is refused",
+        ),
+        (
+            &[0, 4, 7],
+            &[b"ab", b"cd", b"ef"],
+            &[group(0, 3)],
+            "a last token at the list length is refused",
+        ),
+        (
+            &[usize::MAX],
+            &[b"a"],
+            &[group(0, 0)],
+            "an end offset that does not fit is refused",
+        ),
+    ];
+    for (offsets, tokens, groups, reason) in cases {
+        assert_eq!(spans(offsets, tokens, groups), None, "{reason}");
+    }
 }
 
 #[test]

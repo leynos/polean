@@ -60,9 +60,9 @@ pub(super) fn baseline_ast() -> String {
     }
 }
 
-/// Parse `text` as JSON, or fail the test.
-pub(super) fn json_of(text: &str) -> Json {
-    match serde_json::from_str(text) {
+/// Parse the baseline AST JSON, or fail the test.
+fn baseline_root() -> Json {
+    match serde_json::from_str(&baseline_ast()) {
         Ok(value) => value,
         Err(error) => panic!("the AST JSON must parse: {error}"),
     }
@@ -78,7 +78,7 @@ pub(super) fn serialized(root: &Json) -> String {
 
 /// Mutate the baseline AST JSON and serialize it.
 pub(super) fn mutated(change: impl FnOnce(&mut Json)) -> String {
-    let mut root = json_of(&baseline_ast());
+    let mut root = baseline_root();
     change(&mut root);
     serialized(&root)
 }
@@ -107,10 +107,9 @@ pub(super) const fn disposition(stage: Stage) -> Disposition {
     }
 }
 
-/// Require `json` to be rejected with `code` on the expected basis.
-pub(super) fn expect_code(json: String, code: ReasonCode, basis: SpanBasis) {
-    let provider = Fixed { json };
-    match admit_with(&provider, &baseline_source()) {
+/// Require `result` to reject with `code` and its derived stage and disposition.
+pub(super) fn expect_refusal(result: Result<Admitted, Rejection>, code: ReasonCode) -> Rejection {
+    match result {
         Ok(admitted) => panic!("the pipeline must reject {code:?}, admitted {admitted:?}"),
         Err(rejection) => {
             assert_eq!(rejection.code(), code, "the rejection code");
@@ -124,29 +123,31 @@ pub(super) fn expect_code(json: String, code: ReasonCode, basis: SpanBasis) {
                 disposition(code.stage()),
                 "the disposition follows the stage"
             );
-            assert_eq!(rejection.basis(), basis, "the span basis");
-            let source = baseline_source();
-            let span = rejection.span();
-            assert!(span.start() <= span.end(), "the span is ordered");
-            assert!(
-                usize::try_from(span.end()).is_ok_and(|end| end <= source.as_str().len()),
-                "the span lies inside the source"
-            );
+            rejection
         }
     }
 }
 
-/// Patch the AST JSON's echoed source to `source` and return a fixed provider.
-pub(super) fn patched_provider(ast_json: &str, source: &str) -> Fixed {
-    let mut root = json_of(ast_json);
-    *at(&mut root, "/0/source/contents") = Json::from(source);
-    Fixed {
-        json: serialized(&root),
-    }
+/// Require `json` to be rejected with `code` on the expected basis.
+pub(super) fn expect_code(json: String, code: ReasonCode, basis: SpanBasis) {
+    let source = baseline_source();
+    let provider = Fixed { json };
+    let rejection = expect_refusal(admit_with(&provider, &source), code);
+    assert_eq!(rejection.basis(), basis, "the span basis");
+    let span = rejection.span();
+    assert!(span.start() <= span.end(), "the span is ordered");
+    assert!(
+        usize::try_from(span.end()).is_ok_and(|end| end <= source.as_str().len()),
+        "the span lies inside the source"
+    );
 }
 
 /// Admit `source` with the baseline AST JSON whose echo claims `source`.
 pub(super) fn admit_baseline_ast_for(source: &str) -> Result<Admitted, Rejection> {
-    let provider = patched_provider(&baseline_ast(), source);
+    let mut root = baseline_root();
+    *at(&mut root, "/0/source/contents") = Json::from(source);
+    let provider = Fixed {
+        json: serialized(&root),
+    };
     admit_with(&provider, &ingest(source))
 }

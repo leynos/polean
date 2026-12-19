@@ -66,6 +66,144 @@ impl fmt::Display for WitnessFault {
 
 impl Error for WitnessFault {}
 
+/// A byte offset into the witness source.
+#[derive(Clone, Copy)]
+struct Cursor(usize);
+
+/// The source bytes the witness is checking.
+#[derive(Clone, Copy)]
+struct Source<'a>(&'a [u8]);
+
+impl<'a> Source<'a> {
+    /// A gap between two offsets with the given trailing-token rule.
+    const fn gap(self, from: Cursor, to: Cursor, mode: GapMode) -> Gap<'a> {
+        Gap {
+            source: self,
+            from,
+            to,
+            mode,
+        }
+    }
+
+    /// Whether the range between two offsets holds a line feed.
+    fn contains_newline(self, from: Cursor, to: Cursor) -> bool {
+        self.0
+            .get(from.0..to.0)
+            .unwrap_or_default()
+            .contains(&b'\n')
+    }
+}
+
+/// Whether a token follows the gap, which governs a trailing comment.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum GapMode {
+    /// A token follows, so a comment must end with a line feed inside the gap.
+    BeforeToken,
+    /// No token follows, so a comment may reach the end of the source.
+    Trailing,
+}
+
+/// A gap range waiting to be validated.
+#[derive(Clone, Copy)]
+struct Gap<'a> {
+    /// The source the gap belongs to.
+    source: Source<'a>,
+    /// The inclusive start offset.
+    from: Cursor,
+    /// The exclusive end offset.
+    to: Cursor,
+    /// Whether a token follows the gap.
+    mode: GapMode,
+}
+
+impl Gap<'_> {
+    /// Validate every byte in the gap as permitted trivia.
+    fn check(self) -> Result<(), WitnessFault> {
+        let gap = self
+            .source
+            .0
+            .get(self.from.0..self.to.0)
+            .ok_or(WitnessFault::GapRange)?;
+        Scanner {
+            gap,
+            mode: self.mode,
+        }
+        .check()
+    }
+}
+
+/// A validated gap being scanned from left to right.
+#[derive(Clone, Copy)]
+struct Scanner<'a> {
+    /// The bytes of the gap.
+    gap: &'a [u8],
+    /// Whether a token follows the gap.
+    mode: GapMode,
+}
+
+impl Scanner<'_> {
+    /// Advance across the gap, failing on the first forbidden byte.
+    fn check(self) -> Result<(), WitnessFault> {
+        let mut at = Cursor(0);
+        while at.0 < self.gap.len() {
+            at = self.step(at)?;
+        }
+        Ok(())
+    }
+
+    /// Consume one trivia byte or comment starting at `at`.
+    fn step(self, at: Cursor) -> Result<Cursor, WitnessFault> {
+        match self.gap.get(at.0) {
+            Some(b' ' | b'\t' | b'\n') => Ok(Cursor(at.0.saturating_add(1))),
+            Some(b'\r') if self.gap.get(at.0.saturating_add(1)) == Some(&b'\n') => {
+                Ok(Cursor(at.0.saturating_add(1)))
+            }
+            Some(b'#') => self.comment_step(at),
+            Some(_) => Err(WitnessFault::GapByte),
+            None => Ok(at),
+        }
+    }
+
+    /// Consume a comment, enforcing the line-feed rule when a token follows.
+    fn comment_step(self, at: Cursor) -> Result<Cursor, WitnessFault> {
+        let end = self.comment_end(at)?;
+        if end.0 == self.gap.len() && self.mode == GapMode::BeforeToken {
+            return Err(WitnessFault::CommentLineFeed);
+        }
+        Ok(end)
+    }
+
+    /// Find the end of the comment that starts at `hash`.
+    fn comment_end(self, hash: Cursor) -> Result<Cursor, WitnessFault> {
+        let start = Cursor(hash.0.saturating_add(1));
+        let mut end = start;
+        while let Some(&byte) = self.gap.get(end.0) {
+            if self.is_line_end(end) {
+                break;
+            }
+            if !matches!(byte, b'\t' | 0x20..=0x7e) {
+                return Err(WitnessFault::CommentByte);
+            }
+            end = Cursor(end.0.saturating_add(1));
+        }
+        let body = self.gap.get(start.0..end.0).unwrap_or_default();
+        if has_metadata(body) {
+            return Err(WitnessFault::MetadataComment);
+        }
+        Ok(end)
+    }
+
+    /// Whether the byte at `at` ends a line: a line feed, or a carriage return
+    /// that precedes one.
+    fn is_line_end(self, at: Cursor) -> bool {
+        match self.gap.get(at.0) {
+            Some(&b'\n') => true,
+            Some(&b'\r') => self.gap.get(at.0.saturating_add(1)) == Some(&b'\n'),
+            Some(_) | None => false,
+        }
+    }
+}
+
 /// Confirm that `offsets` decompose `src` into `toks`.
 ///
 /// # Errors
@@ -80,116 +218,81 @@ pub fn confirm(
     if toks.len() != offsets.len() || toks.len() != needs_newline.len() {
         return Err(WitnessFault::Shape);
     }
-    let mut cursor = 0_usize;
+    let source = Source(src);
+    let mut cursor = Cursor(0);
     for (index, (token, &offset)) in toks.iter().zip(offsets).enumerate() {
-        check_bounds(token, index, offset, cursor)?;
-        check_gap(src, cursor, offset, false)?;
-        check_flag(
-            src,
-            needs_newline.get(index).copied().unwrap_or(false),
+        let placement = Placement {
+            source,
+            token,
+            needed: needs_newline.get(index).copied().unwrap_or(false),
+            index,
+            offset: Cursor(offset),
             cursor,
-            offset,
-        )?;
-        check_bytes(src, token, offset)?;
-        cursor = offset.saturating_add(token.len());
+        };
+        placement.check_bounds()?;
+        placement.check_gap()?;
+        placement.check_flag()?;
+        placement.check_bytes()?;
+        cursor = Cursor(offset.saturating_add(token.len()));
     }
-    check_gap(src, cursor, src.len(), true)
+    source
+        .gap(cursor, Cursor(src.len()), GapMode::Trailing)
+        .check()
 }
 
-/// Check the token's non-emptiness and its offset order.
-const fn check_bounds(
-    token: &[u8],
+/// One token's placement in the source.
+#[derive(Clone, Copy)]
+struct Placement<'a> {
+    /// The source being checked.
+    source: Source<'a>,
+    /// The token bytes expected at the placement.
+    token: &'a [u8],
+    /// Whether the preceding gap needs a line feed.
+    needed: bool,
+    /// The token's index in the sequence.
     index: usize,
-    offset: usize,
-    cursor: usize,
-) -> Result<(), WitnessFault> {
-    if token.is_empty() {
-        return Err(WitnessFault::EmptyToken);
-    }
-    if offset < cursor {
-        return Err(WitnessFault::Overlap);
-    }
-    if index > 0 && offset == cursor {
-        return Err(WitnessFault::EmptyGap);
-    }
-    Ok(())
+    /// The reported token offset.
+    offset: Cursor,
+    /// The end of the previous token.
+    cursor: Cursor,
 }
 
-/// Check that the gap before a token satisfies its line-feed flag.
-fn check_flag(src: &[u8], required: bool, from: usize, to: usize) -> Result<(), WitnessFault> {
-    if required && !contains_newline(src, from, to) {
-        return Err(WitnessFault::MissingLineFeed);
-    }
-    Ok(())
-}
-
-/// Check that the token's bytes sit at its reported offset.
-fn check_bytes(src: &[u8], token: &[u8], offset: usize) -> Result<(), WitnessFault> {
-    if src.get(offset..offset.saturating_add(token.len())) != Some(token) {
-        return Err(WitnessFault::TokenMismatch);
-    }
-    Ok(())
-}
-
-/// Whether the range `from..to` holds a line feed.
-fn contains_newline(src: &[u8], from: usize, to: usize) -> bool {
-    src.get(from..to).unwrap_or_default().contains(&b'\n')
-}
-
-/// Validate one gap of trivia.
-///
-/// `last` says no token follows, which permits a comment to end at the end of
-/// the source; otherwise a comment must be followed by its line feed inside the
-/// gap, because a token on a comment's line belongs to the comment.
-fn check_gap(src: &[u8], from: usize, to: usize, last: bool) -> Result<(), WitnessFault> {
-    if from > to || to > src.len() {
-        return Err(WitnessFault::GapRange);
-    }
-    let gap = src.get(from..to).ok_or(WitnessFault::GapRange)?;
-    let mut at = 0;
-    while let Some(&byte) = gap.get(at) {
-        match byte {
-            b' ' | b'\t' | b'\n' => at += 1,
-            b'\r' if gap.get(at.saturating_add(1)) == Some(&b'\n') => at += 1,
-            b'#' => {
-                let end = comment_end(gap, at)?;
-                if end == gap.len() && !last {
-                    return Err(WitnessFault::CommentLineFeed);
-                }
-                at = end;
-            }
-            _ => return Err(WitnessFault::GapByte),
+impl Placement<'_> {
+    /// Check the token's non-emptiness and its offset order.
+    const fn check_bounds(self) -> Result<(), WitnessFault> {
+        if self.token.is_empty() {
+            return Err(WitnessFault::EmptyToken);
         }
-    }
-    Ok(())
-}
-
-/// Find the end of the comment that starts at `hash`.
-fn comment_end(gap: &[u8], hash: usize) -> Result<usize, WitnessFault> {
-    let start = hash.saturating_add(1);
-    let mut end = start;
-    while let Some(&byte) = gap.get(end) {
-        if is_line_end(gap, end) {
-            break;
+        if self.offset.0 < self.cursor.0 {
+            return Err(WitnessFault::Overlap);
         }
-        if !matches!(byte, b'\t' | 0x20..=0x7e) {
-            return Err(WitnessFault::CommentByte);
+        if self.index > 0 && self.offset.0 == self.cursor.0 {
+            return Err(WitnessFault::EmptyGap);
         }
-        end += 1;
+        Ok(())
     }
-    let body = gap.get(start..end).unwrap_or_default();
-    if has_metadata(body) {
-        return Err(WitnessFault::MetadataComment);
-    }
-    Ok(end)
-}
 
-/// Whether the byte at `at` ends a line: a line feed, or a carriage return
-/// that precedes one.
-fn is_line_end(gap: &[u8], at: usize) -> bool {
-    match gap.get(at) {
-        Some(&b'\n') => true,
-        Some(&b'\r') => gap.get(at.saturating_add(1)) == Some(&b'\n'),
-        Some(_) | None => false,
+    /// Check the gap before the token.
+    fn check_gap(self) -> Result<(), WitnessFault> {
+        self.source
+            .gap(self.cursor, self.offset, GapMode::BeforeToken)
+            .check()
+    }
+
+    /// Check that the gap satisfies its line-feed flag.
+    fn check_flag(self) -> Result<(), WitnessFault> {
+        if self.needed && !self.source.contains_newline(self.cursor, self.offset) {
+            return Err(WitnessFault::MissingLineFeed);
+        }
+        Ok(())
+    }
+
+    /// Check that the token's bytes sit at its reported offset.
+    fn check_bytes(self) -> Result<(), WitnessFault> {
+        let end = Cursor(self.offset.0.saturating_add(self.token.len()));
+        if self.source.0.get(self.offset.0..end.0) != Some(self.token) {
+            return Err(WitnessFault::TokenMismatch);
+        }
+        Ok(())
     }
 }

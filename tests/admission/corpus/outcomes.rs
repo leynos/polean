@@ -11,7 +11,7 @@ use polean::{
         diagnostic::Rejection,
         recognizer::{confirm, recognize},
         span::SpanBasis,
-        tenant_write::canonical_tokens,
+        tenant_write::{Tokens, canonical_tokens},
     },
     ir::{Atom, Policy, Rule},
     source::{PolicySource, SourceError},
@@ -22,6 +22,14 @@ use crate::{
     recognizer,
     support::{Comparison, Outcome, compare, decide, manifest},
 };
+
+/// Read the fixture source an entry names, or panic with the read error.
+fn source_of(entry: &Entry) -> String {
+    match corpus::source(entry) {
+        Ok(source) => source,
+        Err(error) => panic!("{error}"),
+    }
+}
 
 /// The failure message for a rejection span that is not inside the source.
 fn span_problem(label: &str, refusal: Option<Rejection>, len: usize) -> Option<String> {
@@ -37,6 +45,15 @@ fn span_problem(label: &str, refusal: Option<Rejection>, len: usize) -> Option<S
     ))
 }
 
+/// The source and canonical tokens an admitted fixture is checked against.
+#[derive(Clone, Copy)]
+struct CheckedSource<'a> {
+    /// The admitted source text.
+    source: &'a str,
+    /// The policy's canonical tokens.
+    tokens: &'a Tokens,
+}
+
 /// One pass over the corpus, accumulating faults rather than stopping at the
 /// first, so a reviewer sees every disagreement at once.
 struct Checker {
@@ -45,26 +62,33 @@ struct Checker {
 }
 
 impl Checker {
+    /// Record one failure for `entry`.
+    fn fail(&mut self, entry: &Entry, detail: &str) {
+        self.failures.push(format!("{}: {detail}", entry.label()));
+    }
+
     /// Check one fixture against its manifest entry.
     fn fixture(&mut self, entry: &Entry) {
-        let source = match corpus::source(entry) {
-            Ok(source) => source,
-            Err(error) => panic!("{error}"),
-        };
-        let outcome = match decide(&source) {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                self.failures.push(format!("{}: {error}", entry.label()));
-                return;
-            }
+        let source = source_of(entry);
+        let Some(outcome) = self.decide(entry, &source) else {
+            return;
         };
         if let Some(problem) = span_problem(&entry.label(), outcome.rejection(), source.len()) {
             self.failures.push(problem);
         }
         match compare(&entry.expected, &outcome, &source) {
             Comparison::Match => self.admitted(entry, &source, &outcome),
-            Comparison::Mismatch(detail) => {
-                self.failures.push(format!("{}: {detail}", entry.label()));
+            Comparison::Mismatch(detail) => self.fail(entry, &detail),
+        }
+    }
+
+    /// Run production admission for one entry, recording a decision failure.
+    fn decide(&mut self, entry: &Entry, source: &str) -> Option<Outcome> {
+        match decide(source) {
+            Ok(outcome) => Some(outcome),
+            Err(error) => {
+                self.fail(entry, &error);
+                None
             }
         }
     }
@@ -80,29 +104,51 @@ impl Checker {
             return;
         };
         let tokens = canonical_tokens(admitted.policy());
-        let bytes = tokens.bytes();
-        let flags = tokens.needs_newline();
-        let offsets = match recognize(source.as_bytes(), &bytes, flags) {
-            Ok(offsets) => offsets,
-            Err(stop) => {
-                self.failures.push(format!(
-                    "{}: the recognizer refused an admitted source at byte {stop}",
-                    entry.label()
-                ));
-                return;
-            }
+        let checked = CheckedSource {
+            source,
+            tokens: &tokens,
         };
-        if let Err(fault) = confirm(source.as_bytes(), &bytes, flags, &offsets) {
-            self.failures.push(format!(
-                "{}: the witness refused the admission: {fault}",
-                entry.label()
-            ));
+        let Some(offsets) = self.offsets(entry, checked) else {
+            return;
+        };
+        self.check_witness(entry, checked, &offsets);
+        self.check_lexer(entry, checked);
+    }
+
+    /// Recognise the canonical tokens, recording a recognizer refusal.
+    fn offsets(&mut self, entry: &Entry, checked: CheckedSource<'_>) -> Option<Vec<usize>> {
+        let bytes = checked.tokens.bytes();
+        match recognize(
+            checked.source.as_bytes(),
+            &bytes,
+            checked.tokens.needs_newline(),
+        ) {
+            Ok(offsets) => Some(offsets),
+            Err(stop) => {
+                self.fail(entry, &format!("recognizer refused at byte {stop}"));
+                None
+            }
         }
-        if let Err(detail) = recognizer::cross_check(source, &bytes) {
-            self.failures.push(format!(
-                "{}: the pinned lexer disagrees with the canonical tokens: {detail}",
-                entry.label()
-            ));
+    }
+
+    /// Confirm the recognizer's offsets with the independent witness.
+    fn check_witness(&mut self, entry: &Entry, checked: CheckedSource<'_>, offsets: &[usize]) {
+        let bytes = checked.tokens.bytes();
+        if let Err(fault) = confirm(
+            checked.source.as_bytes(),
+            &bytes,
+            checked.tokens.needs_newline(),
+            offsets,
+        ) {
+            self.fail(entry, &format!("witness refused: {fault}"));
+        }
+    }
+
+    /// Confirm the canonical tokens with the pinned lexer.
+    fn check_lexer(&mut self, entry: &Entry, checked: CheckedSource<'_>) {
+        let bytes = checked.tokens.bytes();
+        if let Err(detail) = recognizer::cross_check(checked.source, &bytes) {
+            self.fail(entry, &format!("pinned lexer disagrees: {detail}"));
         }
     }
 }
@@ -265,27 +311,30 @@ fn swap_locks(policy: &Policy) -> Option<Policy> {
     }
 }
 
+/// Whether a swapped-lock rendering of `entry` is refused, if the entry
+/// admits a policy that names a lock atom.
+fn swapped_lock_refusal(entry: &Entry) -> Option<bool> {
+    let Expected::Admitted { .. } = &entry.expected else {
+        return None;
+    };
+    let source = source_of(entry);
+    let Ok(Outcome::Admitted(admitted)) = decide(&source) else {
+        return None;
+    };
+    let swapped = swap_locks(admitted.policy())?;
+    let tokens = canonical_tokens(&swapped);
+    let bytes = tokens.bytes();
+    Some(recognize(source.as_bytes(), &bytes, tokens.needs_newline()).is_err())
+}
+
 #[test]
 fn a_swapped_renderer_is_refused_by_the_corpus() {
     let mut checked = Vec::new();
     let mut accepted = Vec::new();
     for entry in manifest() {
-        let Expected::Admitted { .. } = &entry.expected else {
+        let Some(refused) = swapped_lock_refusal(&entry) else {
             continue;
         };
-        let source = match corpus::source(&entry) {
-            Ok(source) => source,
-            Err(error) => panic!("{error}"),
-        };
-        let Ok(Outcome::Admitted(admitted)) = decide(&source) else {
-            continue;
-        };
-        let Some(swapped) = swap_locks(admitted.policy()) else {
-            continue;
-        };
-        let tokens = canonical_tokens(&swapped);
-        let bytes = tokens.bytes();
-        let refused = recognize(source.as_bytes(), &bytes, tokens.needs_newline()).is_err();
         checked.push(entry.label());
         if !refused {
             accepted.push(entry.label());

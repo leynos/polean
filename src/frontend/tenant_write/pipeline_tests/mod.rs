@@ -80,7 +80,7 @@ fn frontend_faults_map_to_their_stage_and_code() {
 }
 
 #[test]
-fn decoder_faults_reject_at_the_decode_stage() {
+fn module_shape_faults_reject_at_the_decode_stage() {
     let unknown_tag = mutated(|root| {
         rename_tag(at(root, "/0/ast/rules/0"), "Default", "Mutant");
     });
@@ -123,7 +123,10 @@ fn decoder_faults_reject_at_the_decode_stage() {
         *at(root, "/0/version") = Json::from(2);
     });
     expect_code(wrong_version, ReasonCode::AstType, SpanBasis::WholeSource);
+}
 
+#[test]
+fn envelope_and_span_faults_reject_at_the_decode_stage() {
     let wrong_arity = mutated(|root| {
         *at(root, "/0/ast/imports/0/refr/RefDot/field") = Json::Array(vec![]);
     });

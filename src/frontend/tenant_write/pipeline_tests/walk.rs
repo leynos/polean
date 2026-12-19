@@ -2,9 +2,20 @@
 
 use serde_json::{Value as Json, json};
 
-use super::support::{BASELINE, Fixed, at, baseline_ast, expect_code, ingest, mutated, rename_tag};
+use super::support::{
+    BASELINE,
+    Fixed,
+    admit_baseline_ast_for,
+    at,
+    baseline_ast,
+    expect_code,
+    expect_refusal,
+    ingest,
+    mutated,
+    rename_tag,
+};
 use crate::frontend::{
-    diagnostic::{Disposition, ReasonCode, Stage},
+    diagnostic::ReasonCode,
     span::{ByteSpan, SpanBasis},
     tenant_write::admit_with,
 };
@@ -148,48 +159,33 @@ fn a_lying_frontend_is_refused() {
     let provider = Fixed {
         json: baseline_ast(),
     };
-    match admit_with(&provider, &source) {
-        Ok(admitted) => panic!("an unpatched echo must be refused, admitted {admitted:?}"),
-        Err(rejection) => {
-            assert_eq!(rejection.code(), ReasonCode::AstSourceMismatch);
-            assert_eq!(rejection.stage(), Stage::Decode);
-            assert_eq!(rejection.disposition(), Disposition::ToolError);
-            assert_eq!(rejection.basis(), SpanBasis::WholeSource);
-            assert_eq!(
-                rejection.span(),
-                ByteSpan::whole(&changed),
-                "the echo mismatch covers the submitted source"
-            );
-        }
-    }
-    match super::support::admit_baseline_ast_for(&changed) {
-        Ok(admitted) => panic!("a patched echo must be refused, admitted {admitted:?}"),
-        Err(rejection) => {
-            assert_eq!(
-                rejection.code(),
-                ReasonCode::TokenMismatch,
-                "the recognizer refuses the different source"
-            );
-            assert_eq!(rejection.stage(), Stage::Recognizer);
-            assert_eq!(rejection.disposition(), Disposition::Unsupported);
-            assert_eq!(rejection.basis(), SpanBasis::Recognizer);
-        }
-    }
+    let mismatch = expect_refusal(
+        admit_with(&provider, &source),
+        ReasonCode::AstSourceMismatch,
+    );
+    assert_eq!(mismatch.basis(), SpanBasis::WholeSource);
+    assert_eq!(
+        mismatch.span(),
+        ByteSpan::whole(&changed),
+        "the echo mismatch covers the submitted source"
+    );
+    let recognizer = expect_refusal(admit_baseline_ast_for(&changed), ReasonCode::TokenMismatch);
+    assert_eq!(recognizer.basis(), SpanBasis::Recognizer);
 }
 
 #[test]
 fn metadata_and_parenthesis_are_refused_by_the_recognizer() {
     let metadata = format!("# METADATA\n{BASELINE}");
-    match super::support::admit_baseline_ast_for(&metadata) {
-        Ok(admitted) => panic!("the metadata comment must be refused, admitted {admitted:?}"),
-        Err(rejection) => {
-            assert_eq!(rejection.code(), ReasonCode::TriviaMetadata);
-            assert_eq!(rejection.stage(), Stage::Recognizer);
-            assert_eq!(rejection.disposition(), Disposition::Unsupported);
-            assert_eq!(rejection.basis(), SpanBasis::Recognizer);
-            assert_eq!(rejection.span().start(), 0, "the comment starts at zero");
-        }
-    }
+    let metadata_refusal = expect_refusal(
+        admit_baseline_ast_for(&metadata),
+        ReasonCode::TriviaMetadata,
+    );
+    assert_eq!(metadata_refusal.basis(), SpanBasis::Recognizer);
+    assert_eq!(
+        metadata_refusal.span().start(),
+        0,
+        "the comment starts at zero"
+    );
 
     let parens = BASELINE.replacen(
         "input.action == \"write\"",
@@ -199,20 +195,13 @@ fn metadata_and_parenthesis_are_refused_by_the_recognizer() {
     let paren = parens
         .find("(input.action")
         .expect("the parenthesized comparison is present");
-    match super::support::admit_baseline_ast_for(&parens) {
-        Ok(admitted) => panic!("the parenthesis must be refused, admitted {admitted:?}"),
-        Err(rejection) => {
-            assert_eq!(rejection.code(), ReasonCode::TokenMismatch);
-            assert_eq!(rejection.stage(), Stage::Recognizer);
-            assert_eq!(rejection.disposition(), Disposition::Unsupported);
-            assert_eq!(rejection.basis(), SpanBasis::Recognizer);
-            assert_eq!(
-                usize::try_from(rejection.span().start()).ok(),
-                Some(paren),
-                "the span starts at the opening parenthesis"
-            );
-        }
-    }
+    let paren_refusal = expect_refusal(admit_baseline_ast_for(&parens), ReasonCode::TokenMismatch);
+    assert_eq!(paren_refusal.basis(), SpanBasis::Recognizer);
+    assert_eq!(
+        usize::try_from(paren_refusal.span().start()).ok(),
+        Some(paren),
+        "the span starts at the opening parenthesis"
+    );
 }
 
 #[test]
@@ -221,23 +210,16 @@ fn a_non_ascii_comment_byte_is_refused_with_a_whole_character_span() {
     let accent = non_ascii
         .find('é')
         .expect("the non-ASCII character is present");
-    match super::support::admit_baseline_ast_for(&non_ascii) {
-        Ok(admitted) => panic!("the non-ASCII byte must be refused, admitted {admitted:?}"),
-        Err(rejection) => {
-            assert_eq!(rejection.code(), ReasonCode::TriviaByte);
-            assert_eq!(rejection.stage(), Stage::Recognizer);
-            assert_eq!(rejection.disposition(), Disposition::Unsupported);
-            assert_eq!(rejection.basis(), SpanBasis::Recognizer);
-            assert_eq!(
-                usize::try_from(rejection.span().start()).ok(),
-                Some(accent),
-                "the span starts at the character"
-            );
-            assert_eq!(
-                usize::try_from(rejection.span().end()).ok(),
-                Some(accent + 'é'.len_utf8()),
-                "the span covers the whole character"
-            );
-        }
-    }
+    let rejection = expect_refusal(admit_baseline_ast_for(&non_ascii), ReasonCode::TriviaByte);
+    assert_eq!(rejection.basis(), SpanBasis::Recognizer);
+    assert_eq!(
+        usize::try_from(rejection.span().start()).ok(),
+        Some(accent),
+        "the span starts at the character"
+    );
+    assert_eq!(
+        usize::try_from(rejection.span().end()).ok(),
+        Some(accent + 'é'.len_utf8()),
+        "the span covers the whole character"
+    );
 }

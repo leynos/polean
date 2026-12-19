@@ -155,6 +155,13 @@ has it: `make design-properties PYTHON=/path/to/python`.
 `make audit` requires `cargo-audit` and reaches the network to fetch the
 advisory database, so it is a periodic dependency check rather than part of
 every commit. It is not in `make all` for that reason.
+`.github/workflows/audit.yml` runs `make audit` on pull requests (opened,
+synchronised, reopened, or ready for review) and pushes to `main` that touch
+`Cargo.toml` or `Cargo.lock`, on the weekly schedule `17 5 * * 2`, and by
+manual dispatch. It pins `cargo-audit` 0.22.0 through the pinned
+`taiki-e/install-action` commit, the newest release in that action's bundled
+manifest, probes the installed binary with `cargo audit --version`, and then
+runs `make audit`.
 
 ## The development build standard
 

@@ -15,7 +15,7 @@ publish = false
 # either trait: the decoders classify every fault in repository code, and
 # `serde` is a tool the decoder uses rather than a way to construct a `Policy`.
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 # `regorus` is the pinned frontend that parses submitted policy sources. It is
 # a production dependency at the exact pin with only the `ast` and `std`
 # features; ADR 0010 records the trust boundary. `tests/toolchain/manifest.rs`

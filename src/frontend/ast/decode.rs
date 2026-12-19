@@ -226,8 +226,7 @@ fn target(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Option<String>, Fault> {
 
 /// Decode a package declaration.
 fn package(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Package, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Package {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -237,8 +236,7 @@ fn package(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Package, Fault> {
 /// Decode one import declaration.
 fn import(value: &Json, ctx: Ctx<'_>) -> Result<Import, Fault> {
     let fields = object(value, IMPORT_FIELDS, ctx)?;
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Import {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -247,6 +245,12 @@ fn import(value: &Json, ctx: Ctx<'_>) -> Result<Import, Fault> {
             .map(|alias| node_span(alias, inner))
             .transpose()?,
     })
+}
+
+/// Read a node's span and narrow the context to it.
+fn node_scope<'a>(fields: Fields<'_>, ctx: Ctx<'a>) -> Result<(ByteSpan, Ctx<'a>), Fault> {
+    let span = node_span(fields.value("span")?, ctx)?;
+    Ok((span, ctx.within(span)))
 }
 
 /// Decode one rule.
@@ -261,8 +265,7 @@ fn rule(value: &Json, ctx: Ctx<'_>) -> Result<Rule, Fault> {
 
 /// Decode the members of a `Spec` rule.
 fn spec_rule(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Rule, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Rule::Spec {
         span,
         head: head(fields.value("head")?, inner)?,
@@ -272,8 +275,7 @@ fn spec_rule(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Rule, Fault> {
 
 /// Decode the members of a `Default` rule.
 fn default_rule(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Rule, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Rule::Default {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -296,8 +298,7 @@ fn head(value: &Json, ctx: Ctx<'_>) -> Result<Head, Fault> {
 
 /// Decode the members of a comprehension head.
 fn compr_head(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Head, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Head::Compr {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -307,8 +308,7 @@ fn compr_head(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Head, Fault> {
 
 /// Decode the members of a set head.
 fn set_head(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Head, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Head::Set {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -318,8 +318,7 @@ fn set_head(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Head, Fault> {
 
 /// Decode the members of a function head.
 fn func_head(fields: Fields<'_>, ctx: Ctx<'_>) -> Result<Head, Fault> {
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(Head::Func {
         span,
         refr: expr(fields.value("refr")?, inner)?,
@@ -339,8 +338,7 @@ pub(super) fn nullable_assign(value: &Json, ctx: Ctx<'_>) -> Result<Option<super
 /// Decode a value assignment.
 pub(super) fn assign(value: &Json, ctx: Ctx<'_>) -> Result<super::Assign, Fault> {
     let fields = object(value, ASSIGN_FIELDS, ctx)?;
-    let span = node_span(fields.value("span")?, ctx)?;
-    let inner = ctx.within(span);
+    let (span, inner) = node_scope(fields, ctx)?;
     Ok(super::Assign {
         span,
         op: assign_op(fields.value("op")?, inner)?,

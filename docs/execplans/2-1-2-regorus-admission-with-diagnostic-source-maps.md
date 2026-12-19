@@ -482,6 +482,25 @@ another. The basis for these figures is in `Context and orientation`, under
   (47s; 22 passed), `make design-check`, `make design-properties` (8),
   `make design-boundary` (11), and `make verus` (462s; 107/64/29/106 verified,
   0 errors; 34 controls rejected).
+- [x] (2026-12-19) Delivery repair after hosted CI and CodeScene review. The
+  hosted `audit` job on `3ba76ba` failed on four advisories in the unchanged
+  base lockfile: `serde_json` 1.0.154 (RUSTSEC-2026-0649, 2026-0650, 2026-0659)
+  and `tokio` 1.54.0 (RUSTSEC-2026-0384). The repair pins
+  `serde_json = "=1.0.157"` and updates the lockfile to `serde_json` 1.0.157 and
+  `tokio` 1.54.1, with no API or behaviour change; ADR 0008 records it, and
+  the developers' guide now documents the audit workflow's triggers and pinned
+  `cargo-audit` 0.22.0. Local CodeScene delta `04846f5..3ba76ba` (CLI 1.0.56,
+  no repository configuration) reported findings in 16 files; all 16 were
+  refactored without directives or rule overrides and each now reviews at code
+  health 10.0. All gates passed on the repair candidate: `make check-fmt`,
+  `make markdownlint` (43 files, 0 issues), `make typecheck` (172s),
+  `make lint` (220s; interrogate 395/395, Clippy, Whitaker, yamllint,
+  actionlint), `make test` (355s; 581 passed, 44 skipped, 10 doctests, 1
+  compile-fail), `make test-scripts` (10s; 218 passed), `make toolchain-smoke`
+  (60s; 22 passed), `make design-check`, `make design-properties` (8
+  properties), `make design-boundary` (11 tests), `make verus` (1019s;
+  107/64/29/106 verified, 0 errors; 34 controls rejected), and `make audit`
+  (2s; 0 vulnerabilities, 6 allowed warnings).
 
 ## Surprises & discoveries
 
@@ -2235,7 +2254,10 @@ dependency inventory, and measured sizes are added here as they are obtained.
 Dependencies:
 `regorus = { version = "=0.13.0", default-features = false,
 features = ["ast", "std"] }`
-under `[dependencies]`. No other change.
+under `[dependencies]`. No other change, apart from the 2026-12-19 delivery
+repair that raised `serde_json` from `=1.0.154` to `=1.0.157` and refreshed the
+transitive `tokio` lock from 1.54.0 to 1.54.1 to clear four RUSTSEC advisories;
+ADR 0008 records the repair.
 
 Module ownership and re-use policy:
 

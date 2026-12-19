@@ -3,7 +3,10 @@
 
 use super::{render, source_map};
 use crate::{
-    frontend::recognizer::{Group, recognize_with_spans},
+    frontend::{
+        recognizer::{Group, recognize_with_spans},
+        span::ByteSpan,
+    },
     ir::{Atom, Policy, Rule},
 };
 
@@ -50,67 +53,133 @@ fn canonical_source(tokens: &[&[u8]], flags: &[bool]) -> String {
     out
 }
 
+/// One policy's rendered layout, tokens, and source text.
+struct Rendered {
+    /// The canonical tokens and groups.
+    layout: render::Layout,
+    /// The token bytes in canonical order.
+    tokens: Vec<&'static [u8]>,
+    /// The source assembled from the tokens and their gaps.
+    source: String,
+}
+
+impl Rendered {
+    /// Render `policy` into its source and layout.
+    fn new(policy: &Policy) -> Self {
+        let layout = render::canonical_layout(policy);
+        let tokens = layout.tokens.bytes();
+        let source = canonical_source(&tokens, layout.tokens.needs_newline());
+        Self {
+            layout,
+            tokens,
+            source,
+        }
+    }
+
+    /// The layout groups in canonical order.
+    fn groups(&self) -> &[Group] { &self.layout.groups }
+
+    /// Recognise the rendered source under `groups` and return its span pairs.
+    fn pairs(&self, groups: &[Group]) -> Vec<(usize, usize)> {
+        match recognize_with_spans(
+            self.source.as_bytes(),
+            &self.tokens,
+            self.layout.tokens.needs_newline(),
+            groups,
+        ) {
+            Ok((offsets, pairs)) => {
+                assert_eq!(offsets.len(), self.tokens.len(), "one offset per token");
+                pairs
+            }
+            Err(error) => panic!("the layout must be recognised: {error:?}"),
+        }
+    }
+}
+
+/// Build the source map for `policy` from `pairs`.
+fn source_map_of(
+    rendered: &Rendered,
+    policy: &Policy,
+    pairs: &[(usize, usize)],
+) -> source_map::SourceMap {
+    let Some(map) = source_map::build(&rendered.source, policy, pairs) else {
+        panic!("the layout must build a source map");
+    };
+    map
+}
+
+/// Convert a checked span to platform offsets.
+fn span_bounds(span: ByteSpan) -> (usize, usize) {
+    let Ok(start) = usize::try_from(span.start()) else {
+        panic!("the span start must fit a usize");
+    };
+    let Ok(end) = usize::try_from(span.end()) else {
+        panic!("the span end must fit a usize");
+    };
+    (start, end)
+}
+
 /// Check one policy's layout groups and that the wrapper accepts them.
 fn check_policy(atom_lists: &[Vec<Atom>]) {
     let policy = policy_of(atom_lists);
-    let layout = render::canonical_layout(&policy);
-    let groups = layout.groups.as_slice();
+    let rendered = Rendered::new(&policy);
+    check_groups(rendered.groups(), &policy);
+    let pairs = rendered.pairs(rendered.groups());
+    assert_eq!(pairs.len(), rendered.groups().len(), "one pair per group");
+    for &(start, end) in &pairs {
+        assert!(
+            rendered.source.get(start..=end.saturating_sub(1)).is_some(),
+            "a derived span lies inside the generated source"
+        );
+    }
+}
+
+/// Check the observed layout groups against `policy`.
+fn check_groups(groups: &[Group], policy: &Policy) {
     let Some((header, rest)) = groups.split_at_checked(HEADER_GROUPS.len()) else {
         panic!("the layout has fewer than three header groups");
     };
     assert_eq!(header, HEADER_GROUPS.as_slice(), "the header groups");
     let mut index = 0;
     for (rule_index, rule) in policy.rules().iter().enumerate() {
-        let Some(rule_group) = rest.get(index) else {
-            panic!("rule {rule_index} has no rule group");
-        };
-        let atom_count = rule.atoms().len();
-        assert!(
-            rule_group.first < rule_group.last,
-            "rule {rule_index} spans more than one token"
-        );
-        let Some(atom_groups) = rest.get(index + 1..index + 1 + atom_count) else {
-            panic!("rule {rule_index} has too few atom groups");
-        };
-        for (atom_index, atom_group) in atom_groups.iter().enumerate() {
-            assert!(
-                rule_group.first <= atom_group.first && atom_group.last <= rule_group.last,
-                "rule {rule_index} atom {atom_index} is inside its rule group"
-            );
-            assert!(
-                atom_group.first < atom_group.last,
-                "an atom group spans its three tokens"
-            );
-        }
-        for pair in atom_groups.windows(2) {
-            let Some(first) = pair.first() else {
-                continue;
-            };
-            let Some(second) = pair.get(1) else {
-                continue;
-            };
-            assert!(
-                first.last < second.first,
-                "sibling atom groups are ordered and disjoint"
-            );
-        }
-        index += 1 + atom_count;
+        index = check_rule_groups(rest, index, rule_index, rule);
     }
     assert_eq!(index, rest.len(), "no group lies outside a rule");
+}
 
-    let tokens = layout.tokens.bytes();
-    let flags = layout.tokens.needs_newline();
-    let source = canonical_source(&tokens, flags);
-    let result = recognize_with_spans(source.as_bytes(), &tokens, flags, groups);
-    let Ok((offsets, pairs)) = result else {
-        panic!("the wrapper must accept rendered tokens and groups: {result:?}");
+/// Check one rule's group and atom groups, returning the next group index.
+fn check_rule_groups(rest: &[Group], index: usize, rule_index: usize, rule: &Rule) -> usize {
+    let Some(rule_group) = rest.get(index) else {
+        panic!("rule {rule_index} has no rule group");
     };
-    assert_eq!(pairs.len(), groups.len(), "one pair per group");
-    assert_eq!(offsets.len(), tokens.len(), "one offset per token");
-    for (start, end) in pairs {
+    let atom_count = rule.atoms().len();
+    assert!(
+        rule_group.first < rule_group.last,
+        "rule {rule_index} spans more than one token"
+    );
+    let Some(atom_groups) = rest.get(index + 1..index + 1 + atom_count) else {
+        panic!("rule {rule_index} has too few atom groups");
+    };
+    check_atom_groups(atom_groups, rule_group, rule_index);
+    index + 1 + atom_count
+}
+
+/// Check a rule's atom groups nest inside it and stay ordered.
+fn check_atom_groups(atom_groups: &[Group], rule_group: &Group, rule_index: usize) {
+    for (atom_index, atom_group) in atom_groups.iter().enumerate() {
         assert!(
-            source.get(start..=end.saturating_sub(1)).is_some(),
-            "a derived span lies inside the generated source"
+            rule_group.first <= atom_group.first && atom_group.last <= rule_group.last,
+            "rule {rule_index} atom {atom_index} is inside its rule group"
+        );
+        assert!(
+            atom_group.first < atom_group.last,
+            "an atom group spans its three tokens"
+        );
+    }
+    for (first, second) in atom_groups.iter().zip(atom_groups.iter().skip(1)) {
+        assert!(
+            first.last < second.first,
+            "sibling atom groups are ordered and disjoint"
         );
     }
 }
@@ -162,69 +231,38 @@ fn collapse(text: &str) -> String {
     out
 }
 
+/// The collapsed first atom text of `map` in its rendered source.
+fn atom_text(rendered: &Rendered, map: &source_map::SourceMap) -> String {
+    let Some(rule) = map.rules().first() else {
+        panic!("the map must hold one rule");
+    };
+    let Some(span) = rule.atoms().first().copied() else {
+        panic!("the map must hold one atom span");
+    };
+    let (start, end) = span_bounds(span);
+    collapse(rendered.source.get(start..end).unwrap_or_default())
+}
+
 #[test]
 fn a_shifted_layout_group_fails_the_atom_text_check() {
     let policy = policy_of(&[vec![Atom::SameTenant]]);
-    let layout = render::canonical_layout(&policy);
-    let tokens = layout.tokens.bytes();
-    let flags = layout.tokens.needs_newline();
-    let source = canonical_source(&tokens, flags);
-    let original = match recognize_with_spans(source.as_bytes(), &tokens, flags, &layout.groups) {
-        Ok((_, pairs)) => pairs,
-        Err(error) => panic!("the unmodified layout must be accepted: {error:?}"),
-    };
-    let Some(map) = source_map::build(&source, &policy, &original) else {
-        panic!("the unmodified layout must build a source map");
-    };
-    let atom = Atom::SameTenant;
-    let expected = contract_text(atom);
-    let Some(original_span) = map
-        .rules()
-        .first()
-        .and_then(|rule| rule.atoms().first())
-        .copied()
-    else {
-        panic!("the map must hold one atom span");
-    };
-    let Ok(start) = usize::try_from(original_span.start()) else {
-        panic!("the span start fits a usize");
-    };
-    let Ok(end) = usize::try_from(original_span.end()) else {
-        panic!("the span end fits a usize");
-    };
+    let rendered = Rendered::new(&policy);
+    let map = source_map_of(&rendered, &policy, &rendered.pairs(rendered.groups()));
+    let expected = contract_text(Atom::SameTenant);
     assert_eq!(
-        collapse(source.get(start..end).unwrap_or_default()),
+        atom_text(&rendered, &map),
         expected,
         "the unmodified atom span spells the contract text"
     );
 
-    let mut shifted = layout.groups.clone();
-    if let Some(group) = shifted.get_mut(4) {
-        group.first = group.first.saturating_add(1);
-    }
-    let shifted_pairs = match recognize_with_spans(source.as_bytes(), &tokens, flags, &shifted) {
-        Ok((_, pairs)) => pairs,
-        Err(error) => panic!("the shifted group is still well-formed: {error:?}"),
+    let mut shifted = rendered.groups().to_vec();
+    let Some(group) = shifted.get_mut(4) else {
+        panic!("the layout must hold the first atom group");
     };
-    let Some(shifted_map) = source_map::build(&source, &policy, &shifted_pairs) else {
-        panic!("the shifted layout must still build a map");
-    };
-    let Some(shifted_span) = shifted_map
-        .rules()
-        .first()
-        .and_then(|rule| rule.atoms().first())
-        .copied()
-    else {
-        panic!("the shifted map must hold one atom span");
-    };
-    let Ok(shifted_start) = usize::try_from(shifted_span.start()) else {
-        panic!("the shifted start fits a usize");
-    };
-    let Ok(shifted_end) = usize::try_from(shifted_span.end()) else {
-        panic!("the shifted end fits a usize");
-    };
+    group.first = group.first.saturating_add(1);
+    let shifted_map = source_map_of(&rendered, &policy, &rendered.pairs(&shifted));
     assert_ne!(
-        collapse(source.get(shifted_start..shifted_end).unwrap_or_default()),
+        atom_text(&rendered, &shifted_map),
         expected,
         "a one-byte layout shift must fail the atom text check"
     );

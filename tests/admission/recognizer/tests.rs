@@ -48,12 +48,27 @@ fn span_bounds(rejection: Rejection) -> (usize, usize) {
     )
 }
 
-#[test]
-fn a_canonical_source_is_recognised_and_witnessed() {
-    let tokens = tokens_for(&same_tenant_ir());
+/// Require `reported` to be a recognizer refusal with `code`, returning its
+/// span bounds.
+fn assert_recognizer_refusal(reported: Rejection, code: ReasonCode) -> (usize, usize) {
+    assert_eq!(
+        reported.stage(),
+        Stage::Recognizer,
+        "a recognizer refusal is on the recognizer stage"
+    );
+    assert_eq!(reported.code(), code, "the refusal code");
+    assert_eq!(
+        reported.basis(),
+        SpanBasis::Recognizer,
+        "a recognizer refusal rests on the source bytes"
+    );
+    span_bounds(reported)
+}
+
+/// Require `source` to be recognised and confirmed by the witness and lexer.
+fn assert_canonical_source(source: &str, tokens: &Tokens) {
     let bytes = tokens.bytes();
     let flags = tokens.needs_newline();
-    let source = one_literal("# admission test");
     let offsets = match recognize(source.as_bytes(), &bytes, flags) {
         Ok(offsets) => offsets,
         Err(at) => panic!("the canonical source must be recognised, stopped at {at}"),
@@ -74,10 +89,17 @@ fn a_canonical_source_is_recognised_and_witnessed() {
         "the witness must confirm the recognizer's offsets"
     );
     assert_eq!(
-        cross_check(&source, &bytes),
+        cross_check(source, &bytes),
         Ok(()),
         "the pinned lexer must agree with the canonical tokens"
     );
+}
+
+#[test]
+fn a_canonical_source_is_recognised_and_witnessed() {
+    let tokens = tokens_for(&same_tenant_ir());
+    let source = one_literal("# admission test");
+    assert_canonical_source(&source, &tokens);
 }
 
 /// O6's concrete accepting instance, run through the real kernel.
@@ -177,22 +199,7 @@ fn a_metadata_comment_is_reported_at_its_hash() {
     let source = "# METADATA\npackage authz\n";
     let reported = classify(source, 0);
     assert_eq!(
-        reported.stage(),
-        Stage::Recognizer,
-        "a metadata comment is a recognizer refusal"
-    );
-    assert_eq!(
-        reported.code(),
-        ReasonCode::TriviaMetadata,
-        "a comment spelling METADATA is trivia.metadata"
-    );
-    assert_eq!(
-        reported.basis(),
-        SpanBasis::Recognizer,
-        "a recognizer refusal rests on the source bytes"
-    );
-    assert_eq!(
-        span_bounds(reported),
+        assert_recognizer_refusal(reported, ReasonCode::TriviaMetadata),
         (0, 1),
         "the span must cover the hash that starts the comment"
     );
@@ -206,22 +213,7 @@ fn a_forbidden_byte_is_reported_as_trivia_byte() {
     };
     let reported = classify(source, at);
     assert_eq!(
-        reported.stage(),
-        Stage::Recognizer,
-        "a forbidden byte is a recognizer refusal"
-    );
-    assert_eq!(
-        reported.code(),
-        ReasonCode::TriviaByte,
-        "a byte outside a comment body is trivia.byte"
-    );
-    assert_eq!(
-        reported.basis(),
-        SpanBasis::Recognizer,
-        "a recognizer refusal rests on the source bytes"
-    );
-    assert_eq!(
-        span_bounds(reported),
+        assert_recognizer_refusal(reported, ReasonCode::TriviaByte),
         (at, at + 2),
         "the span must cover the whole character, not one byte of it"
     );
@@ -305,22 +297,7 @@ fn a_mismatch_is_reported_as_token_mismatch() {
     let source = "(input.subject.tenant == input.resource.tenant)\n";
     let reported = classify(source, 0);
     assert_eq!(
-        reported.stage(),
-        Stage::Recognizer,
-        "a mismatch is a recognizer refusal"
-    );
-    assert_eq!(
-        reported.code(),
-        ReasonCode::TokenMismatch,
-        "a parenthesis where a token must start is token.mismatch"
-    );
-    assert_eq!(
-        reported.basis(),
-        SpanBasis::Recognizer,
-        "a recognizer refusal rests on the source bytes"
-    );
-    assert_eq!(
-        span_bounds(reported),
+        assert_recognizer_refusal(reported, ReasonCode::TokenMismatch),
         (0, 1),
         "the span must cover the offending character"
     );

@@ -5,10 +5,7 @@
 //! the same search over `tenant_write` and requires the atom names to be found,
 //! so a search that silently reads nothing cannot pass.
 
-use std::{
-    ffi::OsStr,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsStr, path::Path};
 
 use cap_std::fs::Dir;
 
@@ -48,61 +45,59 @@ fn repository() -> Dir {
 }
 
 /// The entries of `directory`, or a panic naming `label`.
-fn entries_of(directory: &Dir, label: &str) -> Vec<cap_std::fs::DirEntry> {
+fn entries_of(directory: &Dir, label: &Path) -> Vec<cap_std::fs::DirEntry> {
     let entries = match directory.read_dir(".") {
         Ok(entries) => entries,
-        Err(error) => panic!("cannot read {label}: {error}"),
+        Err(error) => panic!("cannot read {}: {error}", label.display()),
     };
     entries
         .map(|next| match next {
             Ok(entry) => entry,
-            Err(error) => panic!("cannot read {label}: {error}"),
+            Err(error) => panic!("cannot read {}: {error}", label.display()),
         })
         .collect()
 }
 
 /// Whether `name` names a directory of `directory`, or a panic naming `label`.
-fn is_directory(directory: &Dir, name: &OsStr, label: &str) -> bool {
+fn is_directory(directory: &Dir, name: &OsStr, label: &Path) -> bool {
     match directory.metadata(name) {
         Ok(metadata) => metadata.is_dir(),
-        Err(error) => panic!("cannot read {label}: {error}"),
+        Err(error) => panic!("cannot read {}: {error}", label.display()),
     }
 }
 
 /// Open `name` inside `directory`, or a panic naming `label`.
-fn open_directory(directory: &Dir, name: &OsStr, label: &str) -> Dir {
+fn open_directory(directory: &Dir, name: &OsStr, label: &Path) -> Dir {
     match directory.open_dir(name) {
         Ok(child) => child,
-        Err(error) => panic!("cannot open {label}: {error}"),
+        Err(error) => panic!("cannot open {}: {error}", label.display()),
     }
 }
 
-/// Read one file of the repository, or a panic naming `label`.
-fn read_text(root: &Dir, label: &str) -> String {
-    match root.read_to_string(label) {
+/// Read one file of the repository, or a panic naming its path.
+fn read_text(root: &Dir, path: &Path) -> String {
+    match root.read_to_string(path) {
         Ok(text) => text,
-        Err(error) => panic!("cannot read {label}: {error}"),
+        Err(error) => panic!("cannot read {}: {error}", path.display()),
     }
 }
 
 /// Every `*.rs` file under `relative`, as `(relative path, text)` pairs.
-fn rust_files(relative: &str) -> Vec<(String, String)> {
+fn rust_files(relative: &Path) -> Vec<(String, String)> {
     let root = repository();
-    let start = open_directory(&root, OsStr::new(relative), relative);
+    let start = open_directory(&root, relative.as_os_str(), relative);
     let mut found = Vec::new();
-    let mut pending = vec![(start, PathBuf::from(relative))];
+    let mut pending = vec![(start, relative.to_path_buf())];
     while let Some((directory, prefix)) = pending.pop() {
-        let label = prefix.to_string_lossy().into_owned();
-        for entry in entries_of(&directory, &label) {
+        for entry in entries_of(&directory, &prefix) {
             let name = entry.file_name();
             let child = prefix.join(&name);
-            let child_label = child.to_string_lossy().into_owned();
-            if is_directory(&directory, &name, &child_label) {
-                let opened = open_directory(&directory, &name, &child_label);
+            if is_directory(&directory, &name, &child) {
+                let opened = open_directory(&directory, &name, &child);
                 pending.push((opened, child));
-            } else if Path::new(&name).extension() == Some(OsStr::new("rs")) {
-                let text = read_text(&root, &child_label);
-                found.push((child_label, text));
+            } else if child.extension() == Some(OsStr::new("rs")) {
+                let text = read_text(&root, &child);
+                found.push((child.to_string_lossy().into_owned(), text));
             }
         }
     }
@@ -111,15 +106,15 @@ fn rust_files(relative: &str) -> Vec<(String, String)> {
 }
 
 /// The `(path, text)` pairs of `relative`, which is a file or directory of `src`.
-fn src_files(relative: &str) -> Vec<(String, String)> {
+fn src_files(relative: &Path) -> Vec<(String, String)> {
     let root = repository();
     match root.metadata(relative) {
         Ok(metadata) if metadata.is_dir() => rust_files(relative),
-        Ok(_) => match root.read_to_string(relative) {
-            Ok(text) => vec![(relative.to_owned(), text)],
-            Err(error) => panic!("cannot read {relative}: {error}"),
-        },
-        Err(error) => panic!("cannot read {relative}: {error}"),
+        Ok(_) => vec![(
+            relative.to_string_lossy().into_owned(),
+            read_text(&root, relative),
+        )],
+        Err(error) => panic!("cannot read {}: {error}", relative.display()),
     }
 }
 
@@ -138,7 +133,7 @@ fn forbidden_names(text: &str) -> Vec<String> {
 fn neutral_modules_name_no_atom_or_profile_adapter() {
     let mut faults = Vec::new();
     for module in NEUTRAL {
-        for (path, text) in src_files(module) {
+        for (path, text) in src_files(Path::new(module)) {
             for name in forbidden_names(&text) {
                 faults.push(format!("{path} names `{name}`"));
             }
@@ -153,7 +148,7 @@ fn neutral_modules_name_no_atom_or_profile_adapter() {
 #[test]
 fn nothing_under_src_uses_the_unstable_frontend_api() {
     let mut faults = Vec::new();
-    for (path, text) in rust_files("src") {
+    for (path, text) in rust_files(Path::new("src")) {
         for pattern in FORBIDDEN_USE {
             if text.contains(pattern) {
                 faults.push(format!("{path} contains `{pattern}`"));
@@ -169,7 +164,7 @@ fn nothing_under_src_uses_the_unstable_frontend_api() {
 #[test]
 fn the_same_search_finds_the_atoms_under_the_profile_adapter() {
     let mut hits = Vec::new();
-    for (path, text) in src_files("src/frontend/tenant_write") {
+    for (path, text) in src_files(Path::new("src/frontend/tenant_write")) {
         for name in forbidden_names(&text) {
             hits.push(format!("{path}: {name}"));
         }

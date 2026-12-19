@@ -293,26 +293,35 @@ pub fn variant<'a>(
 
 /// Check one object's members against a field table.
 fn check(map: &Map<String, Json>, fields: &'static [Field], ctx: Ctx<'_>) -> Result<(), Fault> {
-    for key in map.keys() {
-        if !fields.iter().any(|field| field.name == key) {
-            return Err(ctx.fault(ReasonCode::AstUnknownKey));
-        }
+    check_keys(map, fields, ctx)?;
+    fields
+        .iter()
+        .try_for_each(|field| check_field(map, *field, ctx))
+}
+
+/// Reject any object member the field table does not declare.
+fn check_keys(
+    map: &Map<String, Json>,
+    fields: &'static [Field],
+    ctx: Ctx<'_>,
+) -> Result<(), Fault> {
+    if map
+        .keys()
+        .all(|key| fields.iter().any(|field| field.name == key))
+    {
+        return Ok(());
     }
-    for field in fields {
-        match map.get(field.name) {
-            Some(value) => {
-                if !field.kind.accepts(value) {
-                    return Err(ctx.fault(ReasonCode::AstType));
-                }
-            }
-            None => {
-                if field.presence == Presence::Required {
-                    return Err(ctx.fault(ReasonCode::AstMissingKey));
-                }
-            }
-        }
+    Err(ctx.fault(ReasonCode::AstUnknownKey))
+}
+
+/// Check one declared field is present when required and has its kind.
+fn check_field(map: &Map<String, Json>, field: Field, ctx: Ctx<'_>) -> Result<(), Fault> {
+    match map.get(field.name) {
+        Some(value) if field.kind.accepts(value) => Ok(()),
+        Some(_) => Err(ctx.fault(ReasonCode::AstType)),
+        None if field.presence == Presence::Required => Err(ctx.fault(ReasonCode::AstMissingKey)),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// Read a JSON object without a field table.

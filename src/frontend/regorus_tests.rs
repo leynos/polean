@@ -60,28 +60,36 @@ fn the_baseline_parses_and_decodes() {
     }
 }
 
-#[test]
-fn a_syntax_refusal_is_parse_syntax_over_the_whole_source() {
-    let source = ingest("package authz\n\nallow if { input.action == }\n");
+/// Require `text` to be refused by the parser with `code` over the whole source.
+fn assert_parse_refusal(text: &str, code: ReasonCode) {
+    let source = ingest(text);
     let Err(rejection) = parse_module(&source) else {
-        panic!("the syntax-error source must be refused");
+        panic!("the source must be refused with {code:?}");
     };
-    assert_eq!(rejection.code(), ReasonCode::ParseSyntax);
-    assert_eq!(rejection.stage(), Stage::Parse);
-    assert_eq!(rejection.disposition(), Disposition::InvalidInput);
+    assert_eq!(rejection.code(), code, "the parse refusal code");
+    assert_eq!(rejection.stage(), Stage::Parse, "the parse stage");
+    assert_eq!(
+        rejection.disposition(),
+        Disposition::InvalidInput,
+        "a parse refusal is invalid input"
+    );
     assert_whole_source(rejection, &source);
 }
 
 #[test]
+fn a_syntax_refusal_is_parse_syntax_over_the_whole_source() {
+    assert_parse_refusal(
+        "package authz\n\nallow if { input.action == }\n",
+        ReasonCode::ParseSyntax,
+    );
+}
+
+#[test]
 fn a_number_refusal_is_parse_number_over_the_whole_source() {
-    let source = ingest("package authz\n\nimport rego.v1\n\nallow if { input.action == 1e400 }\n");
-    let Err(rejection) = parse_module(&source) else {
-        panic!("the overflowing number must be refused");
-    };
-    assert_eq!(rejection.code(), ReasonCode::ParseNumber);
-    assert_eq!(rejection.stage(), Stage::Parse);
-    assert_eq!(rejection.disposition(), Disposition::InvalidInput);
-    assert_whole_source(rejection, &source);
+    assert_parse_refusal(
+        "package authz\n\nimport rego.v1\n\nallow if { input.action == 1e400 }\n",
+        ReasonCode::ParseNumber,
+    );
 }
 
 #[test]
