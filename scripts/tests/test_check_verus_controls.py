@@ -343,6 +343,51 @@ def test_enclosing_function_keeps_a_real_declaration_before_a_diagnostic(
     ) == "target", "the declaration line and its interior resolve to target"
 
 
+def test_enclosing_function_resolves_supported_declaration_forms(
+    tmp_path: Path,
+) -> None:
+    """Broadcast, closed and unsafe declarations resolve to their own name."""
+    source = (
+        "pub proof fn before() {\n"
+        "}\n"
+        "pub broadcast proof fn broadcast_target() {\n"
+        "    let broadcast_value = 1;\n"
+        "}\n"
+        "pub closed spec fn closed_target() {\n"
+        "    let closed_value = 1;\n"
+        "}\n"
+        "pub unsafe fn rust_target() {\n"
+        "    let rust_value = 1;\n"
+        "}\n"
+    )
+    scratch = _staged_with(tmp_path, source)
+    lines = source.splitlines()
+    cases = [
+        ("    let broadcast_value = 1;", "broadcast_target"),
+        ("    let closed_value = 1;", "closed_target"),
+        ("    let rust_value = 1;", "rust_target"),
+    ]
+    for marker, expected in cases:
+        line = lines.index(marker) + 1
+        assert diagnostics_module.enclosing_function(
+            scratch, f"verus/lemmas.rs:{line}:5"
+        ) == expected, f"{marker.strip()} resolves to {expected}"
+
+
+def test_enclosing_function_rejects_an_unknown_declaration_form(
+    tmp_path: Path,
+) -> None:
+    """A declaration form the resolver cannot name fails closed."""
+    source = (
+        "pub default fn specialised() {\n"
+        "    let value = 1;\n"
+        "}\n"
+    )
+    scratch = _staged_with(tmp_path, source)
+    with pytest.raises(diagnostics_module.ControlError, match="specialised"):
+        diagnostics_module.enclosing_function(scratch, "verus/lemmas.rs:2:5")
+
+
 def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
     tmp_path: Path,
 ) -> None:

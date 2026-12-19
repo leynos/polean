@@ -29,11 +29,18 @@ LOCATION = re.compile(r"^\s*-->\s*(\S+)$", re.MULTILINE)
 #: A top-level diagnostic record begins with one of these kinds.
 DIAGNOSTIC = re.compile(r"^(?:error|warning|note|help):")
 
-#: A Rust function declaration, with the optional Verus and visibility markers.
+#: A Rust or Verus function declaration with the supported optional markers.
 DECLARATION = re.compile(
     r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"
-    r"(?:(?:proof|spec|open\s+spec)\s+)?fn\s+(\w+)"
+    r"(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?"
+    r"(?:extern\s+(?:\"[^\"]*\"\s+)?)?"
+    r"(?:broadcast\s+)?(?:(?:open|closed)\s+)?"
+    r"(?:(?:proof|spec|exec)\s+)?fn\s+(\w+)"
 )
+
+#: Any line naming a function declaration, including forms DECLARATION does
+#: not recognise; such a line stops attribution rather than guessing.
+DECLARATION_HINT = re.compile(r"\bfn\s+\w+")
 
 
 def diagnostics(output: str) -> list[str]:
@@ -94,8 +101,10 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
     assertion inside some function, so the nearest preceding ``fn`` declaration
     in that staged file names the obligation that failed. Comments and literal
     contents are blanked before matching so an example declaration in either
-    cannot be mistaken for the enclosing function. The file is read from the
-    scratch copy, which is what Verus checked.
+    cannot be mistaken for the enclosing function. Unsupported declaration
+    forms are rejected with :class:`ControlError` rather than crediting the
+    wrong function. The file is read from the scratch copy, which is what
+    Verus checked.
 
     Parameters
     ----------
@@ -113,9 +122,9 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
     Raises
     ------
     ControlError
-        If the staged file the location names cannot be read, so the I/O
-        failure reaches the caller and ``main`` with its cause rather than
-        being reported as an attribution mismatch.
+        If the staged file cannot be read, or a preceding line names an
+        unsupported declaration form, so the failure reaches ``main`` rather
+        than being reported as an attribution mismatch.
     """
     parts = location.rsplit(":", 2)
     if len(parts) != 3:
@@ -135,6 +144,12 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
         declaration = DECLARATION.match(text)
         if declaration:
             enclosing = declaration.group(1)
+        elif DECLARATION_HINT.search(text):
+            message = (
+                f"unsupported function declaration in {path_text} at line "
+                f"{number}: {text.strip()}"
+            )
+            raise ControlError(message)
         if number >= line_number:
             break
     return enclosing
@@ -168,7 +183,8 @@ def explain_unattributed(
     Raises
     ------
     ControlError
-        If a matching diagnostic names a staged source that cannot be read.
+        If a matching diagnostic names a staged source that cannot be read or
+        contains a declaration form the resolver does not recognise.
     """
     missing = [expected for expected in control.expects if expected not in output]
     if missing:

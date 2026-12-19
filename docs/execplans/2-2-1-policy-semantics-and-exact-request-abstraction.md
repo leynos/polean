@@ -7,9 +7,9 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the D14 scratch-directory repair candidate (see
-Progress). The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as
-a recorded overrun without raising the 40-file limit (D11).
+local gates are green on the D15 review-repair candidate (see Progress). The
+owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
+overrun without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
 
@@ -1194,6 +1194,23 @@ uncompleted obligations visibly unchecked.
     marker, r22b's warmup timed out at its 2400-second bound on a cold nested
     build under compile-admission load, and r22c passed warm in 453.7 s.
     Logs: `/tmp/*-polean-2-2-1-r22*.out` and `/tmp/test-polean-2-2-1-r22c.out`.
+  - [x] (2026-12-19) Repaired formal review `6420979332`'s two inline findings
+    on `docs/developers-guide.md` (D15): `verus_diagnostics.DECLARATION` now
+    recognises visibility, `const`, `async`, `unsafe`, `extern`, `broadcast`,
+    `open`/`closed` and `proof`/`spec`/`exec` forms, and any remaining
+    `fn <name>` line raises `ControlError` instead of attributing the error to
+    a preceding function. The module-ownership detail moved from the developer
+    guide to `docs/repository-layout.md`. The full local gate chain passed on
+    the D15 candidate: `make check-fmt`, `make markdownlint` (0 issues),
+    `make design-check`, `make design-properties`, `make design-boundary`,
+    `make typecheck`, `make lint` (interrogate and Whitaker, 1206 s),
+    `make test-scripts` (244 passed), `make test` (warmup 1 passed in 909.4 s;
+    timed run 525 passed, 52 skipped; doctests passed), `make lean-semantics`
+    (8 passed), `make verus` (89/64/29/106/26 verified, 0 errors, all controls
+    rejected) and `make toolchain-smoke` (30 passed). The r23 `make test`
+    warmup found the restored `target/CACHEDIR.TAG` requirement again; after
+    restoring the marker, r23b passed. Logs:
+    `/tmp/*-polean-2-2-1-r23*.out` and `/tmp/*-polean-2-2-1-r23b*.out`.
 
 ## Surprises & discoveries
 
@@ -1417,6 +1434,26 @@ uncompleted obligations visibly unchecked.
   49/47-file count remains the overrun accepted under D11. Affected trace
   identifiers: REQ-COMPANION, REQ-SCOPE. Date/Author: 2026-12-18,
   implementation agent.
+- **D15 — 2026-12-19, review-repair attribution and layout:** formal review
+  `6420979332` on `1a38893` raised two inline findings on
+  `docs/developers-guide.md`. The resolver's `DECLARATION` pattern did not
+  recognise `broadcast proof fn` and other declaration forms, so an error
+  inside such a function could be credited to the preceding function; it now
+  accepts visibility, `const`, `async`, `unsafe`, `extern`, `broadcast`,
+  `open`/`closed` and `proof`/`spec`/`exec` markers, and a remaining
+  `fn <name>` line raises `ControlError` rather than guessing. New tests cover
+  broadcast, closed and unsafe declarations and the fail-closed path. The
+  module-ownership detail for the Verus control scripts moved from the
+  developer guide to `docs/repository-layout.md`; the developer guide keeps the
+  control-registration workflow and states the supported declaration forms. The
+  first measurement reached 6,012 code lines, over the 6,000 limit; the tests
+  were compacted to bring the tree to 5,995 code lines. Refreshed size
+  measurement against planning base `561ca1d7`:
+  `{'files': 49, 'code': 5995, 'configuration': 8, 'documentation': 346}`;
+  against PR base `8b23af8d`:
+  `{'files': 47, 'code': 5995, 'configuration': 3, 'documentation': 345}`.
+  Affected trace identifiers: REQ-COMPANION, REQ-SCOPE. Date/Author:
+  2026-12-19, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1559,9 +1596,9 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5934, 'configuration': 8, 'documentation': 343}`.
+`{'files': 49, 'code': 5995, 'configuration': 8, 'documentation': 346}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5934, 'configuration': 3, 'documentation': 342}`; the
+`{'files': 47, 'code': 5995, 'configuration': 3, 'documentation': 345}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
@@ -1574,8 +1611,9 @@ the PR base; the 2026-12-16 measurement of
 `{'files': 33, 'code': 3019, 'configuration': 3, 'documentation': 226}` does
 not describe this head. The owner accepted the 49-file (47 against the PR base)
 overrun as a recorded overrun without raising the 40-file limit on 2026-12-18
-(D11); the Unit Architecture repair in D12 and the scratch-directory repair in
-D14 keep the same file count and remain within the line limits.
+(D11); the Unit Architecture repair in D12, the scratch-directory repair in D14
+and the D15 review repair keep the same file count and remain within the line
+limits.
 
 ## Interfaces and dependencies
 
@@ -1642,3 +1680,7 @@ and current scripting conventions. No new dependency is authorized.
 - 2026-12-18: recorded D14, which moves the Verus controls' scratch tree under
   `target/` to satisfy the plan's negative-controls requirement, refreshed the
   size measurement (5,934 code lines) and the developer guide.
+- 2026-12-19: recorded D15, which makes the Verus diagnostic resolver accept
+  broadcast and other standard declaration forms and fail closed on unknown
+  forms, moves module ownership to the repository layout guide, and records the
+  5,995-code-line measurement.

@@ -394,20 +394,18 @@ A new proof entry point needs all of:
    `scripts/verus_control_catalogue.py`, so `make verus-controls` shows the
    proof rejects a mutated body or a weakened specification. Each `Control`
    declares the `obligation` function that must fail and may carry
-   `extra_edits` for a co-bug control. The forbidden-construct scan lives in
-   `scripts/verus_control_scanner.py`, staging, verifier invocation and
-   rejection attribution live in `scripts/verus_control_runner.py`, and
-   `scripts/check_verus_controls.py` is the thin command boundary that wires
-   them together. Each tree's controls run in a disposable copy under `target/`
-   that is removed when the tree finishes; the runner scans the staged copy of
-   each tree before its baseline, so Verus checks the bytes the scanner
-   accepted. A rejection counts only when every expected substring appears in
-   one located `error:` block whose enclosing function is that obligation; the
-   parsing and location lookup live in `scripts/verus_diagnostics.py`, and an
-   unreadable staged source is reported as a read failure rather than a
-   mismatch. The lookup blanks comments and literal contents before matching
-   declarations, and each control is applied to the restored staged baseline
-   rather than the live checkout;
+   `extra_edits` for a co-bug control. Each tree's controls run in a disposable
+   copy under `target/` that is removed when the tree finishes; the staged copy
+   is scanned for forbidden constructs before its baseline, so Verus checks the
+   bytes the scanner accepted. A rejection counts only when every expected
+   substring appears in one located `error:` block whose enclosing function is
+   that obligation; an unreadable staged source is reported as a read failure
+   rather than a mismatch. The lookup blanks comments and literal contents
+   before matching declarations, recognises visibility, `broadcast`,
+   `open`/`closed`, `proof`/`spec`/`exec`, `unsafe`, `const`, `async` and
+   `extern` declaration forms, and fails closed on a declaration form it cannot
+   identify. Each control is applied to the restored staged baseline rather
+   than the live checkout;
 4. the verified paths added to the `pull_request` and `push` path filters in
    `.github/workflows/proofs.yml`, or the job will not run when they change.
 
