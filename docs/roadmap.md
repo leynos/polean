@@ -195,7 +195,7 @@ real violating request? These tasks establish the E0 model obligations rather
 than substituting Python enumeration for a universal proof. See
 technical-design.md §§3, 5–6, and 10, V1–V5.
 
-- [ ] 2.2.1. Implement Lean policy semantics and exact request abstraction.
+- [x] 2.2.1. Implement Lean policy semantics and exact request abstraction.
   - Requires 2.1.1.
   - See technical-design.md §5 and §10, V1–V2.
   - Success: typed requests, all six atoms, conjunction/disjunction semantics,

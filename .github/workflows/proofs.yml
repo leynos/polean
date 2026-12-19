@@ -1,9 +1,9 @@
 name: Proofs
 
 # The Verus proofs under `verus/` (the admission recognizer, the audit
-# settlement, the execution-boundary capture, and the canonical encoding) and
-# the negative controls that show each proof rejects a mutated body or a
-# weakened specification. Proof code that no job runs is a comment, so
+# settlement, the execution-boundary capture, the canonical encoding, and the
+# tenant-write specification companion) and the negative controls that show each
+# proof rejects a mutated body or a weakened specification. Proof code that no job runs is a comment, so
 # this workflow runs it: on a pull request that touches what the proofs verify or
 # how they are run, on every push to `main` that does, and weekly.
 #
@@ -25,6 +25,10 @@ name: Proofs
       - 'tools/verus/**'
       - 'tools/rust-prover-tools/**'
       - 'scripts/check_verus_controls.py'
+      - 'scripts/verus_diagnostics.py'
+      - 'scripts/verus_control_catalogue.py'
+      - 'scripts/verus_control_runner.py'
+      - 'scripts/verus_control_scanner.py'
       - 'rust-toolchain.toml'
       - 'Makefile'
       - '.github/workflows/proofs.yml'
@@ -40,6 +44,10 @@ name: Proofs
       - 'tools/verus/**'
       - 'tools/rust-prover-tools/**'
       - 'scripts/check_verus_controls.py'
+      - 'scripts/verus_diagnostics.py'
+      - 'scripts/verus_control_catalogue.py'
+      - 'scripts/verus_control_runner.py'
+      - 'scripts/verus_control_scanner.py'
       - 'rust-toolchain.toml'
       - 'Makefile'
       - '.github/workflows/proofs.yml'

@@ -49,30 +49,33 @@ formatting and prose gate.
 `make help` lists every target with its one-line description. The contributor
 targets are:
 
-| Target                   | Effect                                                              |
-| ------------------------ | ------------------------------------------------------------------- |
-| `make build`             | Build every Rust target and feature.                                |
-| `make check-fmt`         | Verify Rust formatting and Markdown table layout; changes nothing.  |
-| `make fmt`               | Rewrite Rust formatting and Markdown tables in place.               |
-| `make typecheck`         | Type-check every Rust target with warnings denied.                  |
-| `make interrogate`       | Require a docstring on every Python definition (100 per cent).      |
-| `make lint`              | Check docstrings, build documentation, run Clippy and Whitaker.     |
-| `make lint-whitaker`     | Run the Whitaker Dylint suite through its wrapper, warnings denied. |
-| `make markdownlint`      | Lint Markdown with the repository configuration.                    |
-| `make test`              | Run Rust unit, integration, and documentation tests.                |
-| `make test-warmup`       | Compile the admission guard's copy before a timed suite run.        |
-| `make test-scripts`      | Test the provisioning script with pytest.                           |
-| `make tools`             | Provision the digest-checked OPA and Lean artefacts.                |
-| `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.  |
-| `make boundary-probe`    | Provision, then run the execution-boundary probes on one thread.    |
-| `make install-verus`     | Install the pinned Verus release and Z3 solver locally.             |
-| `make verus`             | Run all four Verus proof entry points and their controls.           |
-| `make design-check`      | Validate schemas, policy fixtures, abstractions, and witnesses.     |
-| `make design-properties` | Search the admitted input domain for model-side counterexamples.    |
-| `make design-boundary`   | Test the harness's orchestration and storage boundaries.            |
-| `make audit`             | Audit Rust dependencies for known vulnerabilities.                  |
-| `make clean`             | Remove Rust and Python build artefacts.                             |
-| `make all`               | Run every local commit gate in sequence.                            |
+| Target                   | Effect                                                                |
+| ------------------------ | --------------------------------------------------------------------- |
+| `make build`             | Build every Rust target and feature.                                  |
+| `make check-fmt`         | Verify Rust formatting and Markdown table layout; changes nothing.    |
+| `make fmt`               | Rewrite Rust formatting and Markdown tables in place.                 |
+| `make typecheck`         | Type-check every Rust target with warnings denied.                    |
+| `make interrogate`       | Require a docstring on every Python definition (100 per cent).        |
+| `make lint`              | Check docstrings, build documentation, run Clippy and Whitaker.       |
+| `make lint-whitaker`     | Run the Whitaker Dylint suite through its wrapper, warnings denied.   |
+| `make markdownlint`      | Lint Markdown with the repository configuration.                      |
+| `make test`              | Run Rust unit, integration, and documentation tests.                  |
+| `make test-warmup`       | Compile the admission guard's copy before a timed suite run.          |
+| `make test-scripts`      | Test the provisioning script with pytest.                             |
+| `make tools`             | Provision the digest-checked OPA and Lean artefacts.                  |
+| `make toolchain-smoke`   | Provision, then run the ignored OPA, Lean, and audit observations.    |
+| `make lean-semantics`    | Provision, then check the pinned Lean semantics and their controls.   |
+| `make boundary-probe`    | Provision, then run the execution-boundary probes on one thread.      |
+| `make install-verus`     | Install the pinned Verus release and Z3 solver locally.               |
+| `make verus`             | Run every Verus proof entry point, its controls, and `--no-cheating`. |
+| `make design-check`      | Validate schemas, policy fixtures, abstractions, and witnesses.       |
+| `make design-properties` | Search the admitted input domain for model-side counterexamples.      |
+| `make design-boundary`   | Test the harness's orchestration and storage boundaries.              |
+| `make audit`             | Audit Rust dependencies for known vulnerabilities.                    |
+| `make clean`             | Remove Rust and Python build artefacts.                               |
+| `make all`               | Run every local commit gate in sequence.                              |
+
+_Table 1: Contributor command targets._
 
 `make lint-whitaker` runs `whitaker --all` over every target and feature. To
 set it up locally, install `whitaker-installer` 0.2.11 or later (for example
@@ -113,13 +116,25 @@ iterating, so a failure is attributable to one gate. Do not run these
 concurrently: the build cache serializes better sequentially, and concurrent
 gate runs interleave their output. `make verus` is a proof check, not part of
 that loop or of `make all`; run it when the recognizer kernel, the settlement
-decision, the capture kernel, the canonical encoder, or any proof's
-specification or lemmas change. It scans every proof tree for forbidden
-constructs, runs all four entry points, and then replays the twenty-seven
-negative controls. CI runs it through `.github/workflows/proofs.yml` on
-GitHub-hosted runners, installing Verus and Z3 only through the shared
+decision, the capture kernel, the canonical encoder, the tenant-write semantics
+companion, or any proof's specification or lemmas change. It scans every proof
+tree for forbidden constructs, runs every entry point, and then replays the
+registered negative controls. CI runs it through `.github/workflows/proofs.yml`
+on GitHub-hosted runners, installing Verus and Z3 only through the shared
 `install-prover-tools` action, on pull requests and pushes that touch the
 proofs and weekly.
+
+`make lean-semantics` depends on `make tools` too. It first counts the
+selection with `cargo test --ignored --list smoke::semantics::` and fails when
+fewer than eight tests are selected, because a filtered `cargo test` that
+matches nothing exits zero and would report success with no work done. It then
+copies the trusted Lean package into a fresh directory under `target/`, builds
+the `Polean` target, and compiles the fixed checks with the pinned `lean`,
+accepting a check only when it exits zero and writes nothing. It is the primary
+evidence for the tenant-write semantics; see
+[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md). A green
+`make verus` does not repair a red `make lean-semantics` and vice versa: the
+two developments are separate specifications.
 
 `make toolchain-smoke` depends on `make tools`, so one command covers
 provisioning. The first run downloads 628 MiB; later runs verify whatever is
@@ -376,12 +391,30 @@ A new proof entry point needs all of:
 1. a file under `verus/` whose `#[path]` reaches the production sources;
 2. the file listed in `VERUS_PROOF_FILES` in the `Makefile`;
 3. a `ProofTree` and at least one `Control` in
-   `scripts/check_verus_controls.py`, so `make verus-controls` shows the proof
-   rejects a mutated body or a weakened specification;
+   `scripts/verus_control_catalogue.py`, so `make verus-controls` shows the
+   proof rejects a mutated body or a weakened specification. Each `Control`
+   declares the `obligation` function that must fail and may carry
+   `extra_edits` for a co-bug control. Each tree's controls run in a disposable
+   copy under `target/` that is removed when the tree finishes; the staged copy
+   is scanned for forbidden constructs before its baseline, so Verus checks the
+   bytes the scanner accepted. A rejection counts only when every expected
+   substring appears in one located `error:` block whose enclosing function is
+   that obligation; an unreadable staged source is reported as a read failure
+   rather than a mismatch. The lookup blanks comments and literal contents
+   before matching declarations, recognizes visibility, `broadcast`,
+   `open`/`closed`, `proof`/`spec`/`exec`, `unsafe`, `const`, `async` and
+   `extern` declaration forms, including a name on the line after `fn`, and
+   fails closed on any other `fn` token it cannot identify. Each control is
+   applied to the restored staged baseline rather than the live checkout;
 4. the verified paths added to the `pull_request` and `push` path filters in
    `.github/workflows/proofs.yml`, or the job will not run when they change.
 
-`make verus` runs the proofs and the controls. It is not part of `make all`.
+`make verus` runs the proofs and the controls, and then the supplementary
+`verus-no-cheating` target, which reruns each proof file with Verus's
+`--no-cheating` flag. That flag makes the verifier itself reject `assume`,
+`admit`, `verifier::external_body` and similar constructs; the source scan
+already forbids them, and the rerun corroborates that at the tool boundary. The
+target is not part of `make all`.
 
 ## Admission spike
 
@@ -412,36 +445,51 @@ fixture pass: the profile is the specification, and the design check and the
 record both depend on it staying fixed.
 
 `make install-verus` installs the Verus release and Z3 solver pinned in
-`tools/verus/`, digest-checked. `make verus` runs four proof entry points:
+`tools/verus/`, digest-checked. `make verus` runs five proof entry points:
 `verus/admission_recognizer.rs`, which compiles the recognizer kernel through
 `#[path]`, `verus/audit_settlement.rs`, which compiles the settlement decision
 through `#[path]`, `verus/boundary_capture.rs`, which compiles the execution
 boundary's stream-capture kernel through `#[path]`, and
 `verus/policy_canonical.rs`, which compiles the canonical IR encoder in
-`src/ir/model/` through `#[path]`. Before running them it scans every proof
+`src/ir/model/` through `#[path]`, and `verus/policy_semantics.rs`, the
+tenant-write specification companion. Before running them it scans every proof
 tree's Rust sources for forbidden constructs, and afterwards it replays the
-twenty-seven negative controls that `scripts/check_verus_controls.py` holds.
-Each control requires a non-zero Verus exit, an error, and the expected output
-substrings, and each substring is searched for independently over the combined
-output. A passing control shows that its edit was detected and that the
-expected failure kind and source path appear somewhere; it does not show that
-the intended obligation rejected the defect. `make verus` is on-demand:
-`make all` needs no solver, network connection, or several gigabytes of disk
-for Verus, while the separate proofs workflow runs the same target in CI. The
-recognizer proof establishes the kernel's byte-level soundness for sources of
-any length; its completeness result is stated only for a canonical-token
-predicate, a sufficient condition rather than a characterization of every
-accepted input. The settlement proof establishes what acceptance means for a
-report settlement is given; it does not establish that the worker told the
-truth. The capture proof establishes that the stream capture keeps at most the
-cap, keeps the stream's first bytes, and trips exactly when the stream is
-longer. The canonical-encoding proof establishes that `src/ir/model/`'s encoder
-returns exactly `render`, that the encoding is injective over every atom
-sequence, and that the document's byte vocabulary is fixed.
+thirty-two negative controls that `scripts/verus_control_catalogue.py` holds and
+`scripts/check_verus_controls.py` wires into the runner. Each control requires
+a non-zero Verus exit and the expected substrings, all appearing within one
+`error:` block that names a source location, and the function enclosing that
+location must be the control's declared `obligation`. Verus runs with
+`--multiple-errors 20`, so one failing obligation cannot mask the next. A
+control with a block lacking a location, a match split across blocks, or a
+failure in another function is rejected. A passing control therefore shows that
+its intended obligation rejected the edit for the expected reason; it still
+does not show that the obligation's statement is the one the specification was
+written to defend, and establishes no refinement between the Verus companion
+and the Lean model. A co-bug control applies two edits together in one run, so
+a defect that each arm would mask alone — both `unlocked` evaluator arms
+flipped, say — is still exercised. `make verus` also runs `verus-no-cheating`,
+which reruns each proof entry point with Verus's `--no-cheating` flag so the
+verifier itself rejects `assume`, `admit`, `verifier::external_body` and
+similar constructs; the source scan already forbids them, and the rerun
+corroborates that at the tool boundary. It is on-demand: `make all` needs no
+solver, network connection, or several gigabytes of disk for Verus, while the
+separate proofs workflow runs the same target in CI. The recognizer proof
+establishes the kernel's byte-level soundness for sources of any length; its
+completeness result is stated only for a canonical-token predicate, a
+sufficient condition rather than a characterization of every accepted input.
+The settlement proof establishes what acceptance means for a report settlement
+is given; it does not establish that the worker told the truth. The capture
+proof establishes that the stream capture keeps at most the cap, keeps the
+stream's first bytes, and trips exactly when the stream is longer. The
+canonical-encoding proof establishes that `src/ir/model/`'s encoder returns
+exactly `render`, that the encoding is injective over every atom sequence, and
+that the document's byte vocabulary is fixed.
 
-None of the four establishes that the AST walk maps Regorus faithfully, that
-the renderer chooses the right tokens, or that Rego means what the model means.
-The canonical-encoding proof in particular concerns canonical IR bytes only: it
+None of these proofs establishes that the AST walk maps Regorus faithfully,
+that the renderer chooses the right tokens, or that Rego means what the model
+means. The tenant-write companion likewise establishes only its own
+specification's obligations and no correspondence with Lean or Rego. The
+canonical-encoding proof in particular concerns canonical IR bytes only: it
 does not establish Rego admission, translation, or runtime agreement. Those
 remain tested or open as the record describes.
 
@@ -495,6 +543,73 @@ scenario; keep its size finite and its paths supplied by the probe. The
 supervisor, kernels, and launcher are written to be promoted by 4.3.1, and the
 probes are its acceptance suite; nothing in them is 1.2.4-specific except the
 test-only names.
+
+## The policy-semantics harness (2.2.1)
+
+`tests/toolchain/semantics/` and `tests/toolchain/smoke/semantics/` are the
+test-only harness for the pinned Lean tenant-write semantics. They observe the
+fixed checks and negative fixtures in `examples/semantics/lean/`; they are not
+a production evaluator, a public command, or a reusable runtime library,
+nothing under `src/` imports them, and nothing is re-exported from `src/`.
+
+The pieces:
+
+- `semantics/mod.rs` is the private boundary. It owns the observation, bounded
+  runner, report, package, controls and staging modules, and shares them
+  between the ordinary unit and property tests and the provisioned real-tool
+  runner without compatibility aliases.
+- `semantics/bounded.rs` runs one child under a deadline with both pipes
+  drained on their own threads, a per-stream cap of 1 MiB, and a process group
+  of the child's own. The deadline is measured through an injectable monotonic
+  clock: `run` supplies the system clock, the real-process tests deliberately
+  measure elapsed wall time with it because they observe process-group and pipe
+  scheduling, and a stepping clock gives deterministic deadline coverage. A
+  child that exceeds the cap or overruns the deadline is stopped by signalling
+  the whole group with `/bin/kill` and a negative pseudo-PID, so neither a
+  grandchild holding a pipe open nor a post-cap process survives the run. The
+  runner waits for both the child's exit and its readers; it is not a general
+  supervisor.
+- `semantics/observation.rs` is the silent-success contract: a check is accepted
+  only when it exited zero and wrote nothing to standard output or standard
+  error. `Rejection` distinguishes a failed exit, non-empty stdout, non-empty
+  stderr and a capped stream that overflowed, and `report.rs` keeps compilation
+  classification apart from the absence-note text in diagnostics while checking
+  both the contract and the required `.olean` artefact. The observation tests
+  include three proptest properties over generated byte vectors. Each runs 256
+  cases from a fixed ChaCha seed, writes shrinking failures to
+  `tests/proptest-regressions/semantics/observation.txt`, and logs the
+  effective case count, algorithm, seed and regression path to standard output
+  before running so an evidence log names the configuration used. The tests for
+  `observation`, `report` and `staging` live in `#[cfg(test)]` modules in those
+  files; `controls_tests.rs` exercises the control matcher against synthetic
+  diagnostics.
+- `semantics/package.rs` copies only the trusted package sources and fixed
+  checks into a fresh directory under `target/polean-semantics/`, never an
+  existing `.lake` tree, builds the explicit `Polean` target, and compiles the
+  fixed checks with the absolute pinned `lean`. `semantics/staging.rs` applies
+  one exact anchored edit to that disposable copy and fails closed when an
+  anchor is absent or ambiguous.
+- `semantics/controls.rs` names the negative controls (`HEAD_DROPPED`,
+  `UNLOCKED_COBUG`, `EMPTY_POLICY_ALLOWS`, `WEAKENED_ROOT`, `ADMITTED_PROOF`,
+  `NATIVE_COMPUTATION`), each of which must make the checks fail for its own
+  declared reason rather than for a timeout, missing tool or unrelated error.
+  Each control declares the `source` its failing diagnostic must locate and
+  every substring that diagnostic must contain; a control is credited only when
+  one error record both carries that location and holds all of them, so a
+  matching message elsewhere or a warning in the right file does not count.
+  `controls_tests.rs` exercises that matcher against synthetic diagnostics.
+- `smoke/semantics/mod.rs` is the real-tool lane selected by
+  `make lean-semantics` and by `make toolchain-smoke`'s `smoke::` filter;
+  `smoke/semantics/bdd.rs` binds `tests/features/policy_semantics.feature`.
+  Each real-tool test builds its own package copy: the behavioural scenarios
+  receive the clean report through an explicit `rstest` fixture rather than a
+  process-global cache, and each negative fixture builds its own disposable
+  copy.
+
+A green harness is evidence about this build of the library, the pinned kernel
+and the fixed fixtures. It is not evidence about Rego, a policy runtime,
+attribute authenticity or a source-to-model correspondence; see
+[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md).
 
 ## The audit corpus (1.2.3)
 
@@ -590,7 +705,7 @@ A Lean pin change moves five things that the audit corpus holds fixed:
   A Lean release that changes those APIs fails the worker build, which is the
   intended signal rather than a reason to pin an older API.
 
-The Verus control anchors in `scripts/check_verus_controls.py` name exact
+The Verus control anchors in `scripts/verus_control_catalogue.py` name exact
 source text in the settlement and recognizer proofs. Moving that code without
 updating the anchor fails `make test-scripts`, so a control cannot become a
 silent no-op.

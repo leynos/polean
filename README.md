@@ -14,16 +14,19 @@ merely because it grants nothing dangerous.
 ## Current reality
 
 This repository contains the start of the trusted frontend — bounded ingestion
-and the closed policy IR — and the revision 0.1 design pack. It does **not**
-yet contain:
+and the closed policy IR — the checked Lean model of the tenant-write semantics
+with its request-abstraction theorem, and the revision 0.1 design pack. It does
+**not** yet contain:
 
 - a Polean command-line implementation;
 - a Regorus frontend;
 - an OPA conformance runner;
-- a Lean development of Polean's semantics, or any checked proof about a
-  policy;
 - verified Rego-to-model translation; or
 - evidence that a production authorization path refines the model.
+
+`make lean-semantics` checks the fixed Lean model theorems and their controls;
+`make verus` runs the separate specification companion. Neither establishes
+source-to-model or runtime correspondence.
 
 The library ingests a policy source and represents a policy as a closed,
 canonically encoded IR, whose encoder is verified where it ships. It does not
@@ -110,9 +113,10 @@ count printed is Hypothesis's budget, not a measured execution count, and the
 string domains are capped, so the search bounds what it reaches.
 
 Neither check parses Rego with OPA or Regorus, and neither invokes Lean. The
-model obligations `abstraction_preserves`, `check_sound`, and `witness_sound`
-remain unproved design targets; a passing property run is sampling, and it does
-not upgrade the explicitly trusted source frontend to a checked translation.
+model theorem `abstraction_preserves` is checked by `make lean-semantics`; the
+model obligations `check_sound` and `witness_sound` remain unproved design
+targets. A passing property run is sampling, and it does not upgrade the
+explicitly trusted source frontend to a checked translation.
 
 The toolchain observations are smoke checks and runtime observations, not
 proofs: Regorus agreeing with OPA on four requests is not conformance evidence.

@@ -21,6 +21,7 @@ use std::{
 use rstest::rstest;
 
 mod audit;
+mod semantics;
 
 use crate::{
     ambient,
@@ -41,7 +42,7 @@ use crate::{
 };
 
 /// One pinned tool, as the pin file records it.
-struct Pin {
+pub(crate) struct Pin {
     /// The digest that names the installed directory.
     sha256: String,
     /// The upstream version, which the binary must report.
@@ -300,7 +301,7 @@ fn opa_decides_baseline_source(
 ///
 /// Returns a diagnostic when the pin file or the installed root is missing, or
 /// when the installed root cannot be inspected.
-fn pinned_lean() -> Result<(PathBuf, Pin), String> {
+pub(crate) fn pinned_lean() -> Result<(PathBuf, Pin), String> {
     let pin = read_pin("lean")?;
     let root = lean_root(&pin.sha256);
     require_executable(&root)?;

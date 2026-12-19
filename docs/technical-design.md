@@ -304,6 +304,45 @@ map; v0 performs no optimizer transformations.
 [policy.schema.json](../contracts/policy.schema.json) defines the serialized
 form.
 
+### Normative atom meanings
+
+The six wire atoms and the five Boolean observations are one contract, shared
+by the Lean library, the Verus companion, and the fixtures. T, W, A, O and L
+name the observations, not additional atoms; `unlocked` is the complement of
+`locked`.
+
+| Wire atom       | Lean constructor | Request meaning                       | Fact meaning |
+| --------------- | ---------------- | ------------------------------------- | ------------ |
+| `same_tenant`   | `sameTenant`     | Subject tenant equals resource tenant | T            |
+| `write_action`  | `writeAction`    | Action equals `"write"`               | W            |
+| `admin_role`    | `adminRole`      | Subject role equals `"admin"`         | A            |
+| `owns_resource` | `ownsResource`   | Subject ID equals resource owner      | O            |
+| `locked`        | `locked`         | Resource locked equals true           | L            |
+| `unlocked`      | `unlocked`       | Resource locked equals false          | Not L        |
+
+_Table 4: Normative wire-atom meanings and the observations they read._
+
+String comparisons use exact Unicode scalar sequences, including empty strings;
+nothing is normalized, trimmed, case-folded or alias-resolved. The mathematical
+request type permits every finite valid string and has no transport cap. The
+seventeen-atom and seventeen-rule examples in the Lean fixtures exist to show
+that the model is not capped at the ingress; they do not authorize those sizes
+at Rust ingress, which stays at sixteen.
+
+### Implemented development check
+
+`lean/Polean/` implements these types and theorems, and
+`examples/semantics/lean/` holds the fixed fixtures and checks.
+`make lean-semantics` builds the `Polean` library in a fresh directory and runs
+the checks with the pinned `lean`, accepting a check only when it exits zero
+and writes nothing. Fixed `#guard_msgs` guard the transitive axioms of every
+library theorem and each witness theorem, and each library theorem also has an
+explicit use at its expected type. `verus/policy_semantics.rs` is a separate
+specification companion, described in
+[ADR 0010](adrs/adr-0010-lean-and-verus-tenant-write-semantics.md); it
+corroborates the contract and neither verifies Lean nor is accepted by it. No
+cross-language correspondence theorem is proved.
+
 Define two evaluators in the Lean package:
 
 - `evalRequest : Policy → Request → Bool` reads the actual typed fields.
@@ -356,9 +395,11 @@ outside its premises.
 
 Use ordinary kernel-reduced computation, for example a small `decide` proof of
 the finite checker result followed by `check_sound`. Do not use
-`native_decide`, unchecked external solver verdicts, or generated axioms. All
-theorem interfaces here are design signatures, not compiled source supplied
-with this draft.
+`native_decide`, unchecked external solver verdicts, or generated axioms. The
+evaluator and abstraction interfaces are compiled in `lean/Polean/` and checked
+by `make lean-semantics`; `allFacts`, `γ`, `check`, `check_sound`,
+`witness_sound` and the claim definitions remain design signatures, not
+compiled source.
 
 ### 5.1 Compositional semantics and independent invariants after E0
 
@@ -579,7 +620,7 @@ design:
 | Conflict, built-in, or parse error          | `{"errors":[{"code":...}]}`                    | 2    |
 | Missing input                               | empty, with the diagnostic on standard error   | 2    |
 
-_Table 4: Output shapes observed from the pinned OPA binary. These are
+_Table 5: Output shapes observed from the pinned OPA binary. These are
 observations supplied to 2.3.2's typed classifier, not the classifier's design._
 
 Without `--strict-builtin-errors`, a built-in error collapses into `{}` with

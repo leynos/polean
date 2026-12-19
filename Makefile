@@ -6,7 +6,7 @@ CARGO ?= cargo
 WHITAKER ?= whitaker
 PYTHON ?= python3
 
-.PHONY: help all build clean test test-warmup typecheck lint interrogate lint-whitaker fmt check-fmt markdownlint design-check design-properties design-boundary audit tools test-scripts toolchain-smoke boundary-probe install-verus verus verus-installed verus-proof verus-controls
+.PHONY: help all build clean test test-warmup typecheck lint interrogate lint-whitaker fmt check-fmt markdownlint design-check design-properties design-boundary audit tools test-scripts toolchain-smoke lean-semantics boundary-probe install-verus verus verus-installed verus-proof verus-controls
 
 SHELL := bash
 
@@ -135,6 +135,17 @@ test-scripts: ## Test the provisioning script with pytest
 toolchain-smoke: tools ## Provision the pinned tools, then run the ignored smoke tests
 	$(CARGO) test --locked --all-features --test toolchain -- --ignored smoke::
 
+lean-semantics: tools ## Check the pinned Lean tenant-write semantics and their controls
+	@set -euo pipefail; \
+	  count="$$($(CARGO) test --locked --all-features --test toolchain -- \
+	    --ignored --list smoke::semantics:: | grep -c ': test$$' || true)"; \
+	  if [ "$$count" -lt 8 ]; then \
+	    echo "lean-semantics selected $$count tests, expected at least 8; a zero-work selection is a harness failure" >&2; \
+	    exit 1; \
+	  fi; \
+	  echo "lean-semantics: $$count tests selected"
+	$(CARGO) test --locked --all-features --test toolchain -- --ignored --test-threads=1 smoke::semantics::
+
 # The probes start hostile children and create one scope each, so they run on a
 # single test thread: the host is shared with other work and the unit names and
 # cgroups are per-run state.
@@ -150,7 +161,7 @@ $(error PROVER_TOOLS_REF missing or malformed; expected "ref: <40-hex>" in $(PRO
 endif
 override PROVER_TOOLS_SOURCE := git+https://github.com/leynos/rust-prover-tools.git@$(PROVER_TOOLS_REF)
 override PROVER_TOOLS := uv tool run --from "$(PROVER_TOOLS_SOURCE)" prover-tools
-VERUS_PROOF_FILES ?= verus/admission_recognizer.rs verus/audit_settlement.rs verus/boundary_capture.rs verus/policy_canonical.rs
+VERUS_PROOF_FILES ?= verus/admission_recognizer.rs verus/audit_settlement.rs verus/boundary_capture.rs verus/policy_canonical.rs verus/policy_semantics.rs
 VERUS_FLAGS ?=
 VERUS_Z3_PATH := $(CURDIR)/.verus/z3/z3
 override VERUS_VERSION := $(shell awk 'NR == 1 && /^[0-9A-Za-z.]+$$/ { print; exit }' tools/verus/VERSION 2>/dev/null)
@@ -167,7 +178,7 @@ install-verus: ## Install the pinned Verus release and its pinned Z3 solver
 	$(PROVER_TOOLS) verus install --repo-root . --install-dir "$(VERUS_INSTALL_DIR)"
 	$(PROVER_TOOLS) z3 install --repo-root . --install-dir .verus/z3 --cache-dir .verus/z3-archive
 
-verus: verus-proof verus-controls ## Run the Verus proof and its negative controls
+verus: verus-proof verus-controls verus-no-cheating ## Run the Verus proof, its controls, and a no-cheating run
 
 verus-installed:
 	@test -x "$(VERUS_BIN)" || { \
@@ -188,6 +199,18 @@ verus-proof: verus-installed ## Run every Verus proof entry point
 verus-controls: verus-installed ## Show each proof rejects mutated bodies and weakened specs
 	$(PYTHON) scripts/check_verus_controls.py \
 		--verus "$(VERUS_BIN)" --z3 "$(VERUS_Z3_PATH)"
+
+# A supplementary run with Verus's `--no-cheating` flag, which rejects `assume`,
+# `admit`, `verifier::external_body` and the like at the verifier itself. The
+# source scan in `verus-controls` already forbids those constructs; this run
+# corroborates that at the tool boundary, and the pinned Verus supports the flag.
+verus-no-cheating: verus-installed ## Re-run every proof with Verus's --no-cheating
+	@set -e; for proof in $(VERUS_PROOF_FILES); do \
+		echo "== $$proof (no-cheating)"; \
+		VERUS_Z3_PATH="$(VERUS_Z3_PATH)" $(PROVER_TOOLS) verus run --repo-root . \
+			--verus-bin "$(VERUS_BIN)" --no-install-missing \
+			--proof-file "$$proof" --extra-arg=--no-cheating; \
+	done
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
