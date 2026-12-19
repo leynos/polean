@@ -368,7 +368,38 @@ another. The basis for these figures is in `Context and orientation`, under
   `make test` attempt reached the warm-up guard's 2,400s bound behind a
   saturated compile-admission queue; the re-run passed, and the cause was
   queueing, not a test defect.
-- [ ] `EP-M4` profile walk, renderer, and `admit`; spike decision path retired.
+- [x] (2026-12-19) `EP-M4` complete in `8b2ed4e`:
+      `polean::frontend::tenant_write`
+  holds the token constants, operand-shape table, profile walk, total canonical
+  renderer, and the `admit`/crate-private `admit_with` pipeline; `Admitted`
+  exposes only the policy at this milestone. The spike's
+  `tests/admission/admission/`, `admission_feasibility.feature`, and recognizer
+  renderer are deleted, and the corpus, mutation, property, observation, and
+  BDD harnesses call production admission; five reversed-operand fixtures are
+  added. Measured against `325ec22` (identical to `592a321` for the counted
+  paths): code net 1,523 (limit 1,700), churn 5,711, configuration net 0 (limit
+  150), documentation net 0, 48 non-ExecPlan files (limit 140), 5 new
+  `examples/` fixtures (limit 20). Overall from `561ca1d`: code net 2,984
+  (limit 6,500), churn 9,366, configuration net 59, documentation net 176, 96
+  files, 7 new fixtures. Conformance: no atom added; IR unchanged; `Admitted`
+  has one constructor; no public seam; the corpus has 114 entries (21 admitted,
+  93 rejected), not the 111 forecast (109 after EP-M2 plus five reversed
+  fixtures). The observation snapshot was updated for 114 entries and
+  whole-source spans on absent constructs; the mutation snapshot records 100
+  parsed fixtures and 81,401 mutants; both diffs were reviewed. Red/green:
+  `atoms_tests::exactly_six_pairs_map` and the contract tests failed to compile
+  (`E0432`), then passed (5 table tests); the pipeline stub faults failed 8 of
+  11 targeted tests, then the pipeline and walk tests passed (34); the BDD
+  feature scenarios passed (22); the non-compile-fail admission suite passed
+  (60). Seeded faults were observed and reverted: reversed operand order and
+  bracket-reference kind (`exactly_six_pairs_map`), and a token-table
+  write/read swap (`token_table_matches_the_contract_atom_text` and
+  `the_two_atom_tables_agree`). Gates green on `8b2ed4e`: `make check-fmt` (3s),
+  `make typecheck` (30s), `make lint` (71s; interrogate 100%, after Clippy and
+  Whitaker repairs including `mod.rs` module layout), `make test` (1,137s;
+  warm-up 1/1, 555 passed, 44 skipped, doctests green), `make markdownlint` (43
+  files, 0 issues), `make design-check`, `make design-properties` (8
+  properties), and `make design-boundary` (11 tests).
 - [ ] `EP-M5` source map, span proofs, and expected spans.
 - [ ] `EP-M6` documentation and delivery closure.
 
@@ -417,6 +448,29 @@ another. The basis for these figures is in `Context and orientation`, under
   `make typecheck` with warnings denied, and left the spike calling a walk
   whose result type had changed. Evidence: delivery and architecture reviews,
   2026-12-09. Impact: milestones reordered in revision 2; see `Revision note`.
+- Observation: Regorus's string-token span excludes the quotation marks, so
+  the frontend span of a comparison whose first operand is a string starts one
+  byte after the opening quote and one whose second operand is a string ends
+  before the closing quote. Evidence: the BDD reversed-operand cases for
+  `"admin" == input.subject.role` and `"write" == input.action` failed until
+  `tests/admission/bdd/then.rs` used the quote-aware `frontend_comparison_span`
+  helper. Impact: the feature step asserts the frontend's actual span
+  convention, not the raw comparison width.
+- Observation: the corpus manifest has 114 entries (21 admitted, 93 rejected),
+  not the 111 the milestone note forecast: EP-M2's three added fixtures were
+  not in the plan's 106-entry baseline, so 109 + 5 = 114. Evidence:
+  `examples/admission/manifest.json`;
+  `tests/admission/snapshots/admission__observations__corpus.snap`. Impact: the
+  observation snapshot (114 entries) and mutation snapshot (100 parsed
+  fixtures, 81,401 mutants) were reviewed and accepted; later plan prose should
+  use the actual count.
+- Observation: `make test`'s compile-fail guard requires Cargo's canonical
+  `CACHEDIR.TAG` in the untracked `target/` root; a `target/` created by
+  `make lint` before the guard runs lacks it. Evidence:
+  `tests/admission/compile_fail/tests.rs:129` failed with
+  `cannot find the build's target directory` until `target/CACHEDIR.TAG` was
+  restored. Impact: environment-only repair, no tracked change; `make test`
+  then passed.
 
 ## Decision log
 
@@ -614,6 +668,14 @@ another. The basis for these figures is in `Context and orientation`, under
   profile-admitted fixture can be refused as v0; the fixture still pins the
   engine configuration to Rego v1. Date/Author: 2026-12-18, implementation
   agent.
+- D20. Decision: the trace block names `EP-M4`'s actual evidence:
+  `pipeline_tests::frontend_faults_map_to_their_stage_and_code`,
+  `pipeline_tests::decoder_faults_reject_at_the_decode_stage`, and
+  `pipeline_tests::walk::a_lying_frontend_is_refused`, replacing the
+  placeholder names `every_stage_fault_rejects` and
+  `unknown_node_is_a_tool_error` that never matched a test. Rationale: the
+  trace must point at executable evidence; the planned coverage is unchanged.
+  Date/Author: 2026-12-19, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -890,11 +952,15 @@ Gaps between the tree and those requirements:
 Trace, from requirement through milestone to evidence:
 
 ```plaintext
-N1, SC6 -> TD-6.1 -> REQ-conjunction -> EP-M4 -> pipeline_tests::every_stage_fault_rejects; lying_frontend_is_refused
+N1, SC6 -> TD-6.1 -> REQ-conjunction -> EP-M4 ->
+  pipeline_tests::{frontend_faults_map_to_their_stage_and_code,
+  decoder_faults_reject_at_the_decode_stage};
+  pipeline_tests::walk::a_lying_frontend_is_refused
 TD-4.1  -> REQ-identity  -> EP-M4 -> atoms_tests::exactly_six_pairs_map; feature "Each comparison maps to its atom"
 TD-4.1  -> REQ-reverse   -> EP-M4 -> corpus atom/reversed-*.rego; feature "Reversed operands are unsupported"
 TD-4.1  -> REQ-metadata  -> EP-M3, EP-M5 -> feature "metadata annotation"; L-admitted-bytes
-TD-6.1  -> REQ-unknown   -> EP-M2 -> ast_mutations sweep with spans; pipeline_tests::unknown_node_is_a_tool_error
+TD-6.1  -> REQ-unknown   -> EP-M2, EP-M4 -> ast_mutations sweep with spans;
+  pipeline_tests::decoder_faults_reject_at_the_decode_stage
 TD-6.1  -> REQ-span      -> EP-M1, EP-M2, EP-M5 -> manifest needles for all rejected entries; INV-total
 TD-6.1  -> REQ-sidecar   -> EP-M5 -> properties trivia_changes_the_map_not_the_policy; L-span-*
 ADR0005 -> REQ-closed    -> EP-M1 -> snapshot reason_code_table
