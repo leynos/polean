@@ -3,8 +3,8 @@
 //! The manifest is a machine-readable contract, so it is parsed strictly: an
 //! unknown key, a missing key, an unknown stage, an unknown reason code, or an
 //! unknown `covers` name is an error rather than something ignored. That is the
-//! same fail-closed posture the admission spike is testing for, applied to the
-//! spike's own inputs.
+//! same fail-closed posture admission enforces, applied to the corpus's own
+//! inputs.
 
 use polean::frontend::diagnostic::{ReasonCode, Stage};
 use serde_json::{Map, Value as Json};
@@ -29,10 +29,10 @@ pub enum Expected {
         ir: String,
         /// The IR file's rule list, read once by the corpus loader.
         ///
-        /// Parsing happens at the manifest boundary rather than inside
-        /// [`super::super::admission::compare`], so that a comparison is a
-        /// pure function of its arguments and an unreadable fixture is
-        /// reported as a fixture fault rather than a mismatch.
+        /// Parsing happens at the manifest boundary rather than inside the
+        /// comparison, so that a comparison is a pure function of its
+        /// arguments and an unreadable fixture is reported as a fixture fault
+        /// rather than a mismatch.
         rules: Vec<Vec<String>>,
     },
     /// The fixture is rejected at the named stage with the named reason code.

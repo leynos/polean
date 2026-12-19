@@ -5,7 +5,12 @@
 {"path": "examples/admission/atom/locked.rego", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/atom/locked.json"}}
 {"path": "examples/admission/atom/other-literal.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/atom/owns-resource.rego", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/atom/owns-resource.json"}}
+{"path": "examples/admission/atom/reversed-admin-role.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
+{"path": "examples/admission/atom/reversed-locked.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/atom/reversed-operands.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
+{"path": "examples/admission/atom/reversed-owns-resource.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
+{"path": "examples/admission/atom/reversed-unlocked.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
+{"path": "examples/admission/atom/reversed-write-action.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/atom/same-tenant.rego", "covers": [], "expected": {"outcome": "admitted", "ir": "examples/admission/atom/same-tenant.json"}}
 {"path": "examples/admission/atom/swapped-locked.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}
 {"path": "examples/admission/atom/unknown-attribute.rego", "covers": [], "expected": {"outcome": "rejected", "stage": "profile", "code": "atom.unknown"}}

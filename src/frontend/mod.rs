@@ -10,6 +10,8 @@
 //! - [`ast`] holds the closed Polean tree for the pinned frontend's AST JSON and its decoder;
 //! - [`recognizer`] holds the verified canonical-token kernel, its independent witness, and the
 //!   refusal classifier;
+//! - [`tenant_write`] holds the frozen `polean.tenant-write.v0` profile walk, the canonical
+//!   renderer, and `tenant_write::admit`;
 //! - `regorus` is the private seam that turns a policy source into that AST JSON with the pinned
 //!   frontend.
 //!
@@ -24,6 +26,7 @@ pub mod diagnostic;
 pub mod recognizer;
 mod regorus;
 pub mod span;
+pub mod tenant_write;
 
 #[cfg(test)]
 mod diagnostic_tests;

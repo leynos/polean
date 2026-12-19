@@ -3,7 +3,14 @@
 
 use std::{cell::RefCell, collections::BTreeMap};
 
-use polean::frontend::recognizer::confirm;
+use polean::{
+    frontend::{
+        diagnostic::{ReasonCode, Stage},
+        recognizer::{confirm, recognize},
+        tenant_write::canonical_tokens,
+    },
+    ir::{Atom, Policy, Rule},
+};
 use proptest::{
     collection::vec as strategy_vec,
     prop_assert_eq,
@@ -22,10 +29,9 @@ use rstest::rstest;
 
 use super::case::{self, Case, Gap};
 use crate::{
-    admission::{self, Decision},
-    corpus::{Profile, ReasonCode, Stage},
+    corpus::Profile,
     recognizer,
-    support::profile,
+    support::{Outcome, decide, policy, policy_rules, profile},
 };
 
 /// How many generated cases the property checks.
@@ -88,49 +94,43 @@ fn every_generated_canonical_source_is_admitted() {
 /// to satisfy the witness and the lexer cross-check.
 fn check_case(profile: &Profile, generated: &Case) -> TestCaseResult {
     let source = case::source(profile, generated);
-    let classification = admission::classify(profile, &source);
-    match &classification.decision {
-        Some(Decision::Admitted(actual)) => prop_assert_eq!(
-            actual,
-            &generated.ir,
-            "the generated source must be admitted as its own rule list"
-        ),
-        Some(Decision::Rejected(rejection)) => {
+    let admitted = match decide(&source) {
+        Ok(Outcome::Admitted(admitted)) => admitted,
+        Ok(Outcome::Rejected(rejection)) => {
             return Err(TestCaseError::fail(format!(
-                "the generated source was rejected: {}",
-                rejection.describe()
+                "the generated source was rejected: {rejection}"
             )));
         }
-        None => {
-            return Err(TestCaseError::fail(
-                "the generated source never reached admission",
-            ));
-        }
-    }
-    let tokens = match recognizer::canonical_tokens(profile, &generated.ir) {
-        Ok(tokens) => tokens,
-        Err(error) => {
+        Ok(Outcome::NotIngested(rejection)) => {
             return Err(TestCaseError::fail(format!(
-                "the rule list must render: {error}"
+                "the generated source was refused by ingestion: {rejection}"
+            )));
+        }
+        Err(error) => return Err(TestCaseError::fail(error)),
+    };
+    let actual = policy_rules(admitted.policy());
+    prop_assert_eq!(
+        &actual,
+        &generated.ir,
+        "the generated source must be admitted as its own rule list"
+    );
+    let tokens = canonical_tokens(admitted.policy());
+    let bytes = tokens.bytes();
+    let flags = tokens.needs_newline();
+    let offsets = match recognize(source.as_bytes(), &bytes, flags) {
+        Ok(offsets) => offsets,
+        Err(at) => {
+            return Err(TestCaseError::fail(format!(
+                "an admitted source must be recognised, stopped at byte {at}"
             )));
         }
     };
-    let Some(Ok(offsets)) = &classification.recognizer else {
-        return Err(TestCaseError::fail(
-            "an admitted source must carry a recognizer witness",
-        ));
-    };
-    if let Err(detail) = confirm(
-        source.as_bytes(),
-        &tokens.bytes(),
-        &tokens.needs_newline,
-        offsets,
-    ) {
+    if let Err(fault) = confirm(source.as_bytes(), &bytes, flags, &offsets) {
         return Err(TestCaseError::fail(format!(
-            "the witness refused a generated admission: {detail}"
+            "the witness refused a generated admission: {fault}"
         )));
     }
-    if let Err(detail) = recognizer::cross_check(&source, &tokens.text) {
+    if let Err(detail) = recognizer::cross_check(&source, &bytes) {
         return Err(TestCaseError::fail(format!(
             "the pinned lexer disagrees with a generated source: {detail}"
         )));
@@ -138,10 +138,36 @@ fn check_case(profile: &Profile, generated: &Case) -> TestCaseResult {
     Ok(())
 }
 
+/// A policy that differs from `policy` in its first atom.
+fn swap_first_atom(policy: &Policy) -> Policy {
+    let mut rules: Vec<Vec<Atom>> = policy
+        .rules()
+        .iter()
+        .map(|rule| rule.atoms().to_vec())
+        .collect();
+    if rules.is_empty() {
+        rules.push(vec![Atom::SameTenant]);
+    } else {
+        let first_atom = rules
+            .first_mut()
+            .and_then(|rule| rule.first_mut())
+            .expect("a generated rule holds an atom");
+        let replacement = Atom::ALL
+            .into_iter()
+            .find(|atom| *atom != *first_atom)
+            .expect("the profile has six atoms");
+        *first_atom = replacement;
+    }
+    let built = rules
+        .into_iter()
+        .map(|atoms| Rule::new(atoms).expect("the generated rule stays within bounds"))
+        .collect();
+    Policy::new(built).expect("the generated policy stays within bounds")
+}
+
 #[test]
 fn a_swapped_renderer_is_refused_for_every_generated_source() {
     let profile = profile();
-    let faulty = profile.with_swapped_lock_atoms();
     let strategy = case::strategy(&profile);
     let outcome = runner(
         CASES,
@@ -149,20 +175,16 @@ fn a_swapped_renderer_is_refused_for_every_generated_source() {
     )
     .run(&strategy, |generated| {
         let source = case::source(&profile, &generated);
-        let names_lock = generated
-            .ir
-            .iter()
-            .flatten()
-            .any(|atom| matches!(atom.as_str(), "locked" | "unlocked"));
-        match (names_lock, admission::classify(&faulty, &source).decision) {
-            (true, Some(Decision::Rejected(_))) | (false, Some(Decision::Admitted(_))) => Ok(()),
-            (true, other) => Err(TestCaseError::fail(format!(
-                "a swapped renderer must refuse a source naming a lock atom, got {other:?}"
-            ))),
-            (false, other) => Err(TestCaseError::fail(format!(
-                "a swapped renderer must still admit a source naming no lock atom, got {other:?}"
-            ))),
-        }
+        let admitted = policy(&generated.ir);
+        let alternative = swap_first_atom(&admitted);
+        let tokens = canonical_tokens(&alternative);
+        let bytes = tokens.bytes();
+        recognize(source.as_bytes(), &bytes, tokens.needs_newline()).map_or(Ok(()), |offsets| {
+            Err(TestCaseError::fail(format!(
+                "a renderer naming a different policy must refuse the source; matched at \
+                 {offsets:?}"
+            )))
+        })
     });
     if let Err(error) = outcome {
         panic!("the seeded renderer fault was not caught: {error}");
@@ -191,22 +213,29 @@ fn inserting_text_into_a_comment_does_not_change_the_outcome() {
             &format!(" # inserted{inserted_text}\n"),
             1,
         );
-        match &admission::classify(&profile, &edited).decision {
-            Some(Decision::Admitted(actual)) => prop_assert_eq!(
-                actual,
-                &generated.ir,
-                "inserting `{}` into a comment must not change the rule list",
-                inserted_text
-            ),
-            Some(Decision::Rejected(rejection)) => {
+        match decide(&edited) {
+            Ok(Outcome::Admitted(admitted)) => {
+                let actual = policy_rules(admitted.policy());
+                prop_assert_eq!(
+                    &actual,
+                    &generated.ir,
+                    "inserting `{}` into a comment must not change the rule list",
+                    inserted_text
+                );
+            }
+            Ok(Outcome::Rejected(rejection)) => {
                 return Err(TestCaseError::fail(format!(
-                    "inserting `{inserted_text}` into a comment rejected the source: {}",
-                    rejection.describe()
+                    "inserting `{inserted_text}` into a comment rejected the source: {rejection}"
                 )));
             }
-            None => {
+            Ok(Outcome::NotIngested(rejection)) => {
                 return Err(TestCaseError::fail(format!(
-                    "inserting `{inserted_text}` into a comment never reached admission"
+                    "inserting `{inserted_text}` into a comment was not ingested: {rejection}"
+                )));
+            }
+            Err(error) => {
+                return Err(TestCaseError::fail(format!(
+                    "inserting `{inserted_text}` into a comment failed: {error}"
                 )));
             }
         }
@@ -231,18 +260,29 @@ fn pinned_boundary_shapes(
     let profile = profile();
     let generated = Case::rectangular(&profile, rules, atoms);
     let source = case::source(&profile, &generated);
-    match (expected, admission::classify(&profile, &source).decision) {
-        (None, Some(Decision::Admitted(actual))) => {
+    match decide(&source) {
+        Ok(Outcome::Admitted(admitted)) => {
+            assert!(
+                expected.is_none(),
+                "{what}: the source was admitted although a rejection was expected"
+            );
+            let actual = policy_rules(admitted.policy());
             assert_eq!(actual, generated.ir, "{what} must be admitted unchanged");
         }
-        (Some(code), Some(Decision::Rejected(rejection))) => {
+        Ok(Outcome::Rejected(rejection)) => {
+            let Some(code) = expected else {
+                panic!("{what}: unexpected rejection {rejection}");
+            };
             assert_eq!(
-                rejection.stage,
+                rejection.stage(),
                 Stage::Profile,
                 "{what} must be rejected by the profile"
             );
-            assert_eq!(rejection.code, code, "{what} must report {code:?}");
+            assert_eq!(rejection.code(), code, "{what} must report {code:?}");
         }
-        (_, other) => panic!("{what}: unexpected decision {other:?}"),
+        Ok(Outcome::NotIngested(rejection)) => {
+            panic!("{what}: unexpected ingestion refusal {rejection}");
+        }
+        Err(error) => panic!("{what}: {error}"),
     }
 }

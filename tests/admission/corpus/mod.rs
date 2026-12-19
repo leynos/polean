@@ -39,7 +39,7 @@ const PROFILE: &str = include_str!("../../../contracts/profile.json");
 /// Parse the committed manifest and load every admitted entry's IR rules.
 ///
 /// The IR read happens here, at the boundary that already owns corpus I/O, so
-/// [`crate::admission::compare`] stays a pure comparison: a missing or
+/// the comparison in `crate::support` stays a pure comparison: a missing or
 /// malformed IR file surfaces as a fixture fault from this loader rather than
 /// as a comparison mismatch during a test.
 ///
@@ -160,7 +160,7 @@ pub fn ir_rules(relative: &str) -> Result<Vec<Vec<String>>, String> {
         .collect()
 }
 
-/// The profile the admission spike enforces.
+/// The profile contract the harness reads.
 ///
 /// # Errors
 ///
