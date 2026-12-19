@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -476,3 +477,36 @@ def test_rejects_a_location_inside_a_neighbouring_function(
     assert chosen["function"] in result.stderr, (
         "the diagnostic names the function whose interior rejected the edit"
     )
+
+
+def test_refuses_a_staged_forbidden_construct(
+    fake_tools: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A forbidden construct in a staged tree exits 1 and names the finding."""
+    root = tmp_path / "root"
+    shutil.copytree(ROOT / "verus", root / "verus")
+    kernel = Path("tests/admission/recognizer/kernel")
+    shutil.copytree(ROOT / kernel, root / kernel)
+    (root / "tools" / "verus").mkdir(parents=True)
+    shutil.copy2(
+        ROOT / "tools" / "verus" / "VERSION", root / "tools" / "verus" / "VERSION"
+    )
+    entry = root / "verus" / "admission_recognizer.rs"
+    entry.write_text(
+        entry.read_text(encoding="utf-8") + "\nfn leak() { assume(false); }\n",
+        encoding="utf-8",
+    )
+    status = cli.main(
+        [
+            "--root",
+            str(root),
+            "--verus",
+            str(fake_tools / "verus"),
+            "--z3",
+            str(z3_binary(fake_tools)),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert status == 1, "the command must refuse a forbidden construct"
+    assert "forbidden construct: verus/admission_recognizer.rs:" in captured.err
+    assert "assume or admit" in captured.err

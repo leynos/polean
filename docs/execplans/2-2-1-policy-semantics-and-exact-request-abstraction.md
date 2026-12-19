@@ -7,8 +7,8 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the D16 assessment-repair candidate (see Progress).
-The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
+local gates are green on the D17 review-repair candidate (see Progress). The
+owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
 overrun without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
@@ -1196,7 +1196,7 @@ uncompleted obligations visibly unchecked.
     Logs: `/tmp/*-polean-2-2-1-r22*.out` and `/tmp/test-polean-2-2-1-r22c.out`.
   - [x] (2026-12-19) Repaired formal review `6420979332`'s two inline findings
     on `docs/developers-guide.md` (D15): `verus_diagnostics.DECLARATION` now
-    recognises visibility, `const`, `async`, `unsafe`, `extern`, `broadcast`,
+    recognizes visibility, `const`, `async`, `unsafe`, `extern`, `broadcast`,
     `open`/`closed` and `proof`/`spec`/`exec` forms, and any remaining
     `fn <name>` line raises `ControlError` instead of attributing the error to
     a preceding function. The module-ownership detail moved from the developer
@@ -1212,7 +1212,7 @@ uncompleted obligations visibly unchecked.
     restoring the marker, r23b passed. Logs:
     `/tmp/*-polean-2-2-1-r23*.out` and `/tmp/*-polean-2-2-1-r23b*.out`.
   - [x] (2026-12-19) Repaired assessment `ep-completeness-r24-c7fe663`'s
-    split-declaration attribution defect (D16): `TOKEN` recognises a
+    split-declaration attribution defect (D16): `TOKEN` recognizes a
     declaration whose name follows `fn` on a later line, and any remaining
     `fn` token (excluding `fn(...)` pointer types) raises `ControlError`.
     `test_require_rejection_rejects_a_split_declaration` checks that a
@@ -1226,6 +1226,23 @@ uncompleted obligations visibly unchecked.
     lean-semantics` (8 passed), `make verus` (89/64/29/106/26 verified, 0
     errors, 32 controls rejected) and `make toolchain-smoke` (30 passed).
     Logs: `/tmp/*-polean-2-2-1-r25*.out` and `/tmp/*-polean-2-2-1-r25b*.out`.
+  - [x] (2026-12-19) Repaired formal review `6421866400` on `79b6388` (D17):
+    corrected the Oxford -ize spelling in the developer guide and ExecPlan
+    entries, added parameterized scanner tests covering the
+    `assume_specification`, `assume_new`, `exec_allows_no_decreases_clause` and
+    `axiom fn` patterns with quiet negative identifiers, and added a CLI test
+    staging a forbidden construct so `main()` returns 1 with
+    `forbidden construct:` on stderr. Compacted the registration tests with a
+    `scan_text` helper to keep net code at 5,975 lines. The full local gate
+    chain passed on the D17 candidate: `make check-fmt` (42 files unchanged),
+    `make markdownlint` (43 files, 0 issues), `make design-check`,
+    `make design-properties`, `make design-boundary`, `make typecheck`
+    (645 s), `make lint` (1106 s), `make test` (warmup 1 passed in 263.9 s;
+    timed run 525 passed, 52 skipped; doctests passed), `make test-scripts`
+    (250 passed), `make lean-semantics` (8 passed), `make verus`
+    (89/64/29/106/26 verified, 0 errors, 32 controls rejected) and
+    `make toolchain-smoke` (30 passed). Logs:
+    `/tmp/*-polean-2-2-1-r27*.out`.
 
 ## Surprises & discoveries
 
@@ -1452,7 +1469,7 @@ uncompleted obligations visibly unchecked.
 - **D15 — 2026-12-19, review-repair attribution and layout:** formal review
   `6420979332` on `1a38893` raised two inline findings on
   `docs/developers-guide.md`. The resolver's `DECLARATION` pattern did not
-  recognise `broadcast proof fn` and other declaration forms, so an error
+  recognize `broadcast proof fn` and other declaration forms, so an error
   inside such a function could be credited to the preceding function; it now
   accepts visibility, `const`, `async`, `unsafe`, `extern`, `broadcast`,
   `open`/`closed` and `proof`/`spec`/`exec` markers, and a remaining
@@ -1474,7 +1491,7 @@ uncompleted obligations visibly unchecked.
   matched declarations line by line, so a declaration split after `fn` (for
   example `pub proof fn` with the name on the next line) was skipped and a
   diagnostic inside it could be credited to the preceding function. `TOKEN` now
-  recognises the supported declaration markers with the name on a later line,
+  recognizes the supported declaration markers with the name on a later line,
   and fails closed with `ControlError` on any other `fn` token (excluding
   `fn(...)` pointer types). A `require_rejection` regression test checks the
   split declaration is not attributed to the preceding obligation, and the
@@ -1484,6 +1501,22 @@ uncompleted obligations visibly unchecked.
   against planning base `561ca1d7` and `47 / 5,995 / 3 / 345` against PR base
   `8b23af8d`. Affected trace identifiers: REQ-COMPANION, REQ-SCOPE.
   Date/Author: 2026-12-19, implementation agent.
+- **D17 — 2026-12-19, review spelling and scanner pattern tests:** formal
+  review `6421866400` on `79b6388` raised two Oxford -ize spelling findings on
+  `docs/developers-guide.md:404` and five ExecPlan entries, and a failed
+  pre-merge Testing (Overall) check because four `FORBIDDEN_CONSTRUCTS`
+  patterns had no direct tests. The spelling is corrected to
+  `recognizes`/`recognize`. `test_verus_proof_registration.py` now parameterizes
+  `assume_specification`, `assume_new`, `exec_allows_no_decreases_clause` and
+  `axiom fn`, asserting the exact finding label from `scan_tree` and quiet
+  negative identifiers; each positive was confirmed to produce no finding when
+  its pattern is removed. `test_check_verus_controls_cli.py` stages a forbidden
+  `assume(false)` and calls `main()`, asserting exit 1 and
+  `forbidden construct:` on stderr. A `scan_text` helper compacts the
+  registration tests to keep net code at 5,975 lines, with configuration 8 and
+  documentation 346 against planning base `561ca1d7` (47 / 5,975 / 3 / 345
+  against PR base `8b23af8d`). Affected trace identifiers: REQ-COMPANION,
+  REQ-SCOPE. Date/Author: 2026-12-19, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1626,9 +1659,9 @@ Do not replace failed logs with a summary saying “all checks pass”.
 
 Against planning base `561ca1d7`, excluding ExecPlan files, the delivered tree
 measures
-`{'files': 49, 'code': 5995, 'configuration': 8, 'documentation': 346}`.
+`{'files': 49, 'code': 5975, 'configuration': 8, 'documentation': 346}`.
 Against the PR base `8b23af8d` it measures
-`{'files': 47, 'code': 5995, 'configuration': 3, 'documentation': 345}`; the
+`{'files': 47, 'code': 5975, 'configuration': 3, 'documentation': 345}`; the
 two additional planning-base files are `Cargo.toml` and
 `.github/dependabot.yml`, changed on `main` between the two bases. The code,
 configuration and documentation lines are within the approved 6,000 / 200 /
@@ -1642,8 +1675,8 @@ the PR base; the 2026-12-16 measurement of
 not describe this head. The owner accepted the 49-file (47 against the PR base)
 overrun as a recorded overrun without raising the 40-file limit on 2026-12-18
 (D11); the Unit Architecture repair in D12, the scratch-directory repair in D14
-and the D15 review repair keep the same file count and remain within the line
-limits.
+and the D15-D17 review repairs keep the same file count and remain within the
+line limits.
 
 ## Interfaces and dependencies
 
@@ -1714,6 +1747,9 @@ and current scripting conventions. No new dependency is authorized.
   broadcast and other standard declaration forms and fail closed on unknown
   forms, moves module ownership to the repository layout guide, and records the
   5,995-code-line measurement.
-- 2026-12-19: recorded D16, which makes the diagnostic resolver recognise
+- 2026-12-19: recorded D16, which makes the diagnostic resolver recognize
   declarations split after `fn` and fail closed on any other `fn` token, with a
   `require_rejection` regression test.
+- 2026-12-19: recorded D17, which corrects the Oxford spelling findings of
+  formal review `6421866400` and adds the missing scanner-pattern and CLI
+  forbidden-construct tests (net code 5,975 lines after compaction).

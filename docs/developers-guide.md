@@ -401,7 +401,7 @@ A new proof entry point needs all of:
    substring appears in one located `error:` block whose enclosing function is
    that obligation; an unreadable staged source is reported as a read failure
    rather than a mismatch. The lookup blanks comments and literal contents
-   before matching declarations, recognises visibility, `broadcast`,
+   before matching declarations, recognizes visibility, `broadcast`,
    `open`/`closed`, `proof`/`spec`/`exec`, `unsafe`, `const`, `async` and
    `extern` declaration forms, including a name on the line after `fn`, and
    fails closed on any other `fn` token it cannot identify. Each control is
