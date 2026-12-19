@@ -7,8 +7,8 @@ This ExecPlan is a living execution plan. Keep `Progress`, `Decision log`,
 Status: COMPLETE (2026-12-18) — approved by the owner on 2026-12-16 and
 implemented as EP-M1 (Lean semantics and development check), EP-M2 (separate
 Verus specification companion), and EP-M3 (evidence and documentation). All
-local gates are green on the D15 review-repair candidate (see Progress). The
-owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
+local gates are green on the D16 assessment-repair candidate (see Progress).
+The owner accepted the 49/47-file tolerance overrun on 2026-12-18 as a recorded
 overrun without raising the 40-file limit (D11).
 
 Branch: `2-2-1-policy-semantics-and-exact-request-abstraction`
@@ -1211,6 +1211,21 @@ uncompleted obligations visibly unchecked.
     warmup found the restored `target/CACHEDIR.TAG` requirement again; after
     restoring the marker, r23b passed. Logs:
     `/tmp/*-polean-2-2-1-r23*.out` and `/tmp/*-polean-2-2-1-r23b*.out`.
+  - [x] (2026-12-19) Repaired assessment `ep-completeness-r24-c7fe663`'s
+    split-declaration attribution defect (D16): `TOKEN` recognises a
+    declaration whose name follows `fn` on a later line, and any remaining
+    `fn` token (excluding `fn(...)` pointer types) raises `ControlError`.
+    `test_require_rejection_rejects_a_split_declaration` checks that a
+    diagnostic inside a split declaration is not credited to the preceding
+    function. Developer guide updated. The full local gate chain passed on the
+    D16 candidate: `make check-fmt` (42 files unchanged), `make markdownlint`
+    (43 files, 0 issues), `make design-check`, `make design-properties`,
+    `make design-boundary`, `make typecheck` (845 s), `make lint` (1358 s),
+    `make test` (r25b warmup 1 passed in 544.9 s; timed run 525 passed, 52
+    skipped; doctests 6 + 1), `make test-scripts` (245 passed), `make
+    lean-semantics` (8 passed), `make verus` (89/64/29/106/26 verified, 0
+    errors, 32 controls rejected) and `make toolchain-smoke` (30 passed).
+    Logs: `/tmp/*-polean-2-2-1-r25*.out` and `/tmp/*-polean-2-2-1-r25b*.out`.
 
 ## Surprises & discoveries
 
@@ -1454,6 +1469,21 @@ uncompleted obligations visibly unchecked.
   `{'files': 47, 'code': 5995, 'configuration': 3, 'documentation': 345}`.
   Affected trace identifiers: REQ-COMPANION, REQ-SCOPE. Date/Author:
   2026-12-19, implementation agent.
+- **D16 — 2026-12-19, split-declaration attribution:** the r24 completeness
+  assessment `ep-completeness-r24-c7fe663` found that `enclosing_function`
+  matched declarations line by line, so a declaration split after `fn` (for
+  example `pub proof fn` with the name on the next line) was skipped and a
+  diagnostic inside it could be credited to the preceding function. `TOKEN` now
+  recognises the supported declaration markers with the name on a later line,
+  and fails closed with `ControlError` on any other `fn` token (excluding
+  `fn(...)` pointer types). A `require_rejection` regression test checks the
+  split declaration is not attributed to the preceding obligation, and the
+  declaration-forms test covers a split name. The developer guide states the
+  split form and the fail-closed `fn` rule. Size remains
+  `{'files': 49, 'code': 5995, 'configuration': 8, 'documentation': 346}`
+  against planning base `561ca1d7` and `47 / 5,995 / 3 / 345` against PR base
+  `8b23af8d`. Affected trace identifiers: REQ-COMPANION, REQ-SCOPE.
+  Date/Author: 2026-12-19, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -1684,3 +1714,6 @@ and current scripting conventions. No new dependency is authorized.
   broadcast and other standard declaration forms and fail closed on unknown
   forms, moves module ownership to the repository layout guide, and records the
   5,995-code-line measurement.
+- 2026-12-19: recorded D16, which makes the diagnostic resolver recognise
+  declarations split after `fn` and fail closed on any other `fn` token, with a
+  `require_rejection` regression test.

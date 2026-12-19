@@ -29,18 +29,18 @@ LOCATION = re.compile(r"^\s*-->\s*(\S+)$", re.MULTILINE)
 #: A top-level diagnostic record begins with one of these kinds.
 DIAGNOSTIC = re.compile(r"^(?:error|warning|note|help):")
 
-#: A Rust or Verus function declaration with the supported optional markers.
-DECLARATION = re.compile(
-    r"^\s*(?:pub(?:\s*\([^)]*\))?\s+)?"
-    r"(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?"
-    r"(?:extern\s+(?:\"[^\"]*\"\s+)?)?"
-    r"(?:broadcast\s+)?(?:(?:open|closed)\s+)?"
-    r"(?:(?:proof|spec|exec)\s+)?fn\s+(\w+)"
+#: A supported function declaration, or any other `fn` token (excluding the
+#: `fn(...)` pointer type). The name may follow `fn` on a later line.
+TOKEN = re.compile(
+    r"(?P<declaration>"
+    r"^[ \t]*(?:pub(?:[ \t]*\([^)]*\))?[ \t]+)?"
+    r"(?:const[ \t]+)?(?:async[ \t]+)?(?:unsafe[ \t]+)?"
+    r"(?:extern[ \t]+(?:\"[^\"]*\"[ \t]+)?)?"
+    r"(?:broadcast[ \t]+)?(?:(?:open|closed)[ \t]+)?"
+    r"(?:(?:proof|spec|exec)[ \t]+)?fn[ \t\r\n]+(?P<name>\w+))"
+    r"|(?P<unknown>\bfn\b(?!\s*\())",
+    re.MULTILINE,
 )
-
-#: Any line naming a function declaration, including forms DECLARATION does
-#: not recognise; such a line stops attribution rather than guessing.
-DECLARATION_HINT = re.compile(r"\bfn\s+\w+")
 
 
 def diagnostics(output: str) -> list[str]:
@@ -98,13 +98,13 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
     """The name of the function whose declaration encloses ``location``.
 
     A Verus diagnostic points at the failing obligation's ensures clause or
-    assertion inside some function, so the nearest preceding ``fn`` declaration
-    in that staged file names the obligation that failed. Comments and literal
+    assertion inside some function, so the nearest preceding declaration in
+    that staged file names the obligation that failed. Comments and literal
     contents are blanked before matching so an example declaration in either
-    cannot be mistaken for the enclosing function. Unsupported declaration
-    forms are rejected with :class:`ControlError` rather than crediting the
-    wrong function. The file is read from the scratch copy, which is what
-    Verus checked.
+    cannot be mistaken for the enclosing function. A declaration's name may
+    follow ``fn`` on a later line. Unsupported declaration forms are rejected
+    with :class:`ControlError` rather than crediting the wrong function. The
+    file is read from the scratch copy, which is what Verus checked.
 
     Parameters
     ----------
@@ -139,19 +139,19 @@ def enclosing_function(scratch: Path, location: str) -> str | None:
     except (OSError, UnicodeDecodeError) as error:
         message = f"cannot read staged source {path_text}: {error}"
         raise ControlError(message) from error
+    stripped = strip_comments(source)
     enclosing = None
-    for number, text in enumerate(strip_comments(source).splitlines(), 1):
-        declaration = DECLARATION.match(text)
-        if declaration:
-            enclosing = declaration.group(1)
-        elif DECLARATION_HINT.search(text):
-            message = (
-                f"unsupported function declaration in {path_text} at line "
-                f"{number}: {text.strip()}"
-            )
-            raise ControlError(message)
-        if number >= line_number:
+    for match in TOKEN.finditer(stripped):
+        number = stripped.count("\n", 0, match.start()) + 1
+        if number > line_number:
             break
+        if match.group("name") is None:
+            line = stripped.splitlines()[number - 1].strip()
+            raise ControlError(
+                f"unsupported function declaration in {path_text} at line "
+                f"{number}: {line}"
+            )
+        enclosing = match.group("name")
     return enclosing
 
 

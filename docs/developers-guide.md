@@ -403,9 +403,9 @@ A new proof entry point needs all of:
    rather than a mismatch. The lookup blanks comments and literal contents
    before matching declarations, recognises visibility, `broadcast`,
    `open`/`closed`, `proof`/`spec`/`exec`, `unsafe`, `const`, `async` and
-   `extern` declaration forms, and fails closed on a declaration form it cannot
-   identify. Each control is applied to the restored staged baseline rather
-   than the live checkout;
+   `extern` declaration forms, including a name on the line after `fn`, and
+   fails closed on any other `fn` token it cannot identify. Each control is
+   applied to the restored staged baseline rather than the live checkout;
 4. the verified paths added to the `pull_request` and `push` path filters in
    `.github/workflows/proofs.yml`, or the job will not run when they change.
 

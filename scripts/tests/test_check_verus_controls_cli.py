@@ -244,10 +244,10 @@ def emitted_location(line: str) -> tuple[str, int]:
 
 def declaration_line(lines: list[str], obligation: str, path: str) -> int:
     """The line of `obligation`'s declaration in the staged source lines."""
-    for number, text in enumerate(lines, 1):
-        match = diagnostics_module.DECLARATION.match(text)
-        if match and match.group(1) == obligation:
-            return number
+    text = "\n".join(lines)
+    for match in diagnostics_module.TOKEN.finditer(text):
+        if match.group("name") == obligation:
+            return text.count("\n", 0, match.start()) + 1
     message = f"{obligation} is not declared in {path}"
     raise AssertionError(message)
 
@@ -446,7 +446,7 @@ def test_attributes_locations_inside_the_obligation(
                     f"the ensures case points at an ensures clause: {line}"
                 )
             else:
-                assert not diagnostics_module.DECLARATION.match(
+                assert not diagnostics_module.TOKEN.match(
                     source_lines[line_number - 1]
                 ), f"the body case points inside a body, not a declaration: {line}"
 

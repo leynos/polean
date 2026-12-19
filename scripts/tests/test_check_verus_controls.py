@@ -22,11 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def _declaration_line(scratch: Path, obligation: str) -> str | None:
     """The `path:line:column` of the declaration of `obligation` under scratch."""
     for candidate in sorted(scratch.rglob("*.rs")):
-        for number, line in enumerate(
-            candidate.read_text(encoding="utf-8").splitlines(), 1
-        ):
-            match = diagnostics_module.DECLARATION.match(line)
-            if match and match.group(1) == obligation:
+        text = candidate.read_text(encoding="utf-8")
+        for match in diagnostics_module.TOKEN.finditer(text):
+            if match.group("name") == obligation:
+                number = text.count("\n", 0, match.start()) + 1
                 return f"{candidate.relative_to(scratch).as_posix()}:{number}:1"
     return None
 
@@ -40,8 +39,6 @@ def _located_line(scratch: Path, control: catalogue.Control) -> str:
             f"{control.name}"
         )
     return f"  --> {location}\n"
-
-
 
 
 def completed(
@@ -346,46 +343,49 @@ def test_enclosing_function_keeps_a_real_declaration_before_a_diagnostic(
 def test_enclosing_function_resolves_supported_declaration_forms(
     tmp_path: Path,
 ) -> None:
-    """Broadcast, closed and unsafe declarations resolve to their own name."""
+    """Broadcast, closed, unsafe and split declarations resolve to their own name."""
     source = (
-        "pub proof fn before() {\n"
-        "}\n"
-        "pub broadcast proof fn broadcast_target() {\n"
-        "    let broadcast_value = 1;\n"
-        "}\n"
-        "pub closed spec fn closed_target() {\n"
-        "    let closed_value = 1;\n"
-        "}\n"
-        "pub unsafe fn rust_target() {\n"
-        "    let rust_value = 1;\n"
-        "}\n"
+        "pub proof fn before() {}\n"
+        "pub broadcast proof fn b() {\n    let x = 1;\n}\n"
+        "pub closed spec fn c() {\n    let y = 1;\n}\n"
+        "pub unsafe fn u() {\n    let z = 1;\n}\n"
+        "pub proof fn\nsplit() {\n    let w = 1;\n}\n"
     )
     scratch = _staged_with(tmp_path, source)
     lines = source.splitlines()
-    cases = [
-        ("    let broadcast_value = 1;", "broadcast_target"),
-        ("    let closed_value = 1;", "closed_target"),
-        ("    let rust_value = 1;", "rust_target"),
-    ]
+    cases = (("x = 1", "b"), ("y = 1", "c"), ("z = 1", "u"), ("w = 1", "split"))
     for marker, expected in cases:
-        line = lines.index(marker) + 1
+        line = next(i for i, text in enumerate(lines, 1) if marker in text)
         assert diagnostics_module.enclosing_function(
             scratch, f"verus/lemmas.rs:{line}:5"
-        ) == expected, f"{marker.strip()} resolves to {expected}"
+        ) == expected, f"{marker} resolves to {expected}"
 
 
 def test_enclosing_function_rejects_an_unknown_declaration_form(
     tmp_path: Path,
 ) -> None:
     """A declaration form the resolver cannot name fails closed."""
-    source = (
-        "pub default fn specialised() {\n"
-        "    let value = 1;\n"
-        "}\n"
-    )
+    source = "pub default fn specialised() {\n    let value = 1;\n}\n"
     scratch = _staged_with(tmp_path, source)
     with pytest.raises(diagnostics_module.ControlError, match="specialised"):
         diagnostics_module.enclosing_function(scratch, "verus/lemmas.rs:2:5")
+
+
+def test_require_rejection_rejects_a_split_declaration(tmp_path: Path) -> None:
+    """An error in a split declaration is not attributed to the preceding one."""
+    control = catalogue.CONTROLS[0]
+    source = (
+        f"pub proof fn {control.obligation}() {{}}\n\n"
+        "pub proof fn\nother()\n    ensures false,\n{}\n"
+    )
+    scratch = _staged_with(tmp_path, source)
+    evidence = " ".join(control.expects)
+    output = (
+        f"error: {evidence}\n  --> verus/lemmas.rs:5:5\n"
+        "verification results:: 58 verified, 1 errors\n"
+    )
+    with pytest.raises(runner.ControlError, match="no located diagnostic at"):
+        runner.require_rejection(control, completed(1, output), scratch)
 
 
 def test_require_rejection_ignores_a_located_warning_after_an_unlocated_error(
