@@ -47,7 +47,9 @@ jobs:
       - name: Install cargo-audit
         uses: taiki-e/install-action@848136c5ba4ea848a76ce75b8babe954359c4381
         with:
-          tool: cargo-audit@0.23.0
+          # 0.22.0 is the newest cargo-audit release in the pinned action's
+          # bundled manifest; requesting 0.23.0 fails as an unsupported tool.
+          tool: cargo-audit@0.22.0
           fallback: none
       - name: Probe cargo-audit
         run: cargo audit --version

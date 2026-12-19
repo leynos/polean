@@ -464,6 +464,24 @@ another. The basis for these figures is in `Context and orientation`, under
   `make design-properties` (8 properties), `make design-boundary` (11 tests),
   and `make verus` (629s; admission 107, settlement 64, capture 29, canonical
   106 verified, 0 errors; 34 controls rejected, 12 admission).
+- [x] (2026-12-19) Delivery repair. Rebased the branch onto main `04846f5`
+  (three inherited commits: Dependabot schedule, redundant homepage, and
+  toolchain-schedule documentation) with no conflicts, then fixed the hosted
+  `audit` failure: `audit.yml` requested `cargo-audit@0.23.0`, which the pinned
+  `taiki-e/install-action` commit does not list in its bundled manifest, so the
+  job failed before installation. The workflow now pins `cargo-audit@0.22.0`,
+  the newest version in that manifest; its release binary was downloaded and
+  reported `cargo-audit 0.22.0`. This adds 2 net configuration lines for
+  `EP-M6` (3 additions, 1 deletion), making the overall configuration net 61
+  and churn 4; all other totals are unchanged. All eleven gates are green on
+  the rebased candidate: `make check-fmt` (2s; 42 files unchanged),
+  `make markdownlint` (2s; 43 files, 0 issues), `make typecheck` (675s),
+  `make lint` (2,730s; interrogate 395/395, Clippy, Whitaker, yamllint,
+  actionlint), `make test` (1,434s; 583 passed, 44 skipped, 10 doctests, 1
+  compile-fail), `make test-scripts` (10s; 218 passed), `make toolchain-smoke`
+  (47s; 22 passed), `make design-check`, `make design-properties` (8),
+  `make design-boundary` (11), and `make verus` (462s; 107/64/29/106 verified,
+  0 errors; 34 controls rejected).
 
 ## Surprises & discoveries
 
