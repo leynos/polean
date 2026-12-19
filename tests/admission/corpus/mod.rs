@@ -20,7 +20,7 @@ mod generated;
 mod manifest;
 mod profile;
 
-pub use manifest::{Entry, Expected, Origin};
+pub use manifest::{Entry, Expected, ExpectedSpan, Origin};
 pub use polean::frontend::diagnostic::{ReasonCode, Stage};
 pub use profile::Profile;
 

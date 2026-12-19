@@ -17,8 +17,14 @@
 
 mod classify;
 mod kernel;
+mod span_checks;
+mod spans;
 mod witness;
 
 pub use classify::classify;
 pub use kernel::{METADATA, baseline_is_recognised, recognize};
+pub(crate) use spans::{Group, Refusal, recognize_with_spans};
 pub use witness::{WitnessFault, confirm};
+
+#[cfg(test)]
+mod spans_tests;

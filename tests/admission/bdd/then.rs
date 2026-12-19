@@ -25,7 +25,7 @@ const BASELINE_IR: &str = "examples/tenant-write/policy.json";
 const CROSS_TENANT_IR: &str = "examples/tenant-write/mutations/cross-tenant-admin/policy.json";
 
 /// What the `When` step decided about the first source.
-fn recorded_outcome(state: &AdmissionState) -> Result<Outcome, String> {
+pub(super) fn recorded_outcome(state: &AdmissionState) -> Result<Outcome, String> {
     state
         .outcome
         .with_ref(Clone::clone)

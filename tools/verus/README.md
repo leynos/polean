@@ -20,11 +20,23 @@ its sensitivity to defects are produced by one command.
 There are four proof roots, and `make verus` runs all four before the controls.
 
 `verus/admission_recognizer.rs` is the admission root. It pulls in
-`src/frontend/recognizer/kernel/mod.rs` with `#[path]`, so the same source is
+`src/frontend/recognizer/kernel/mod.rs`,
+`src/frontend/recognizer/span_checks.rs`, and
+`src/frontend/recognizer/spans.rs` with `#[path]`, so the same sources are
 compiled by Cargo as library code and verified by Verus. The proof establishes
 that an `Ok` from the kernel decomposes the source into the rendered tokens
 with permitted trivia between them, and that the accepted source honours the
-flag list's line-feed demands.
+flag list's line-feed demands. It also establishes the span obligations in
+`verus/admission_spans.rs`: sibling and nested token groups yield ordered and
+nested spans, every span is bounded in the source, and the wrapper's spans
+partition into the group's tokens and permitted trivia (`L-offsets-monotone`,
+`L-span-bounds`, `L-span-order`, `L-span-nesting`, `L-span-partition`). The
+executable span arithmetic `spans` is specified by an "if and only if" over
+group validity (`L-spans-exec`), and the run-time wrapper
+`recognize_with_spans` checks the token and flag lists and discharges
+`L-admitted-bytes`, including today's no-metadata and no-hidden-bytes
+conclusions. Witness lemmas instantiate the baseline's package span `[0, 13)`,
+a rule group with a nested atom group, and two sibling atoms.
 
 Two exclusions are proved only under conditions on the token list, because the
 generic kernel's contract says nothing about token bytes beyond their being
@@ -102,17 +114,25 @@ sensitivity to a defect. `scripts/check_verus_controls.py`, run by
 sources, requires each unmodified copy to verify with zero errors first, and
 then requires the edited copy to fail at the named obligation.
 
-The five admission controls are:
+The twelve admission controls are:
 
-| Kind          | Change                                       | Required failure                    |
-| :------------ | :------------------------------------------- | :---------------------------------- |
-| body          | drop the `METADATA` scan from `skip_comment` | `skip_comment`'s postcondition      |
-| body          | drop the non-empty gap rule from `recognize` | `recognize`'s loop invariant        |
-| body          | drop the line-feed rule from `recognize`     | `recognize`'s line-feed assertion   |
-| specification | let `body_byte` admit NUL                    | T1's `lemma_comment_body_permitted` |
-| specification | drop `comment_ok`'s metadata exclusion       | T2's `lemma_comment_no_metadata`    |
+| Kind          | Change                                       | Required failure                          |
+| :------------ | :------------------------------------------- | :---------------------------------------- |
+| body          | drop the `METADATA` scan from `skip_comment` | `skip_comment`'s postcondition            |
+| body          | drop the non-empty gap rule from `recognize` | `recognize`'s loop invariant              |
+| body          | drop the line-feed rule from `recognize`     | `recognize`'s line-feed assertion         |
+| specification | let `body_byte` admit NUL                    | T1's `lemma_comment_body_permitted`       |
+| specification | drop `comment_ok`'s metadata exclusion       | T2's `lemma_comment_no_metadata`          |
+| specification | let adjacent tokens overlap                  | `lemma_offsets_monotone`'s order assert   |
+| specification | drop the non-empty-token clause              | `lemma_offsets_monotone`'s length assert  |
+| specification | drop the token-presence clause               | `L-span-bounds`'s token-presence assert   |
+| body          | drop the last token's length from a span     | `spans`'s end-offset assertion            |
+| body          | let a reversed group pass                    | `spans`'s group-order assertion           |
+| body          | return `None` from every `spans` call        | `spans`'s "if and only if" postcondition  |
+| body          | allow `#` in a token                         | `check_token`'s byte-permission assertion |
 
-_Table 1: The five admission negative controls and the failure each must cause._
+_Table 1: The twelve admission negative controls and the failure each must
+cause._
 
 The ten settlement controls are:
 
@@ -143,16 +163,20 @@ The four boundary-capture controls are:
 _Table 3: The four boundary-capture negative controls and the failure each must
 cause._
 
-The four canonical-encoding controls are:
+The eight canonical-encoding controls are:
 
-| Kind          | Change                                 | Required failure             |
-| :------------ | :------------------------------------- | :--------------------------- |
-| body          | drop the atom separator                | the encoder loop invariant   |
-| body          | drop the final line feed               | the encoder postcondition    |
-| specification | drop the opening brace from `header`   | the encoder postcondition    |
-| specification | stop consuming the rule-list separator | the document-inversion lemma |
+| Kind          | Change                                 | Required failure                  |
+| :------------ | :------------------------------------- | :-------------------------------- |
+| body          | drop the atom separator                | the encoder loop invariant        |
+| body          | drop the final line feed               | the encoder postcondition         |
+| specification | drop the opening brace from `header`   | the encoder postcondition         |
+| specification | stop consuming the rule-list separator | the document-inversion lemma      |
+| specification | make `locked` and `unlocked` identical | the shape proof's assertion       |
+| specification | empty the body brackets                | the witness proof's postcondition |
+| specification | stop consuming the body-item separator | the body-inversion postcondition  |
+| specification | drop an atom in the body parser        | the body-inversion assertion      |
 
-_Table 4: The four canonical-encoding negative controls and the failure each
+_Table 4: The eight canonical-encoding negative controls and the failure each
 must cause._
 
 The body controls mutate executable decision code and leave the specification

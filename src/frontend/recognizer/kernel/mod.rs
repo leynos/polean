@@ -33,7 +33,7 @@
 
 #[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_spec.rs"]
-mod spec;
+pub(super) mod spec;
 
 #[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_spec_completeness.rs"]
@@ -41,7 +41,7 @@ mod completeness;
 
 #[cfg(verus_keep_ghost)]
 #[path = "../../../../verus/admission_lemmas.rs"]
-mod lemmas;
+pub(super) mod lemmas;
 
 mod baseline;
 pub mod scan;

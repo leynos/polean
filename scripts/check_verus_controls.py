@@ -54,7 +54,8 @@ from pathlib import Path
 Runner = Callable[[Path, Path, Path, Path], subprocess.CompletedProcess[str]]
 
 ROOT = Path(__file__).resolve().parents[1]
-KERNEL_DIR = Path("src/frontend/recognizer/kernel")
+RECOGNIZER_DIR = Path("src/frontend/recognizer")
+KERNEL_DIR = RECOGNIZER_DIR / "kernel"
 SETTLEMENT_DIR = Path("tests/toolchain/audit/settlement/decision")
 MODEL_DIR = Path("src/ir/model")
 CAPTURE_DIR = Path("tests/toolchain/boundary/capture")
@@ -85,7 +86,7 @@ class ProofTree:
 ADMISSION = ProofTree(
     name="admission",
     entry=PROOF_DIR / "admission_recognizer.rs",
-    sources=(PROOF_DIR, KERNEL_DIR),
+    sources=(PROOF_DIR, RECOGNIZER_DIR),
 )
 SETTLEMENT = ProofTree(
     name="settlement",
@@ -266,6 +267,112 @@ CONTROLS: tuple[Control, ...] = (
             "admission_lemmas/metadata.rs",
             "false",
         ),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="spec",
+        name="adjacent-token-overlap-allowed",
+        path=PROOF_DIR / "admission_spec.rs",
+        anchor="""    &&& (forall|j: int| 0 <= j < m ==> #[trigger] token_at(s, p[j] as int, k[j]))
+    &&& if m == 0 {
+        true
+    } else {
+        &&& trivia(s, 0, p[0] as int, false)
+        &&& (forall|j: int|
+            0 < j < m ==> p[j - 1] as int + k[j - 1]@.len() < #[trigger] p[j] as int && trivia(
+""",
+        replacement="""    &&& (forall|j: int| 0 <= j < m ==> #[trigger] token_at(s, p[j] as int, k[j]))
+    &&& if m == 0 {
+        true
+    } else {
+        &&& trivia(s, 0, p[0] as int, false)
+        &&& (forall|j: int|
+            // NEGATIVE CONTROL: adjacent tokens may overwrite the previous token's end.
+            0 < j < m ==> p[j - 1] as int + k[j - 1]@.len() <= #[trigger] p[j] as int && trivia(
+""",
+        expects=(
+            "assertion failed",
+            "admission_spans.rs",
+            "lemma_offsets_monotone",
+        ),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="spec",
+        name="empty-token-clause-dropped",
+        path=PROOF_DIR / "admission_spec.rs",
+        anchor="""    &&& p.len() == m
+    &&& (forall|j: int| 0 <= j < m ==> #[trigger] k[j]@.len() > 0)
+    &&& (forall|j: int| 0 <= j < m ==> #[trigger] token_at(s, p[j] as int, k[j]))
+""",
+        replacement="""    &&& p.len() == m
+    // NEGATIVE CONTROL: the non-empty-token clause is dropped.
+    &&& (forall|j: int| 0 <= j < m ==> #[trigger] token_at(s, p[j] as int, k[j]))
+""",
+        expects=(
+            "assertion failed",
+            "admission_spans.rs",
+            "lemma_offsets_monotone",
+        ),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="spec",
+        name="token-presence-clause-dropped",
+        path=PROOF_DIR / "admission_spec.rs",
+        anchor="""    &&& (forall|j: int| 0 <= j < m ==> #[trigger] k[j]@.len() > 0)
+    &&& (forall|j: int| 0 <= j < m ==> #[trigger] token_at(s, p[j] as int, k[j]))
+""",
+        replacement="""    &&& (forall|j: int| 0 <= j < m ==> #[trigger] k[j]@.len() > 0)
+    // NEGATIVE CONTROL: the token-presence clause is dropped.
+""",
+        expects=(
+            "assertion failed",
+            "admission_spans.rs",
+            "token_at(s, offsets[b] as int, toks[b])",
+        ),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="body",
+        name="span-end-token-length-dropped",
+        path=RECOGNIZER_DIR / "spans.rs",
+        anchor="        let Some(end) = base.checked_add(token.len()) else {\n",
+        replacement="""        // NEGATIVE CONTROL: the span end omits the last token's length.
+        let Some(end) = base.checked_add(0) else {\n""",
+        expects=("assertion failed", "frontend/recognizer/spans.rs"),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="body",
+        name="reversed-group-check-dropped",
+        path=RECOGNIZER_DIR / "spans.rs",
+        anchor="        if group.first > group.last {\n",
+        replacement="""        // NEGATIVE CONTROL: a reversed group passes the check.
+        if group.first > group.last && false {\n""",
+        expects=("assertion failed", "frontend/recognizer/spans.rs", "group.first <= group.last"),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="body",
+        name="spans-always-none",
+        path=RECOGNIZER_DIR / "spans.rs",
+        anchor="    Some(out)\n}\n",
+        replacement="""    // NEGATIVE CONTROL: spans refuses every input.
+    let _ = out;
+    None
+}\n""",
+        expects=("postcondition not satisfied", "frontend/recognizer/spans.rs"),
+    ),
+    Control(
+        tree=ADMISSION,
+        kind="body",
+        name="hash-token-check-dropped",
+        path=RECOGNIZER_DIR / "span_checks.rs",
+        anchor="        let permitted = (0x20..=0x7e).contains(&byte) && byte != b'#';\n",
+        replacement="""        // NEGATIVE CONTROL: a token may contain `#`.
+        let permitted = (0x20..=0x7e).contains(&byte);\n""",
+        expects=("assertion failed", "frontend/recognizer/span_checks.rs"),
     ),
     Control(
         tree=SETTLEMENT,

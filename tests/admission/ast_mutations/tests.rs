@@ -188,7 +188,7 @@ fn the_unmutated_ast_of_every_admitted_fixture_is_admitted() {
             Ok(outcome) => outcome,
             Err(error) => panic!("{}: {error}", entry.label()),
         };
-        match compare(&entry.expected, &outcome) {
+        match compare(&entry.expected, &outcome, &source) {
             Comparison::Match => checked += 1,
             Comparison::Mismatch(detail) => {
                 panic!(

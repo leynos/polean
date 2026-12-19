@@ -9,11 +9,16 @@
 
 use serde_json::Value as Json;
 
-use super::{admit, admit_with};
-use crate::frontend::{
-    diagnostic::{Disposition, ReasonCode, Stage},
-    regorus::{FrontendFault, Pinned},
-    span::SpanBasis,
+use super::{RecognizerInput, admit, admit_with, finish_admission, render, source_map};
+use crate::{
+    frontend::{
+        diagnostic::{Disposition, ReasonCode, Rejection, Stage},
+        regorus::{FrontendFault, Pinned},
+        span::SpanBasis,
+        tenant_write::Admitted,
+    },
+    ir::Policy,
+    source::PolicySource,
 };
 
 mod support;
@@ -168,4 +173,145 @@ fn a_pinned_parse_refusal_is_invalid_input() {
             assert_eq!(rejection.basis(), SpanBasis::WholeSource);
         }
     }
+}
+
+/// The baseline policy, obtained through production admission.
+fn baseline_policy() -> Policy {
+    match admit(&baseline_source()) {
+        Ok(admitted) => admitted.into_parts().0,
+        Err(rejection) => panic!("the baseline must be admitted: {rejection}"),
+    }
+}
+
+/// Require the pipeline's internal-inconsistency rejection.
+fn assert_internal(result: Result<Admitted, Rejection>) {
+    match result {
+        Ok(admitted) => panic!("the defect must be refused, admitted {admitted:?}"),
+        Err(rejection) => {
+            assert_eq!(
+                rejection.code(),
+                ReasonCode::InternalInconsistency,
+                "the rejection code"
+            );
+            assert_eq!(rejection.stage(), Stage::Internal, "the stage");
+            assert_eq!(
+                rejection.disposition(),
+                Disposition::ToolError,
+                "the disposition is a tool error"
+            );
+            assert_eq!(rejection.basis(), SpanBasis::WholeSource, "the basis");
+            assert_eq!(rejection.span().start(), 0, "the span starts at zero");
+            assert_eq!(
+                usize::try_from(rejection.span().end()).ok(),
+                Some(BASELINE.len()),
+                "the span covers the whole source"
+            );
+        }
+    }
+}
+
+#[test]
+fn wrapper_and_span_defects_are_internal_inconsistencies() {
+    let source = baseline_source();
+    let policy = baseline_policy();
+    let layout = render::canonical_layout(&policy);
+    let bytes = layout.tokens.bytes();
+    let flags = layout.tokens.needs_newline().to_vec();
+
+    let malformed_token: [&[u8]; 1] = [b"a#b"];
+    assert_internal(finish_admission(
+        &source,
+        policy.clone(),
+        RecognizerInput {
+            tokens: &malformed_token,
+            needs_newline: &[false],
+            groups: &[],
+        },
+    ));
+    assert_internal(finish_admission(
+        &source,
+        policy.clone(),
+        RecognizerInput {
+            tokens: &bytes,
+            needs_newline: &[],
+            groups: &layout.groups,
+        },
+    ));
+
+    let mut reversed_groups = layout.groups.clone();
+    if let Some(group) = reversed_groups.first_mut() {
+        group.first = 1;
+        group.last = 0;
+    }
+    assert_internal(finish_admission(
+        &source,
+        policy.clone(),
+        RecognizerInput {
+            tokens: &bytes,
+            needs_newline: &flags,
+            groups: &reversed_groups,
+        },
+    ));
+
+    let short_groups: Vec<_> = layout.groups.first().copied().into_iter().collect();
+    assert_internal(finish_admission(
+        &source,
+        policy.clone(),
+        RecognizerInput {
+            tokens: &bytes,
+            needs_newline: &flags,
+            groups: &short_groups,
+        },
+    ));
+
+    let expected = 3 + policy
+        .rules()
+        .iter()
+        .map(|rule| rule.atoms().len() + 1)
+        .sum::<usize>();
+    assert_span_narrowing_is_internal(&source, &policy, expected);
+}
+
+/// Require a span pair that does not narrow to a `ByteSpan` to be reported as
+/// an internal inconsistency.
+fn assert_span_narrowing_is_internal(source: &PolicySource, policy: &Policy, expected: usize) {
+    let mut pairs = vec![(0_usize, 0_usize); expected];
+    if let Some(first) = pairs.first_mut() {
+        *first = (0, usize::MAX);
+    }
+    assert!(
+        source_map::build(source.as_str(), policy, &pairs).is_none(),
+        "a span that does not narrow to a ByteSpan must not build a source map"
+    );
+    let rejection = super::internal_rejection(source);
+    assert_eq!(
+        rejection.code(),
+        ReasonCode::InternalInconsistency,
+        "the narrowing failure maps to internal.inconsistency"
+    );
+    assert_eq!(rejection.stage(), Stage::Internal, "the internal stage");
+    assert_eq!(
+        rejection.basis(),
+        SpanBasis::WholeSource,
+        "the whole source"
+    );
+}
+
+#[test]
+fn admitted_returns_its_policy_and_source_map() {
+    let admitted = match admit(&baseline_source()) {
+        Ok(admitted) => admitted,
+        Err(rejection) => panic!("the baseline must be admitted: {rejection}"),
+    };
+    assert_eq!(
+        admitted.source_map().rules().len(),
+        admitted.policy().rules().len(),
+        "the accessor agrees with the policy"
+    );
+    let (policy, map) = admitted.into_parts();
+    assert_eq!(
+        map.rules().len(),
+        policy.rules().len(),
+        "into_parts returns the same map"
+    );
 }

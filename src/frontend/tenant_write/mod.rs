@@ -7,14 +7,16 @@
 //! tokens, and requires the source to be those tokens separated only by
 //! permitted trivia.
 //!
-//! An [`Admitted`] value says only that a source passed admission in this
-//! process and holds the policy the walk built. It holds no source bytes and is
-//! not bound to its source. Admission establishes profile membership, and
-//! nothing about translated semantics, any runtime, or tenant isolation.
+//! An [`Admitted`] value holds the policy the walk built and a [`SourceMap`] of
+//! byte spans derived from the verified recognizer's token offsets. It holds no
+//! source bytes and is not bound to its source. Admission establishes profile
+//! membership, and nothing about translated semantics, any runtime, or tenant
+//! isolation.
 
 mod atoms;
 mod body;
 mod render;
+mod source_map;
 mod tokens;
 mod walk;
 
@@ -23,18 +25,22 @@ mod atoms_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
 mod pipeline_tests;
 #[cfg(test)]
 mod walk_tests;
 
 pub use render::{Tokens, canonical_tokens};
+pub use source_map::{RuleMap, SourceMap};
 
 use crate::{
     frontend::{
-        diagnostic::Rejection,
+        diagnostic::{ReasonCode, Rejection},
         parse_module_with,
-        recognizer::{self, classify},
+        recognizer::{self, Refusal, classify, recognize_with_spans},
         regorus::{AstProvider, Pinned},
+        span::{ByteSpan, SpanBasis},
     },
     ir::Policy,
     source::PolicySource,
@@ -50,15 +56,25 @@ use crate::{
 pub struct Admitted {
     /// The policy the walk built.
     policy: Policy,
+    /// The source spans the verified recognizer derived for the policy.
+    source_map: SourceMap,
 }
 
 impl Admitted {
-    /// Wrap a policy the pipeline has already admitted.
-    const fn new(policy: Policy) -> Self { Self { policy } }
+    /// Wrap a policy the pipeline has already admitted and its source map.
+    const fn new(policy: Policy, source_map: SourceMap) -> Self { Self { policy, source_map } }
 
     /// The admitted policy.
     #[must_use]
     pub const fn policy(&self) -> &Policy { &self.policy }
+
+    /// The source map of the admitted policy.
+    #[must_use]
+    pub const fn source_map(&self) -> &SourceMap { &self.source_map }
+
+    /// Consume the value into its policy and source map.
+    #[must_use]
+    pub fn into_parts(self) -> (Policy, SourceMap) { (self.policy, self.source_map) }
 }
 
 /// Decide whether `source` belongs to `polean.tenant-write.v0`.
@@ -96,9 +112,53 @@ pub(crate) fn admit_with(
 ) -> Result<Admitted, Rejection> {
     let module = parse_module_with(provider, source)?;
     let policy = walk::map(source.as_str(), &module)?;
-    let tokens = canonical_tokens(&policy);
-    let bytes = tokens.bytes();
-    recognizer::recognize(source.as_bytes(), &bytes, tokens.needs_newline())
-        .map(|_| Admitted::new(policy))
-        .map_err(|offset| classify(source.as_str(), offset))
+    let layout = render::canonical_layout(&policy);
+    let bytes = layout.tokens.bytes();
+    let input = RecognizerInput {
+        tokens: &bytes,
+        needs_newline: layout.tokens.needs_newline(),
+        groups: &layout.groups,
+    };
+    finish_admission(source, policy, input)
+}
+
+/// The rendered lists the verified recognizer consumes.
+#[derive(Clone, Copy)]
+struct RecognizerInput<'a> {
+    /// The canonical token bytes, in order.
+    tokens: &'a [&'a [u8]],
+    /// Whether the gap before each token must contain a line feed.
+    needs_newline: &'a [bool],
+    /// The token groups whose spans are derived.
+    groups: &'a [recognizer::Group],
+}
+
+/// Run the recognizer and source-map construction for a walked policy.
+fn finish_admission(
+    source: &PolicySource,
+    policy: Policy,
+    input: RecognizerInput<'_>,
+) -> Result<Admitted, Rejection> {
+    match recognize_with_spans(
+        source.as_bytes(),
+        input.tokens,
+        input.needs_newline,
+        input.groups,
+    ) {
+        Ok((_, pairs)) => source_map::build(source.as_str(), &policy, &pairs)
+            .map(|map| Admitted::new(policy, map))
+            .ok_or_else(|| internal_rejection(source)),
+        Err(Refusal::Offset(offset)) => Err(classify(source.as_str(), offset)),
+        Err(Refusal::Malformed) => Err(internal_rejection(source)),
+    }
+}
+
+/// The rejection for a failure that indicates a defect in Polean rather than
+/// a property of the source.
+fn internal_rejection(source: &PolicySource) -> Rejection {
+    Rejection::new(
+        ReasonCode::InternalInconsistency,
+        ByteSpan::whole(source.as_str()),
+        SpanBasis::WholeSource,
+    )
 }

@@ -106,7 +106,7 @@ impl Case {
 }
 
 /// The strategy for generated cases.
-pub fn strategy(profile: &Profile) -> impl Strategy<Value = Case> {
+pub fn strategy(profile: &Profile) -> impl Strategy<Value = Case> + 'static {
     let names: Vec<String> = profile.atom_names().into_iter().collect();
     let rule = strategy_vec(select(names), profile.body_min..=profile.body_max);
     let ir = strategy_vec(rule, profile.rule_min..=profile.rule_max);
