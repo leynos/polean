@@ -19,7 +19,7 @@ pub const FILE: &str = "fixture.rego";
 /// # Errors
 ///
 /// Returns the frontend's diagnostic when the source does not parse. The
-/// message is Regorus's own text; [`crate::admission`] classifies it.
+/// message is Regorus's own text; the admission pipeline classifies it.
 pub fn parse(source: &str) -> Result<Engine, String> {
     let mut engine = Engine::new();
     engine.set_rego_v0(false);

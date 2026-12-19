@@ -8,15 +8,16 @@
 
 use std::collections::BTreeMap;
 
+use polean::{frontend::ast, source::PolicySource};
+
 use crate::{
-    admission::{self, Decision, Frontend},
     ast_mutations::{self, Class, Mutant},
-    corpus::{self, Entry, Expected, Profile, Stage},
-    support::{manifest, profile, source},
+    corpus::{Entry, Expected, ReasonCode, Stage},
+    support::{Comparison, compare, decide, manifest, source},
 };
 
 /// A reviewable failure message for one mutant.
-fn describe(entry: &str, label: &str, expected: corpus::ReasonCode, actual: &str) -> String {
+fn describe(entry: &str, label: &str, expected: ReasonCode, actual: &str) -> String {
     format!(
         "{entry} {label}: expected decode/{} but {actual}",
         expected.as_wire()
@@ -24,9 +25,7 @@ fn describe(entry: &str, label: &str, expected: corpus::ReasonCode, actual: &str
 }
 
 /// The running totals of one sweep.
-struct Sweep<'a> {
-    /// The profile every mutant is admitted against.
-    profile: &'a Profile,
+struct Sweep {
     /// Mutants counted per class.
     counts: BTreeMap<&'static str, usize>,
     /// Fixtures the frontend parsed.
@@ -37,11 +36,10 @@ struct Sweep<'a> {
     failures: Vec<String>,
 }
 
-impl<'a> Sweep<'a> {
+impl Sweep {
     /// An empty sweep, with every class counted at zero.
-    fn new(profile: &'a Profile) -> Self {
+    fn new() -> Self {
         Self {
-            profile,
             counts: Class::ALL.iter().map(|class| (class.as_str(), 0)).collect(),
             fixtures: 0,
             tested: 0,
@@ -52,16 +50,11 @@ impl<'a> Sweep<'a> {
     /// Sweep every mutant of one manifest entry.
     fn fixture(&mut self, entry: &Entry) {
         let source = source(entry);
-        let classification = admission::classify(self.profile, &source);
-        if !matches!(classification.frontend, Frontend::Parsed) {
+        let Ok(policy_source) = PolicySource::from_bytes(source.as_bytes().to_vec()) else {
             return;
-        }
-        let ast_json = match crate::frontend::ast_json(&source) {
-            Ok(ast_json) => ast_json,
-            Err(error) => panic!(
-                "{}: the harness frontend must serialize: {error}",
-                entry.label()
-            ),
+        };
+        let Ok(ast_json) = crate::frontend::ast_json(&source) else {
+            return;
         };
         self.fixtures += 1;
         let mutants = match ast_mutations::mutants(&source, &ast_json) {
@@ -69,18 +62,18 @@ impl<'a> Sweep<'a> {
             Err(error) => panic!("{}: {error}", entry.label()),
         };
         for mutant in &mutants {
-            self.mutant(entry, &source, mutant);
+            self.mutant(entry, &policy_source, mutant);
         }
     }
 
     /// Count one mutant and record it unless it was rejected as expected.
-    fn mutant(&mut self, entry: &Entry, source: &str, mutant: &Mutant) {
+    fn mutant(&mut self, entry: &Entry, policy_source: &PolicySource, mutant: &Mutant) {
         self.tested += 1;
         match self.counts.get_mut(mutant.class.as_str()) {
             Some(count) => *count += 1,
             None => panic!("{} is not a counted class", mutant.class.as_str()),
         }
-        if let Some(actual) = unexpected(self.profile, source, mutant) {
+        if let Some(actual) = unexpected(policy_source, mutant) {
             self.failures.push(describe(
                 &entry.label(),
                 &mutant.label,
@@ -148,28 +141,35 @@ impl<'a> Sweep<'a> {
 /// A decode rejection must carry a span inside the source as well as its
 /// expected code; a mutant reported without a usable span would fail the
 /// span contract the decoder exists to uphold.
-fn unexpected(profile: &Profile, source: &str, mutant: &Mutant) -> Option<String> {
-    match admission::admit(profile, source, &mutant.ast_json) {
-        Decision::Rejected(rejection)
-            if rejection.stage == Stage::Decode && rejection.code == mutant.expected =>
-        {
-            match rejection.span {
-                Some((start, end)) if start <= end && end <= source.len() => None,
-                span => Some(format!(
-                    "{} with a span outside the source: {span:?}",
-                    rejection.describe()
-                )),
+fn unexpected(policy_source: &PolicySource, mutant: &Mutant) -> Option<String> {
+    let len = policy_source.as_str().len();
+    match ast::decode(policy_source, &mutant.ast_json) {
+        Err(fault) if fault.code().stage() == Stage::Decode && fault.code() == mutant.expected => {
+            let span = fault.span();
+            let start = usize::try_from(span.start()).unwrap_or(usize::MAX);
+            let end = usize::try_from(span.end()).unwrap_or(usize::MAX);
+            if start <= end && end <= len {
+                None
+            } else {
+                Some(format!(
+                    "decode.{} with a span outside the source: [{start}, {end})",
+                    fault.code().as_wire()
+                ))
             }
         }
-        Decision::Rejected(rejection) => Some(rejection.describe()),
-        Decision::Admitted(ir) => Some(format!("the walk admitted {ir:?}")),
+        Err(fault) => Some(format!(
+            "decode.{} at [{}..{})",
+            fault.code().as_wire(),
+            fault.span().start(),
+            fault.span().end()
+        )),
+        Ok(module) => Some(format!("the decoder admitted {module:?}")),
     }
 }
 
 #[test]
 fn every_mutant_is_rejected_at_the_decode_stage() {
-    let profile = profile();
-    let mut sweep = Sweep::new(&profile);
+    let mut sweep = Sweep::new();
     for entry in &manifest() {
         sweep.fixture(entry);
     }
@@ -178,17 +178,19 @@ fn every_mutant_is_rejected_at_the_decode_stage() {
 
 #[test]
 fn the_unmutated_ast_of_every_admitted_fixture_is_admitted() {
-    let profile = profile();
     let mut checked = 0_usize;
     for entry in &manifest() {
         let Expected::Admitted { .. } = &entry.expected else {
             continue;
         };
         let source = source(entry);
-        let classification = admission::classify(&profile, &source);
-        match admission::compare(&entry.expected, &classification) {
-            admission::Comparison::Match => checked += 1,
-            admission::Comparison::Mismatch(detail) => {
+        let outcome = match decide(&source) {
+            Ok(outcome) => outcome,
+            Err(error) => panic!("{}: {error}", entry.label()),
+        };
+        match compare(&entry.expected, &outcome) {
+            Comparison::Match => checked += 1,
+            Comparison::Mismatch(detail) => {
                 panic!(
                     "{} is not admitted before mutation: {detail}",
                     entry.label()

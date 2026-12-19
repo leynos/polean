@@ -8,11 +8,7 @@
 
 use polean::frontend::recognizer::{METADATA, WitnessFault, confirm, recognize};
 
-use super::{
-    Tokens,
-    tests::{one_literal, same_tenant_ir, tokens_for},
-};
-use crate::support::profile;
+use super::tests::{one_literal, same_tenant_ir, tokens_for};
 
 /// The kernel signature the harness injects.
 type Kernel = fn(&[u8], &[&[u8]], &[bool]) -> Result<Vec<usize>, usize>;
@@ -22,13 +18,12 @@ type Kernel = fn(&[u8], &[&[u8]], &[bool]) -> Result<Vec<usize>, usize>;
 /// A faulty kernel must still recognize the source; if it does not, it was
 /// never given the chance to produce a wrong witness and the test proves
 /// nothing.
-fn witness_refusal(kernel: Kernel, source: &str, tokens: &Tokens<'_>) -> WitnessFault {
-    let bytes = tokens.bytes();
-    let offsets = match kernel(source.as_bytes(), &bytes, &tokens.needs_newline) {
+fn witness_refusal(kernel: Kernel, source: &str, bytes: &[&[u8]], flags: &[bool]) -> WitnessFault {
+    let offsets = match kernel(source.as_bytes(), bytes, flags) {
         Ok(offsets) => offsets,
         Err(at) => panic!("the faulty kernel must recognise the source, stopped at {at}"),
     };
-    match confirm(source.as_bytes(), &bytes, &tokens.needs_newline, &offsets) {
+    match confirm(source.as_bytes(), bytes, flags, &offsets) {
         Ok(()) => panic!("the witness accepted offsets from a faulty kernel"),
         Err(fault) => fault,
     }
@@ -84,10 +79,14 @@ fn accepts_a_bare_carriage_return(
 
 #[test]
 fn a_kernel_that_skips_the_metadata_rule_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = one_literal("# METADATA note");
-    let fault = witness_refusal(skips_the_metadata_rule, &source, &tokens);
+    let fault = witness_refusal(
+        skips_the_metadata_rule,
+        &source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
     assert_eq!(
         fault,
         WitnessFault::MetadataComment,
@@ -97,11 +96,15 @@ fn a_kernel_that_skips_the_metadata_rule_is_caught() {
 
 #[test]
 fn a_kernel_that_lets_a_token_follow_a_comment_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = "package #c authz\nimport rego.v1\n\ndefault allow := false\n\nallow if {\n    \
                   input.subject.tenant == input.resource.tenant\n}\n";
-    let fault = witness_refusal(lets_a_token_follow_a_comment, source, &tokens);
+    let fault = witness_refusal(
+        lets_a_token_follow_a_comment,
+        source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
     assert_eq!(
         fault,
         WitnessFault::CommentLineFeed,
@@ -111,11 +114,9 @@ fn a_kernel_that_lets_a_token_follow_a_comment_is_caught() {
 
 #[test]
 fn a_kernel_that_accepts_empty_trivia_is_caught() {
-    let tokens = Tokens {
-        text: vec!["package", "authz"],
-        needs_newline: vec![false, false],
-    };
-    let fault = witness_refusal(accepts_empty_trivia, "packageauthz", &tokens);
+    let bytes: [&[u8]; 2] = [b"package", b"authz"];
+    let flags = [false, false];
+    let fault = witness_refusal(accepts_empty_trivia, "packageauthz", &bytes, &flags);
     assert_eq!(
         fault,
         WitnessFault::EmptyGap,
@@ -125,10 +126,14 @@ fn a_kernel_that_accepts_empty_trivia_is_caught() {
 
 #[test]
 fn a_kernel_that_accepts_a_bare_carriage_return_is_caught() {
-    let profile = profile();
-    let tokens = tokens_for(&profile, &same_tenant_ir());
+    let tokens = tokens_for(&same_tenant_ir());
     let source = one_literal("# admission test").replacen("package ", "package\r ", 1);
-    let fault = witness_refusal(accepts_a_bare_carriage_return, &source, &tokens);
+    let fault = witness_refusal(
+        accepts_a_bare_carriage_return,
+        &source,
+        &tokens.bytes(),
+        tokens.needs_newline(),
+    );
     assert_eq!(
         fault,
         WitnessFault::GapByte,
