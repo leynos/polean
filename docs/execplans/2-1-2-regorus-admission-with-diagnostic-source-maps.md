@@ -400,7 +400,46 @@ another. The basis for these figures is in `Context and orientation`, under
   warm-up 1/1, 555 passed, 44 skipped, doctests green), `make markdownlint` (43
   files, 0 issues), `make design-check`, `make design-properties` (8
   properties), and `make design-boundary` (11 tests).
-- [ ] `EP-M5` source map, span proofs, and expected spans.
+- [x] (2026-12-19) `EP-M5` complete in `e265d10`:
+  `polean::frontend::recognizer` exports `Group`, `Refusal`, and the
+  crate-private `recognize_with_spans`; `spans.rs` and the new `span_checks.rs`
+  are compiled by Cargo and verified through `verus/admission_recognizer.rs`,
+  with the span specification, lemmas, and witnesses in
+  `verus/admission_spans.rs`. `tenant_write::admit` returns an `Admitted`
+  holding the `Policy` and a `SourceMap` sidecar aligned by position with rules
+  and atoms; a malformed token, flag, or group list, or a span that does not
+  fit, reports `internal.inconsistency` with a whole-source span. Every
+  rejected manifest entry now asserts a span and basis (17 `whole`, 76
+  `needle`, for 93 rejected entries; 21 admitted), and the baseline source map
+  is snapshotted. Measured against `370b0df`: code net 3,048 (limit 1,600;
+  overrun recorded in D21), churn 3,254, configuration net 0 (limit 150),
+  documentation net 24, 35 non-ExecPlan files (limit 140), 0 new `examples/`
+  fixtures. Overall from `561ca1d`: code net 6,032 (limit 6,500), churn 12,508,
+  configuration net 59, documentation net 200, 110 files, 7 new fixtures.
+  Conformance: IR and contracts unchanged; no atom added; the manifest,
+  source-map snapshot, BDD feature, layering test, layout tests, and four
+  sidecar properties plus `INV-total` cover the new surface; source maps derive
+  from token offsets with no run-time cross-check of trusted spans. Red/green:
+  `make verus` on the stub contracts reported 91 verified and 7 errors
+  (`L-spans-exec` and `L-admitted-bytes` postconditions and the span lemmas);
+  after the proofs and witnesses it reports 105 verified in the first layout
+  and 107 after `span_checks.rs` (settlement 64, capture 29, canonical 106),
+  with 34 negative controls all rejected, including the seven new admission
+  controls. A full admission-suite run exposed one property-generator defect: a
+  CRLF gap in the rectangular case put permitted trivia that the literal
+  collapse does not erase inside an atom span; the `INV-span-text` generator
+  now uses only `Space`/`Tab` gaps, and the targeted property run passed 5/5.
+  The final gate repair split `spans.rs` for Whitaker's `module_max_lines`,
+  grouped recognizer inputs, documented render constants, and cleared Clippy
+  findings without removing evidence. Gates green on `e265d10` (all eleven,
+  sequential): `make check-fmt` (3s), `make markdownlint` (2s, 43 files, 0
+  issues), `make typecheck` (45s), `make lint` (46s; interrogate, Whitaker,
+  yamllint, actionlint, cargo doc, Clippy), `make test` (310s; warm-up 1/626,
+  583 passed, 44 skipped, doctests 10 passed, compile-fail 1 passed),
+  `make test-scripts` (11s; 218 passed, Python 3.14.7), `make toolchain-smoke`
+  (42s; 22 passed), `make design-check` (1s), `make design-properties` (6s; 8
+  properties), `make design-boundary` (6s; 11 tests), and `make verus` (448s;
+  107/64/29/106 verified, 0 errors; 34 controls rejected).
 - [ ] `EP-M6` documentation and delivery closure.
 
 ## Surprises & discoveries
@@ -471,6 +510,20 @@ another. The basis for these figures is in `Context and orientation`, under
   `cannot find the build's target directory` until `target/CACHEDIR.TAG` was
   restored. Impact: environment-only repair, no tracked change; `make test`
   then passed.
+- Observation: the `INV-span-text` property's collapse removes runs of spaces
+  and tabs, while the recognizer permits comments and other trivia inside an
+  atom's span; a generator placing a comment or CRLF in an atom span therefore
+  failed the text comparison although admission was correct. Evidence: the
+  rectangular `Case` with `Gap::Crlf` failed
+  `a_shifted_atom_span_fails_the_text_check`'s precondition on the first full
+  admission run. Impact: the property generates only `Space` and `Tab` gaps and
+  documents that domain; `INV-sidecar` covers comment and line-feed trivia.
+- Observation: Whitaker's `module_max_lines` counts the whole source file and
+  does not exempt a documented exception; `spans.rs` at 430 lines failed even
+  though its module documentation stated the reason. Evidence: `make lint`,
+  `lint-whitaker` finding at `src/frontend/recognizer/mod.rs:20`. Impact: the
+  run-time token checks moved to `span_checks.rs` (D22); the proof root gained
+  two verified obligations, and the admission root report rose from 105 to 107.
 
 ## Decision log
 
@@ -676,6 +729,40 @@ another. The basis for these figures is in `Context and orientation`, under
   `unknown_node_is_a_tool_error` that never matched a test. Rationale: the
   trace must point at executable evidence; the planned coverage is unchanged.
   Date/Author: 2026-12-19, implementation agent.
+- D21. Decision: accept the `EP-M5` code-net overrun of 3,048 against the
+  milestone figure 1,600 (10% allowance 1,760) and record it rather than drop
+  evidence or change the limit; every overall tolerance holds from `561ca1d`
+  (code net 6,032 of 6,500, churn 12,508 of 16,000, configuration 59 of 150,
+  documentation 200 of 1,300, 110 of 140 files, 7 of 20 fixtures). Rationale:
+  the milestone's own requirements — the seven span obligations with witness
+  lemmas and seven controls, the verified wrapper and span derivation, the
+  layout and source map with their tests, the manifest spans, and the five
+  properties — account for the growth; the initial 1,600 forecast was too low,
+  and no test or proof was removed. Date/Author: 2026-12-19, implementation
+  agent.
+- D22. Decision: split the run-time token checks out of `spans.rs` into
+  `src/frontend/recognizer/span_checks.rs` and include it in the admission
+  proof root with `#[path]`, keeping `spans.rs` below the 400-line module bound
+  while both files remain compiled by Cargo and verified by Verus.
+  `check_token` and `check_tokens` return `bool` with postconditions
+  `r ==> token_permitted(token)` and
+  `r ==> (equal lengths and tokens_permitted(toks@))`; `spans.rs` names
+  `RecognizedSpans` as a type alias, and the span call sites use `let ... else`
+  instead of nested matches. The `hash-token-check-dropped` control now targets
+  `span_checks.rs`. Rationale: `spans.rs` reached 430 lines and failed
+  Whitaker's `module_max_lines`; extracting the checks keeps the verified unit
+  coherent and raises the admission root to 107 verified obligations.
+  Date/Author: 2026-12-19, implementation agent.
+- D23. Decision: clear the strict lint findings without suppression where the
+  code can change cleanly: `RecognizerInput` groups the recognizer's three
+  rendered lists for `finish_admission`; the two private renderer constants
+  gain docs; `layout_tests` and `support` use `let ... else`,
+  `ExpectedRejection`, `std::slice::from_ref`, and `replace_first`; and the two
+  verified span functions carry documented `#[expect(clippy::too_many_lines)]`
+  matching the kernel's precedent. Rationale: `make lint` runs Whitaker and
+  Clippy with `-D warnings`, and the verified loops cannot be split without
+  separating the proof from the code. Date/Author: 2026-12-19, implementation
+  agent.
 
 ## Outcomes & retrospective
 
