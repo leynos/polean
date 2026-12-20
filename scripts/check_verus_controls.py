@@ -292,7 +292,7 @@ CONTROLS: tuple[Control, ...] = (
 """,
         expects=(
             "assertion failed",
-            "admission_spans.rs",
+            "admission_spans/lemmas.rs",
             "lemma_offsets_monotone",
         ),
     ),
@@ -311,7 +311,7 @@ CONTROLS: tuple[Control, ...] = (
 """,
         expects=(
             "assertion failed",
-            "admission_spans.rs",
+            "admission_spans/lemmas.rs",
             "assert(span_start(offsets, a) < span_end(offsets, toks, b))",
             "lemma_offsets_monotone",
         ),
@@ -329,7 +329,7 @@ CONTROLS: tuple[Control, ...] = (
 """,
         expects=(
             "assertion failed",
-            "admission_spans.rs",
+            "admission_spans/lemmas.rs",
             "assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int))",
         ),
     ),

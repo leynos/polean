@@ -156,7 +156,7 @@ has it: `make design-properties PYTHON=/path/to/python`.
 advisory database, so it is a periodic dependency check rather than part of
 every commit. It is not in `make all` for that reason.
 `.github/workflows/audit.yml` runs `make audit` on pull requests (opened,
-synchronised, reopened, or ready for review) and pushes to `main` that touch
+synchronized, reopened, or ready for review) and pushes to `main` that touch
 `Cargo.toml` or `Cargo.lock`, on the weekly schedule `17 5 * * 2`, and by
 manual dispatch. It pins `cargo-audit` 0.22.0 through the pinned
 `taiki-e/install-action` commit, the newest release in that action's bundled
@@ -489,12 +489,13 @@ tokens with permitted trivia and the demanded line feeds, and that an `Err`
 offset lies within the source; a witness supplies the accepting direction on
 the baseline, and completeness is stated only for a canonical-token predicate,
 a sufficient condition rather than a characterization of every accepted input.
-The span proof (`verus/admission_spans.rs`) establishes that `spans` maps
-in-bounds groups to bounded spans, preserves sibling order, nests atom spans in
-rule spans, and composes each span from the group's tokens and intervening
-trivia, and that the shipped `recognize_with_spans` wrapper returns those
-conditions (`L-spans-exec`) along with the no-metadata and no-hidden-bytes
-conclusions. Its witness lemmas check the concrete baseline spans.
+The span proof (`verus/admission_spans.rs` and its `spec`, `lemmas`, and
+`witnesses` child modules) establishes that `spans` maps in-bounds groups to
+bounded spans, preserves sibling order, nests atom spans in rule spans, and
+composes each span from the group's tokens and intervening trivia, and that the
+shipped `recognize_with_spans` wrapper returns those conditions
+(`L-spans-exec`) along with the no-metadata and no-hidden-bytes conclusions.
+Its witness lemmas check the concrete baseline spans.
 
 The settlement proof establishes what acceptance means for a report settlement
 is given; it does not establish that the worker told the truth. The capture

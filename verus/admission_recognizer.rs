@@ -5,7 +5,8 @@
 //! the same files as library code, so the executed kernel and span wrapper and
 //! the verified ones cannot drift. The specification is
 //! `verus/admission_spec.rs`, and the lemma files are
-//! `verus/admission_lemmas.rs` and `verus/admission_spans.rs`.
+//! `verus/admission_lemmas.rs` and `verus/admission_spans.rs`, whose child
+//! modules `spec`, `lemmas`, and `witnesses` hold the span proof.
 //!
 //! Run `make verus` after `make install-verus`. The proof is an on-demand
 //! target: it is not part of `make all` or the pull-request gate.

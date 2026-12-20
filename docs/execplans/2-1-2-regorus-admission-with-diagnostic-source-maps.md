@@ -529,12 +529,12 @@ another. The basis for these figures is in `Context and orientation`, under
   `make audit` (0 vulnerabilities, 6 allowed warnings).
 
 - [x] (2026-12-20) Assessment repair for named control diagnostics. In
-  `verus/admission_spans.rs`, `lemma_span_bounds` binds the token-presence
-  premise as a term and omits the redundant non-empty assertion ahead of the
-  bounds checks, so `empty-token-clause-dropped` reports `assertion failed` at
-  `admission_spans.rs:242:16` on
+  `verus/admission_spans/lemmas.rs`, `lemma_span_bounds` binds the
+  token-presence premise as a term and omits the redundant non-empty assertion
+  ahead of the bounds checks, so `empty-token-clause-dropped` reports
+  `assertion failed` at `verus/admission_spans/lemmas.rs:58:16` on
   `assert(span_start(offsets, a) < span_end(offsets, toks, b));` and
-  `token-presence-clause-dropped` reports `assertion failed` at `:240:12` on
+  `token-presence-clause-dropped` reports `assertion failed` at `:56:12` on
   `assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int));`.
   `scripts/check_verus_controls.py` requires those assertion texts, and
   `tools/verus/README.md` records the updated required failures. The
@@ -551,6 +551,28 @@ another. The basis for these figures is in `Context and orientation`, under
   Clippy, Whitaker, yamllint, actionlint), `make test` (581 passed, 44 skipped,
   10 doctests, 1 compile-fail), `make test-scripts` (218 passed),
   `make toolchain-smoke` (22 passed), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
+  `make audit` (0 vulnerabilities, 6 allowed warnings).
+
+- [x] (2026-12-20) Formal-review repair round on `d49b5e1`. Repaired all eight
+  CodeRabbit Minor findings without changing profile semantics: corrected the
+  GitHub Actions `synchronized` spelling; made the ExecPlan v1-fixture
+  description match the observed rejection at `profile/import.shape`; separated
+  the admission-only `check` command (2.1.4) from the source-bound E0 command
+  (2.3.3) in the technical design; aligned the `WitnessFault::Shape` message
+  with its guard; retained `BASELINE` in the `over_line_count` corpus fixture;
+  separated atom and adapter counters in the layering non-vacuity test; rejected
+  `regorus` dev-dependency subtables with a regression test; and split
+  `verus/admission_spans.rs` into `spec.rs`, `lemmas.rs`, and `witnesses.rs`
+  (`admission_spans.rs` is now 29 lines, the children 187, 191, and 105),
+  updating the control expectations to the new assertion paths
+  (`verus/admission_spans/lemmas.rs:58:16` and `:56:12`). All twelve gates
+  passed on the repair tree: `make check-fmt` (42 files unchanged),
+  `make markdownlint` (43 files, 0 issues), `make typecheck`, `make lint`
+  (interrogate 395/395, Clippy, Whitaker, yamllint, actionlint), `make test`
+  (582 passed, 44 skipped, 10 doctests, 1 compile-fail), `make test-scripts`
+  (218 passed), `make toolchain-smoke` (22 passed), `make design-check`,
   `make design-properties` (8 properties), `make design-boundary` (11 tests),
   `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
   `make audit` (0 vulnerabilities, 6 allowed warnings).
@@ -956,9 +978,9 @@ another. The basis for these figures is in `Context and orientation`, under
   `lemma_span_bounds` binds `token_at(s, offsets[b] as int, toks[b])` as a
   proof term and omits the redundant non-empty-token assertion ahead of the
   bounds checks, so `empty-token-clause-dropped` fails at
-  `admission_spans.rs:242:16` on
+  `verus/admission_spans/lemmas.rs:58:16` on
   `assert(span_start(offsets, a) < span_end(offsets, toks, b))` and
-  `token-presence-clause-dropped` fails at `:240:12` on
+  `token-presence-clause-dropped` fails at `:56:12` on
   `assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int))`;
   `scripts/check_verus_controls.py` requires those assertion texts, and
   `tools/verus/README.md` records the same required failures. A separate
@@ -1512,9 +1534,10 @@ sense ADR 0005 states: tested, not proved.
   wrapper is the only thing that ties the kernel's offsets to the spans by
   proof. Domain: any `s`, `T`, `O` with `decomposes_at`; any group list.
   Artefact: `src/frontend/recognizer/spans.rs` inside `verus!`; lemmas in
-  `verus/admission_spans.rs`. The proof root gains a second `#[path]` module for
-  `spans.rs`; `KERNEL_DIR` in the control script and the workflow filters
-  widen to `src/frontend/recognizer/**`, so the new file is staged, scanned for
+  `verus/admission_spans.rs` and its `spec`, `lemmas`, and `witnesses` child
+  modules. The proof root gains a second `#[path]` module for `spans.rs`;
+  `KERNEL_DIR` in the control script and the workflow filters widen to
+  `src/frontend/recognizer/**`, so the new file is staged, scanned for
   forbidden constructs, and watched. The kernel's `mod spec` becomes visible to
   its sibling (C11 permits this). `EP-M0` Q4 confirms the wiring. Evidence:
   red, the lemmas are stated with empty bodies and `make verus` reports
@@ -1597,8 +1620,9 @@ sense ADR 0005 states: tested, not proved.
 - Obligation: `INV-neutral`, `INV-engine`, C6.
   Method: an integration test that reads the neutral modules' sources and
   searches for the atom names, `tenant_write`, `regorus::unstable`, and
-  `get_modules`; and a corpus fixture that is admitted as Rego v1 and would be
-  refused as v0. Artefact: `tests/admission/layering.rs`; one fixture under
+  `get_modules`; and a corpus fixture that parses as Rego v1 and is rejected by
+  the profile walk for its missing import, while a v0-configured engine refuses
+  to parse it. Artefact: `tests/admission/layering.rs`; one fixture under
   `examples/admission/`. Non-vacuity: the same search finds the atom names under
   `tenant_write`.
 

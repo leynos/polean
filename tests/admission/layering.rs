@@ -118,15 +118,22 @@ fn src_files(relative: &Path) -> Vec<(String, String)> {
     }
 }
 
+/// Every atom name found in `text`.
+fn atom_names(text: &str) -> Vec<&'static str> {
+    ATOM_NAMES
+        .iter()
+        .copied()
+        .filter(|name| text.contains(name))
+        .collect()
+}
+
 /// Every forbidden name found in `text`.
 fn forbidden_names(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    for name in ATOM_NAMES.iter().copied().chain(std::iter::once(ADAPTER)) {
-        if text.contains(name) {
-            found.push(name.to_owned());
-        }
-    }
-    found
+    atom_names(text)
+        .into_iter()
+        .chain(text.contains(ADAPTER).then_some(ADAPTER))
+        .map(str::to_owned)
+        .collect()
 }
 
 #[test]
@@ -163,14 +170,24 @@ fn nothing_under_src_uses_the_unstable_frontend_api() {
 
 #[test]
 fn the_same_search_finds_the_atoms_under_the_profile_adapter() {
-    let mut hits = Vec::new();
+    let mut atoms = Vec::new();
+    let mut adapters = Vec::new();
     for (path, text) in src_files(Path::new("src/frontend/tenant_write")) {
-        for name in forbidden_names(&text) {
-            hits.push(format!("{path}: {name}"));
+        for name in atom_names(&text) {
+            atoms.push((path.clone(), name));
+        }
+        if text.contains(ADAPTER) {
+            adapters.push((path, ADAPTER));
         }
     }
+    for name in ATOM_NAMES {
+        assert!(
+            atoms.iter().any(|(_, hit)| *hit == name),
+            "the search must find atom `{name}` under the profile adapter: {atoms:?}"
+        );
+    }
     assert!(
-        !hits.is_empty(),
-        "the search must find the atom names under the profile adapter"
+        !adapters.is_empty(),
+        "the search must find `{ADAPTER}` under the profile adapter"
     );
 }

@@ -26,17 +26,18 @@ There are four proof roots, and `make verus` runs all four before the controls.
 compiled by Cargo as library code and verified by Verus. The proof establishes
 that an `Ok` from the kernel decomposes the source into the rendered tokens
 with permitted trivia between them, and that the accepted source honours the
-flag list's line-feed demands. It also establishes the span obligations in
-`verus/admission_spans.rs`: sibling and nested token groups yield ordered and
-nested spans, every span is bounded in the source, and the wrapper's spans
-partition into the group's tokens and permitted trivia (`L-offsets-monotone`,
-`L-span-bounds`, `L-span-order`, `L-span-nesting`, `L-span-partition`). The
-executable span arithmetic `spans` is specified by an "if and only if" over
-group validity (`L-spans-exec`), and the run-time wrapper
-`recognize_with_spans` checks the token and flag lists and discharges
-`L-admitted-bytes`, including today's no-metadata and no-hidden-bytes
-conclusions. Witness lemmas instantiate the baseline's package span `[0, 13)`,
-a rule group with a nested atom group, and two sibling atoms.
+flag list's line-feed demands. It also establishes the span obligations in the
+`verus/admission_spans.rs` module and its `spec`, `lemmas`, and `witnesses`
+child modules: sibling and nested token groups yield ordered and nested spans,
+every span is bounded in the source, and the wrapper's spans partition into the
+group's tokens and permitted trivia (`L-offsets-monotone`, `L-span-bounds`,
+`L-span-order`, `L-span-nesting`, `L-span-partition`). The executable span
+arithmetic `spans` is specified by an "if and only if" over group validity
+(`L-spans-exec`), and the run-time wrapper `recognize_with_spans` checks the
+token and flag lists and discharges `L-admitted-bytes`, including today's
+no-metadata and no-hidden-bytes conclusions. Witness lemmas instantiate the
+baseline's package span `[0, 13)`, a rule group with a nested atom group, and
+two sibling atoms.
 
 Two exclusions are proved only under conditions on the token list, because the
 generic kernel's contract says nothing about token bytes beyond their being

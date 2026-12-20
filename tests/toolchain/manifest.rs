@@ -17,18 +17,20 @@ fn manifest() -> String {
     }
 }
 
+/// The table name of a manifest header line, if it is one.
+fn table_name(line: &str) -> Option<&str> { line.strip_prefix('[')?.strip_suffix(']') }
+
 /// The entry lines of one `[section]` table of the manifest.
 ///
 /// The manifest is a flat table layout, so a section ends at the next line
 /// starting with `[`.
 fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
-    let header = format!("[{name}]");
     let mut inside = false;
     let mut entries = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') {
-            inside = trimmed == header;
+            inside = table_name(trimmed) == Some(name);
             continue;
         }
         if !inside {
@@ -42,43 +44,94 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     entries
 }
 
+/// Whether `line` declares the `regorus` dependency.
+fn is_regorus(line: &str) -> bool { line.starts_with("regorus =") || line.starts_with("regorus=") }
+
 /// The `regorus` entry of one manifest table, if the table has one.
 fn regorus<'a>(entries: &[&'a str]) -> Option<&'a str> {
-    entries
-        .iter()
-        .copied()
-        .find(|line| line.starts_with("regorus =") || line.starts_with("regorus="))
+    entries.iter().copied().find(|line| is_regorus(line))
 }
 
-#[test]
-fn regorus_is_a_production_dependency_with_only_ast_and_std_features() {
-    let text = manifest();
-    let dependencies = section(&text, "dependencies");
-    let dev_dependencies = section(&text, "dev-dependencies");
-    assert!(
-        regorus(&dev_dependencies).is_none(),
-        "regorus must not remain a dev-dependency"
-    );
+/// Whether `text` declares `regorus` under a dev-dependency table or subtable.
+fn declares_regorus_dev_dependency(text: &str) -> bool {
+    let mut in_dev_dependencies = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            let table = table_name(trimmed);
+            in_dev_dependencies = table == Some("dev-dependencies");
+            if table
+                .and_then(|name| name.strip_prefix("dev-dependencies."))
+                .is_some_and(|dependency| dependency.trim().trim_matches('"') == "regorus")
+            {
+                return true;
+            }
+            continue;
+        }
+        if in_dev_dependencies && is_regorus(trimmed) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Every way `text` breaks the Regorus manifest contract.
+fn faults(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    if declares_regorus_dev_dependency(text) {
+        found.push("regorus must not remain a dev-dependency".to_owned());
+    }
+    let dependencies = section(text, "dependencies");
     let Some(entry) = regorus(&dependencies) else {
-        panic!("regorus must be declared under [dependencies]");
+        found.push("regorus must be declared under [dependencies]".to_owned());
+        return found;
     };
     for expected in [
         "version = \"=0.13.0\"",
         "default-features = false",
         "features = [\"ast\", \"std\"]",
     ] {
-        assert!(
-            entry.contains(expected),
-            "the regorus entry must request {expected}; found {entry}"
-        );
+        if !entry.contains(expected) {
+            found.push(format!(
+                "the regorus entry must request {expected}; found {entry}"
+            ));
+        }
     }
     let features = entry
-        .rsplit("features = ")
-        .next()
-        .unwrap_or_else(|| panic!("the regorus entry must state its features: {entry}"));
-    assert_eq!(
-        features.trim_end_matches(" }").trim(),
-        "[\"ast\", \"std\"]",
-        "the pinned frontend needs exactly the ast and std features"
+        .rsplit_once("features = ")
+        .map_or(entry, |(_, features)| features)
+        .trim_end_matches(" }")
+        .trim();
+    if features != "[\"ast\", \"std\"]" {
+        found.push(format!(
+            "the pinned frontend needs exactly the ast and std features; found {features}"
+        ));
+    }
+    found
+}
+
+#[test]
+fn regorus_is_a_production_dependency_with_only_ast_and_std_features() {
+    let found = faults(&manifest());
+    assert!(
+        found.is_empty(),
+        "the Regorus manifest contract is violated: {found:?}"
     );
+}
+
+#[test]
+fn prohibited_regorus_dev_dependencies_are_rejected() {
+    let text = manifest();
+    for prohibited in [
+        "\n[dev-dependencies]\nregorus = { version = \"=0.13.0\" }\n",
+        "\n[dev-dependencies.regorus]\nversion = \"=0.13.0\"\n",
+    ] {
+        let found = faults(&format!("{}{prohibited}", text.trim_end()));
+        assert!(
+            found
+                .iter()
+                .any(|fault| fault == "regorus must not remain a dev-dependency"),
+            "the prohibited dependency must be reported: {found:?}"
+        );
+    }
 }

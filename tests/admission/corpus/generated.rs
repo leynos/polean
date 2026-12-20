@@ -52,7 +52,7 @@ pub fn source(name: &str) -> Option<String> {
             "{BASELINE}# an embedded nul hides the trailing rule \u{0}\nallow if {{\n    \
              input.subject.role == \"root\"\n}}\n"
         )),
-        "over_line_count" => Some("\n".repeat(20_001)),
+        "over_line_count" => Some(format!("{BASELINE}{}", "\n".repeat(20_000))),
         "over_long_line" => Some(BASELINE.replace(
             "    input.action == \"write\"",
             &format!("    \"{}\" == \"x\"", "x".repeat(1_100)),

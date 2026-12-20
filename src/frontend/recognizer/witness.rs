@@ -48,7 +48,7 @@ pub enum WitnessFault {
 impl fmt::Display for WitnessFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self {
-            Self::Shape => "the witness has one offset and one flag per token",
+            Self::Shape => "the witness must have one offset and one flag per token",
             Self::EmptyToken => "a token is empty",
             Self::Overlap => "a token starts before the previous token ends",
             Self::EmptyGap => "the gap before a token is empty",
