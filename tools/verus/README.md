@@ -124,8 +124,8 @@ The twelve admission controls are:
 | specification | let `body_byte` admit NUL                    | T1's `lemma_comment_body_permitted`       |
 | specification | drop `comment_ok`'s metadata exclusion       | T2's `lemma_comment_no_metadata`          |
 | specification | let adjacent tokens overlap                  | `lemma_offsets_monotone`'s order assert   |
-| specification | drop the non-empty-token clause              | `lemma_offsets_monotone`'s length assert  |
-| specification | drop the token-presence clause               | `L-span-bounds`'s token-presence assert   |
+| specification | drop the non-empty-token clause              | `L-span-bounds`'s `x < y` assertion       |
+| specification | drop the token-presence clause               | `L-span-bounds`'s `y <= \|s\|` assertion  |
 | body          | drop the last token's length from a span     | `spans`'s end-offset assertion            |
 | body          | let a reversed group pass                    | `spans`'s group-order assertion           |
 | body          | return `None` from every `spans` call        | `spans`'s "if and only if" postcondition  |

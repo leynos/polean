@@ -528,6 +528,33 @@ another. The basis for these figures is in `Context and orientation`, under
   `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
   `make audit` (0 vulnerabilities, 6 allowed warnings).
 
+- [x] (2026-12-20) Assessment repair for named control diagnostics. In
+  `verus/admission_spans.rs`, `lemma_span_bounds` binds the token-presence
+  premise as a term and omits the redundant non-empty assertion ahead of the
+  bounds checks, so `empty-token-clause-dropped` reports `assertion failed` at
+  `admission_spans.rs:242:16` on
+  `assert(span_start(offsets, a) < span_end(offsets, toks, b));` and
+  `token-presence-clause-dropped` reports `assertion failed` at `:240:12` on
+  `assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int));`.
+  `scripts/check_verus_controls.py` requires those assertion texts, and
+  `tools/verus/README.md` records the updated required failures. The
+  reversed-group iff and wrapper no-`#` failures are demonstrated separately:
+  returning `Some(out)` for a reversed group reports
+  `postcondition not satisfied` at `src/frontend/recognizer/spans.rs:71:9` and
+  `:72:9`, while weakening `permitted_token_byte` to admit `#` makes
+  `recognize_with_spans` fail at `spans.rs:291:29`; the declared controls still
+  fail at `spans.rs:127:20` (staged line) and `span_checks.rs:43:20` in
+  `check_token` (D22, D27). Baseline and all four proof trees report
+  107/64/29/106 verified with 0 errors; all 34 controls reject. All twelve
+  gates pass on the settled candidate: `make check-fmt`, `make markdownlint`
+  (43 files, 0 issues), `make typecheck`, `make lint` (interrogate 395/395,
+  Clippy, Whitaker, yamllint, actionlint), `make test` (581 passed, 44 skipped,
+  10 doctests, 1 compile-fail), `make test-scripts` (218 passed),
+  `make toolchain-smoke` (22 passed), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
+  `make audit` (0 vulnerabilities, 6 allowed warnings).
+
 ## Surprises & discoveries
 
 - Observation: `docs/references.md`, which the task brief lists as a required
@@ -614,6 +641,17 @@ another. The basis for these figures is in `Context and orientation`, under
   `lint-whitaker` finding at `src/frontend/recognizer/mod.rs:20`. Impact: the
   run-time token checks moved to `span_checks.rs` (D22); the proof root gained
   two verified obligations, and the admission root report rose from 105 to 107.
+
+- Observation: Verus reports the first failed assertion or invariant in a
+  function body before its postcondition, and verifies callees modularly.
+  Evidence: the two `L-span-bounds` controls previously stopped at premise
+  assertions in `lemma_span_bounds`; the reversed-group control stops at the
+  in-body `group.first <= group.last` assertion; and the hash-token control
+  fails in the extracted `check_token` helper while `recognize_with_spans`
+  remains locally verified. Impact: `lemma_span_bounds` keeps its
+  token-presence premise as a proof term so its controls report the literal
+  bounds assertions, and the reversed-group postcondition and wrapper no-`#`
+  obligation are demonstrated separately (D27).
 
 ## Decision log
 
@@ -911,6 +949,30 @@ another. The basis for these figures is in `Context and orientation`, under
   the User-Facing Documentation pre-merge check explicitly allows recording the
   deferral in the ExecPlan with the release version that will carry the guide.
   Date/Author: 2026-12-20, implementation agent.
+- D27. Decision: keep the declared reversed-group and hash-token negative
+  control edits and demonstrate their named failures separately, while
+  adjusting the proof body of `lemma_span_bounds` so the two `L-span-bounds`
+  specification controls report the literal `x < y` and `y <= |s|` assertions.
+  `lemma_span_bounds` binds `token_at(s, offsets[b] as int, toks[b])` as a
+  proof term and omits the redundant non-empty-token assertion ahead of the
+  bounds checks, so `empty-token-clause-dropped` fails at
+  `admission_spans.rs:242:16` on
+  `assert(span_start(offsets, a) < span_end(offsets, toks, b))` and
+  `token-presence-clause-dropped` fails at `:240:12` on
+  `assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int))`;
+  `scripts/check_verus_controls.py` requires those assertion texts, and
+  `tools/verus/README.md` records the same required failures. A separate
+  demonstration that returns `Some(out)` for a reversed group reports
+  `postcondition not satisfied` at `src/frontend/recognizer/spans.rs:71:9` and
+  `:72:9`; weakening `permitted_token_byte` to drop `byte != b'#'` makes
+  `recognize_with_spans` fail at `spans.rs:291:29`. Rationale: Verus reports
+  the first failed assertion in a function body before its postcondition, and
+  D22's extraction makes `check_token` the failing obligation; the declared
+  controls still reject at `spans.rs:127:20` (staged line) and
+  `span_checks.rs:43:20` (staged line). No `requires`/`ensures` clause, runtime
+  behaviour, control mutation, or control count changed; baseline and all four
+  proof trees report 107/64/29/106 verified with 0 errors, and all 34 controls
+  reject. Date/Author: 2026-12-20, implementation agent.
 
 ## Outcomes & retrospective
 

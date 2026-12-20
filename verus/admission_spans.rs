@@ -233,9 +233,10 @@ pub proof fn lemma_span_bounds(
     ensures
         span_bounded_at(s, toks, offsets, a, b),
 {
-    assert(toks[b]@.len() > 0);
     assert(prefix_decomposes(s, toks, offsets, toks.len() as int));
-    assert(token_at(s, offsets[b] as int, toks[b]));
+    // Keep the presence premise as a term so failures report at the bounds
+    // assertion below rather than at a separate premise assertion.
+    let _present: bool = token_at(s, offsets[b] as int, toks[b]);
     assert((offsets[b] as int) + toks[b]@.len() <= (s.len() as int));
     if a == b {
         assert(span_start(offsets, a) < span_end(offsets, toks, b));
