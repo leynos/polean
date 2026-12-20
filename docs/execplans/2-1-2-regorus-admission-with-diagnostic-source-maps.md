@@ -581,10 +581,11 @@ another. The basis for these figures is in `Context and orientation`, under
   candidate-bound ExecPlan follow-up replies 7881943954 and 7882592846 on
   `2623cf4` and `2d09ce1` found that valid TOML headers with trailing comments
   and quoted inline dependency keys escaped the guard.
-  `tests/toolchain/manifest.rs` now ends `table_name` at the closing bracket
-  and accepts an empty or `#` comment tail, and `is_regorus` inspects the
-  dependency key so quoted keys and dotted forms such as `regorus.version` are
-  recognised. The regression test covers commented inline and subtable headers,
+  `tests/toolchain/manifest.rs` now parses TOML headers into quoted segments,
+  accepts empty or `#` comment tails and whitespace around dots, and
+  `is_regorus` inspects the key identifier so quoted keys and dotted forms such
+  as `regorus.version` are recognised. The regression test covers commented
+  inline and subtable headers, quoted table segments, whitespace around dots,
   single- and double-quoted inline keys, and dotted dev-dependency keys. The
   proof assessment replies 7881969596 and 7882603849 remained clear. All twelve
   gates pass on this repair tree: `make check-fmt` (42 files unchanged),

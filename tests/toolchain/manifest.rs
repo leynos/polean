@@ -17,16 +17,55 @@ fn manifest() -> String {
     }
 }
 
-/// The table name of a manifest header line, if it is one.
+/// The trimmed, unquoted value of one TOML table-header segment.
+fn unquote_segment(segment: &str) -> &str {
+    let trimmed = segment.trim();
+    trimmed
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .or_else(|| {
+            trimmed
+                .strip_prefix('\'')
+                .and_then(|rest| rest.strip_suffix('\''))
+        })
+        .unwrap_or(trimmed)
+}
+
+/// The trimmed and unquoted segments of one TOML dotted table key.
+fn table_segments(inner: &str) -> Vec<&str> {
+    let mut segments = Vec::new();
+    let mut start = 0;
+    let mut quote: Option<char> = None;
+    for (index, character) in inner.char_indices() {
+        match (quote, character) {
+            (None, '"' | '\'') => quote = Some(character),
+            (Some(active), current) if current == active => quote = None,
+            (None, '.') => {
+                let segment = inner.get(start..index).unwrap_or(inner);
+                segments.push(unquote_segment(segment));
+                start = index + character.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    let last = inner.get(start..).unwrap_or(inner);
+    segments.push(unquote_segment(last));
+    segments
+}
+
+/// The table-header segments of `line`, if it is a manifest header.
 ///
-/// TOML permits a trailing comment after a table header, so the header ends at
-/// the first closing bracket and the remaining text is either empty or a
-/// comment.
-fn table_name(line: &str) -> Option<&str> {
+/// TOML permits whitespace around dotted segments and a trailing comment after
+/// a table header, so the header ends at the first closing bracket and the
+/// remaining text is either empty or a comment.
+fn table_parts(line: &str) -> Option<Vec<&str>> {
     let rest = line.strip_prefix('[')?;
-    let (name, after) = rest.split_once(']')?;
+    let (inner, after) = rest.split_once(']')?;
     let remainder = after.trim_start();
-    (remainder.is_empty() || remainder.starts_with('#')).then_some(name.trim())
+    if !(remainder.is_empty() || remainder.starts_with('#')) {
+        return None;
+    }
+    Some(table_segments(inner))
 }
 
 /// The entry lines of one `[section]` table of the manifest.
@@ -39,7 +78,9 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     for line in text.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') {
-            inside = table_name(trimmed) == Some(name);
+            inside = table_parts(trimmed)
+                .as_deref()
+                .is_some_and(|parts| parts.len() == 1 && parts.first().copied() == Some(name));
             continue;
         }
         if !inside {
@@ -86,15 +127,9 @@ fn declares_regorus_dev_dependency(text: &str) -> bool {
     let mut in_dev_dependencies = false;
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            let table = table_name(trimmed);
-            in_dev_dependencies = table == Some("dev-dependencies");
-            if table
-                .and_then(|name| name.strip_prefix("dev-dependencies."))
-                .is_some_and(|dependency| {
-                    dependency.trim().trim_matches(|ch| ch == '"' || ch == '\'') == "regorus"
-                })
-            {
+        if let Some(parts) = table_parts(trimmed) {
+            in_dev_dependencies = matches!(parts.as_slice(), ["dev-dependencies"]);
+            if matches!(parts.as_slice(), ["dev-dependencies", "regorus", ..]) {
                 return true;
             }
             continue;
@@ -161,6 +196,10 @@ fn prohibited_regorus_dev_dependencies_are_rejected() {
         "\n[dev-dependencies]\n'regorus' = { version = \"=0.13.0\" }\n",
         "\n[dev-dependencies]\n\"regorus\" = { version = \"=0.13.0\" }\n",
         "\n[dev-dependencies]\nregorus.version = \"=0.13.0\"\n",
+        "\n[dev-dependencies]\n\"regorus\".version = \"=0.13.0\"\n",
+        "\n[dev-dependencies . regorus]\nversion = \"=0.13.0\"\n",
+        "\n[dev-dependencies . \"regorus\"]\nversion = \"=0.13.0\"\n",
+        "\n[dev-dependencies.'regorus'] # parser test dependency\nversion = \"=0.13.0\"\n",
     ] {
         let found = faults(&format!("{}{prohibited}", text.trim_end()));
         assert!(
