@@ -577,6 +577,24 @@ another. The basis for these figures is in `Context and orientation`, under
   `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
   `make audit` (0 vulnerabilities, 6 allowed warnings).
 
+- [x] (2026-12-20) Assessment repair for commented manifest headers. The
+  candidate-bound ExecPlan follow-up reply 7881943954 on `2623cf4` found that a
+  valid TOML table header with a trailing comment, such as
+  `[dev-dependencies.regorus] # parser test dependency`, escaped the manifest
+  guard. `tests/toolchain/manifest.rs` now ends `table_name` at the closing
+  bracket and accepts an empty or `#` comment tail (also handling single-quoted
+  dependency names), and the regression test rejects commented inline and
+  subtable dev-dependencies. The proof assessment reply 7881969596 remained
+  clear. All twelve gates pass on this repair tree: `make check-fmt` (42 files
+  unchanged), `make markdownlint` (43 files, 0 issues), `make typecheck`,
+  `make lint` (interrogate 395/395, Clippy, Whitaker, yamllint, actionlint),
+  `make test` (582 passed, 44 skipped, 10 doctests, 1 compile-fail),
+  `make test-scripts` (218 passed), `make toolchain-smoke` (22 passed),
+  `make design-check`, `make design-properties` (8 properties),
+  `make design-boundary` (11 tests), `make verus` (107/64/29/106 verified, 0
+  errors; 34 controls rejected), and `make audit` (0 vulnerabilities, 6 allowed
+  warnings).
+
 ## Surprises & discoveries
 
 - Observation: `docs/references.md`, which the task brief lists as a required

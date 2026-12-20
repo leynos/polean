@@ -18,7 +18,16 @@ fn manifest() -> String {
 }
 
 /// The table name of a manifest header line, if it is one.
-fn table_name(line: &str) -> Option<&str> { line.strip_prefix('[')?.strip_suffix(']') }
+///
+/// TOML permits a trailing comment after a table header, so the header ends at
+/// the first closing bracket and the remaining text is either empty or a
+/// comment.
+fn table_name(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix('[')?;
+    let (name, after) = rest.split_once(']')?;
+    let remainder = after.trim_start();
+    (remainder.is_empty() || remainder.starts_with('#')).then_some(name.trim())
+}
 
 /// The entry lines of one `[section]` table of the manifest.
 ///
@@ -62,7 +71,9 @@ fn declares_regorus_dev_dependency(text: &str) -> bool {
             in_dev_dependencies = table == Some("dev-dependencies");
             if table
                 .and_then(|name| name.strip_prefix("dev-dependencies."))
-                .is_some_and(|dependency| dependency.trim().trim_matches('"') == "regorus")
+                .is_some_and(|dependency| {
+                    dependency.trim().trim_matches(|ch| ch == '"' || ch == '\'') == "regorus"
+                })
             {
                 return true;
             }
@@ -125,6 +136,8 @@ fn prohibited_regorus_dev_dependencies_are_rejected() {
     for prohibited in [
         "\n[dev-dependencies]\nregorus = { version = \"=0.13.0\" }\n",
         "\n[dev-dependencies.regorus]\nversion = \"=0.13.0\"\n",
+        "\n[dev-dependencies] # parser test dependency\nregorus = { version = \"=0.13.0\" }\n",
+        "\n[dev-dependencies.regorus] # parser test dependency\nversion = \"=0.13.0\"\n",
     ] {
         let found = faults(&format!("{}{prohibited}", text.trim_end()));
         assert!(
