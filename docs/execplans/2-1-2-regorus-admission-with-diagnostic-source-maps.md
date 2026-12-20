@@ -875,26 +875,27 @@ another. The basis for these figures is in `Context and orientation`, under
   its install action and documented the audit triggers and pinned tool in the
   developers' guide; local CodeScene delta findings in 16 files were refactored
   to code health 10.0 without directives or rule overrides; the ExecPlan
-  assessment widened the span-text property oracle to token-by-token matching
-  over every permitted trivia class, restored the six-class generator with a
-  seeded off-by-one red run, and restored ADR 0008 to its accepted base text.
-  Why needed: the unchanged base lockfile failed the owner-requested audit
-  workflow on four RUSTSEC advisories; the CodeScene delta reported 22 findings
-  across 16 files; and the ExecPlan assessment found the narrowed property,
-  edited ADR historical text, and unreconciled departures. Additional
-  expenditure: two patch-level dependency changes (`serde_json` 1.0.154 to
-  1.0.157, `tokio` 1.54.0 to 1.54.1), and the EP-M5 overrun of 1,288 code-net
-  lines; overall tolerances from `561ca1d` still hold (code net 6,351 of 6,500,
-  churn 13,257 of 16,000, configuration net 67 of 150, documentation net 388 of
-  1,300, 125 of 140 files, 7 of 20 fixtures). Mitigations: the dependency
-  update is the minimum security patch clearing those advisories with no API or
-  behaviour change; all 16 refactored files preserve behaviour at code health
-  10.0 with no suppressions or rule overrides and stay within module bounds;
-  the ADR historical text is preserved; each widening or repair is backed by a
-  seeded fault or regression test; and all twelve gates passed on the settled
-  tree (including 581 tests, 107/64/29/106 verified obligations with 34
-  controls rejected, and `make audit` with 0 vulnerabilities). Date/Author:
-  2026-12-19, implementation agent; owner approval recorded 2026-12-20.
+  assessment repair widened the span-text property oracle to token-by-token
+  matching over every permitted trivia class, restored the six-class generator
+  with a seeded off-by-one red run, and restored ADR 0008 to its accepted base
+  text. Why needed: the unchanged base lockfile failed the owner-requested
+  audit workflow on four RUSTSEC advisories; the CodeScene delta reported 19
+  introduced and 2 unchanged findings across 16 files; and the ExecPlan
+  assessment found the narrowed property, edited ADR historical text, and
+  unreconciled departures. Additional expenditure: two patch-level dependency
+  changes (`serde_json` 1.0.154 to 1.0.157, `tokio` 1.54.0 to 1.54.1), and the
+  EP-M5 overrun of 1,288 code-net lines; overall tolerances from `561ca1d`
+  still hold (code net 6,351 of 6,500, churn 13,257 of 16,000, configuration
+  net 67 of 150, documentation net 388 of 1,300, 125 of 140 files, 7 of 20
+  fixtures). Mitigations: the dependency update is the minimum security patch
+  clearing those advisories with no API or behaviour change; all 16 refactored
+  files preserve behaviour at code health 10.0 with no suppressions or rule
+  overrides and stay within module bounds; the ADR historical text is
+  preserved; the widened span-text oracle is backed by a seeded-layout red run;
+  and all twelve gates passed on the settled tree (including 581 tests,
+  107/64/29/106 verified obligations with 34 controls rejected, and
+  `make audit` with 0 vulnerabilities). Date/Author: 2026-12-19, implementation
+  agent; owner approval recorded 2026-12-20.
 
 ## Outcomes & retrospective
 
