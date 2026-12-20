@@ -69,13 +69,9 @@ obligations.
 
 ### Production dependencies
 
-`serde =1.0.229` with `derive`, `serde_json =1.0.157`, and
+`serde =1.0.229` with `derive`, `serde_json =1.0.154`, and
 `vstd =0.0.0-2026-09-06-0133` move from `[dev-dependencies]` to
-`[dependencies]` at the versions already locked. The 2.1.2 delivery repair on
-2026-12-19 raised `serde_json` from 1.0.154 to 1.0.157 and the transitive
-`tokio` lock from 1.54.0 to 1.54.1 to clear RUSTSEC-2026-0649,
-RUSTSEC-2026-0650, RUSTSEC-2026-0659, and RUSTSEC-2026-0384; no API or
-behaviour change was needed.
+`[dependencies]` at the versions already locked.
 
 - `serde` and `serde_json` decode the IR. The IR types themselves implement
   neither trait: the decoders classify every fault in repository code, so

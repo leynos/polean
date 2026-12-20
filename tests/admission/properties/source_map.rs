@@ -5,13 +5,7 @@ use polean::{
     frontend::tenant_write::{Admitted, canonical_tokens},
     ir::Atom,
 };
-use proptest::{
-    arbitrary::any,
-    prop_assert,
-    prop_assert_eq,
-    prop_assert_ne,
-    test_runner::TestCaseError,
-};
+use proptest::{prop_assert, prop_assert_eq, prop_assert_ne, test_runner::TestCaseError};
 
 use super::{
     case::{self, Case, Gap},
@@ -44,33 +38,15 @@ impl<'a> PolicyText<'a> {
         start_index <= end_index && self.0.get(start_index..end_index).is_some()
     }
 
-    /// Collapse runs of spaces and tabs in the source to one space.
-    fn collapse(self) -> String {
-        let mut out = String::new();
-        let mut in_run = false;
-        for ch in self.0.chars() {
-            let is_space = ch == ' ' || ch == '\t';
-            if is_space && !in_run {
-                out.push(' ');
-            }
-            if !is_space {
-                out.push(ch);
-            }
-            in_run = is_space;
-        }
-        out
-    }
-
-    /// Whether the source range is the contract text of `atom`, with runs of
-    /// spaces and tabs collapsed to one space.
+    /// Whether `range` spells `atom` with permitted trivia between its tokens.
     fn atom_text_matches(self, profile: &Profile, range: (usize, usize), atom: Atom) -> bool {
-        let Some(text) = self.0.get(range.0..range.1) else {
+        let Some(span) = self.0.as_bytes().get(range.0..range.1) else {
             return false;
         };
         let Some(expected) = profile.atom_text(atom.name_str()) else {
             return false;
         };
-        PolicyText(text).collapse() == expected
+        check_tokens(span, expected) == Some(span.len())
     }
 
     /// Check that the header spans are bounded and ordered, and that the rule
@@ -175,6 +151,52 @@ impl<'a> PolicyText<'a> {
     }
 }
 
+/// The offset after matching `expected`'s tokens in `span`, or `None`.
+fn check_tokens(span: &[u8], expected: &str) -> Option<usize> {
+    let mut at = 0;
+    let mut first = true;
+    for token in expected.split(' ') {
+        if !first {
+            let next = skip_trivia(span, at)?;
+            if next == at {
+                return None;
+            }
+            at = next;
+        }
+        let rest = span.get(at..)?;
+        if !rest.starts_with(token.as_bytes()) {
+            return None;
+        }
+        at += token.len();
+        first = false;
+    }
+    Some(at)
+}
+
+/// The first offset in `bytes` at or after `at` that is not permitted trivia.
+fn skip_trivia(bytes: &[u8], mut at: usize) -> Option<usize> {
+    loop {
+        let Some(&byte) = bytes.get(at) else {
+            return Some(at);
+        };
+        match byte {
+            b' ' | b'\t' | b'\n' => at += 1,
+            b'\r' if bytes.get(at + 1) == Some(&b'\n') => at += 2,
+            b'#' => {
+                while bytes.get(at).is_some_and(|b| !matches!(b, b'\r' | b'\n')) {
+                    at += 1;
+                }
+                match bytes.get(at) {
+                    Some(b'\r') if bytes.get(at + 1) == Some(&b'\n') => at += 2,
+                    Some(b'\n') => at += 1,
+                    _ => return None,
+                }
+            }
+            _ => return Some(at),
+        }
+    }
+}
+
 /// Admit `source`, or fail the property naming the outcome.
 fn admit_source(source: PolicyText<'_>, context: &str) -> Result<Admitted, TestCaseError> {
     match decide(source.as_str()) {
@@ -239,26 +261,18 @@ fn trivia_changes_the_map_not_the_policy() {
     }
 }
 
-/// The atom-span text check is stated for spaces and tabs, the trivia the
-/// invariant collapses. A generated comment or line feed inside an atom span
-/// is permitted trivia that the check does not erase, so the generator here
-/// uses only the two collapsible classes and upgrades required line feeds at
-/// the atom boundaries.
+/// Every generated source, with all six trivia classes, has atom spans that
+/// spell the contract text with permitted trivia between the tokens.
 #[test]
 fn atom_spans_match_the_contract_text() {
     let profile = profile();
-    let strategy = (case::strategy(&profile), any::<bool>());
+    let strategy = case::strategy(&profile);
     let outcome = runner(
         CASES,
         "tests/admission/properties/regressions-span-text.txt",
     )
-    .run(&strategy, |(generated, use_tabs)| {
-        let gap = if use_tabs { Gap::Tab } else { Gap::Space };
-        let source_case = Case {
-            ir: generated.ir,
-            gaps: vec![gap],
-        };
-        let source = case::source(&profile, &source_case);
+    .run(&strategy, |generated| {
+        let source = case::source(&profile, &generated);
         let text = PolicyText::new(&source);
         let admitted = admit_source(text, "generated source")?;
         let map = admitted.source_map();

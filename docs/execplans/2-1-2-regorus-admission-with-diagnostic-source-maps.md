@@ -7,7 +7,8 @@ current as work proceeds.
 
 Status: COMPLETE (revision 3; community-of-experts review applied; the owner's
 decisions of 2026-12-17 recorded; approved by the user on 2026-12-17;
-implementation completed 2026-12-19).
+implementation completed 2026-12-19; the owner approved both D25 delivery
+departures on 2026-12-20).
 
 Branch: `2-1-2-regorus-admission-with-diagnostic-source-maps`.
 
@@ -163,7 +164,10 @@ Hard invariants. Violation requires escalation, not a workaround.
 - C13. Authorized dependency change: `regorus` moves from `[dev-dependencies]`
   to `[dependencies]` at the same pin and features. No other dependency is
   added, removed, or changed. `thiserror` is not introduced; errors stay
-  hand-written, matching `src/source/` and `src/ir/`.
+  hand-written, matching `src/source/` and `src/ir/`. For the 2026-12-19
+  delivery repair, D25 records the security-only exception raising `serde_json`
+  to 1.0.157 and the locked `tokio` to 1.54.1; the owner approved it on
+  2026-12-20, limited to this exception.
 - C14. No compatibility machinery. The crate is unpublished and pre-1.0, and
   the spike is test-only. Each milestone moves a layer and updates every caller
   in the same change. No alias, facade, deprecated entry point, shim, or second
@@ -211,7 +215,9 @@ deletions) bounds how much moved code is rewritten.
   `EP-M1` 800, `EP-M2` 1,300, `EP-M3` 800, `EP-M4` 1,700, `EP-M5` 1,600,
   `EP-M6` 300. A milestone may exceed its own figure by up to 10% without
   stopping, provided the overall limit holds and the overrun is recorded in
-  `Decision log`.
+  `Decision log`; the EP-M5 overrun beyond that allowance is recorded in D21,
+  and D25 records the owner's 2026-12-20 approval of it, together with the C13
+  exception.
 - Code, churn: stop above 16,000 lines of additions plus deletions with rename
   detection at 50%. Churn far above the net figure means moved code is being
   rewritten instead of promoted.
@@ -426,20 +432,22 @@ another. The basis for these figures is in `Context and orientation`, under
   and 107 after `span_checks.rs` (settlement 64, capture 29, canonical 106),
   with 34 negative controls all rejected, including the seven new admission
   controls. A full admission-suite run exposed one property-generator defect: a
-  CRLF gap in the rectangular case put permitted trivia that the literal
-  collapse does not erase inside an atom span; the `INV-span-text` generator
-  now uses only `Space`/`Tab` gaps, and the targeted property run passed 5/5.
-  The final gate repair split `spans.rs` for Whitaker's `module_max_lines`,
-  grouped recognizer inputs, documented render constants, and cleared Clippy
-  findings without removing evidence. Gates green on `e265d10` (all eleven,
-  sequential): `make check-fmt` (3s), `make markdownlint` (2s, 43 files, 0
-  issues), `make typecheck` (45s), `make lint` (46s; interrogate, Whitaker,
-  yamllint, actionlint, cargo doc, Clippy), `make test` (310s; warm-up 1/626,
-  583 passed, 44 skipped, doctests 10 passed, compile-fail 1 passed),
-  `make test-scripts` (11s; 218 passed, Python 3.14.7), `make toolchain-smoke`
-  (42s; 22 passed), `make design-check` (1s), `make design-properties` (6s; 8
-  properties), `make design-boundary` (6s; 11 tests), and `make verus` (448s;
-  107/64/29/106 verified, 0 errors; 34 controls rejected).
+  CRLF gap in the rectangular case put permitted trivia that a literal
+  space-and-tab collapse did not erase inside an atom span. The initial repair
+  narrowed the generator to `Space`/`Tab` and the targeted property passed 5/5;
+  the 2026-12-19 assessment repair replaced that collapse with a
+  permitted-trivia oracle and restored the full six-class generator. The final
+  gate repair split `spans.rs` for Whitaker's `module_max_lines`, grouped
+  recognizer inputs, documented render constants, and cleared Clippy findings
+  without removing evidence. Gates green on `e265d10` (all eleven, sequential):
+  `make check-fmt` (3s), `make markdownlint` (2s, 43 files, 0 issues),
+  `make typecheck` (45s), `make lint` (46s; interrogate, Whitaker, yamllint,
+  actionlint, cargo doc, Clippy), `make test` (310s; warm-up 1/626, 583 passed,
+  44 skipped, doctests 10 passed, compile-fail 1 passed), `make test-scripts`
+  (11s; 218 passed, Python 3.14.7), `make toolchain-smoke` (42s; 22 passed),
+  `make design-check` (1s), `make design-properties` (6s; 8 properties),
+  `make design-boundary` (6s; 11 tests), and `make verus` (448s; 107/64/29/106
+  verified, 0 errors; 34 controls rejected).
 - [x] (2026-12-19) `EP-M6` complete in `2bbfd2d`: the ADR 0005 amendment,
   technical design §§4.1, 6, 6.1, and 13, users' and developers' guides,
   vocabulary, repository layout, contents index, README, AGENTS orientation,
@@ -487,20 +495,38 @@ another. The basis for these figures is in `Context and orientation`, under
   base lockfile: `serde_json` 1.0.154 (RUSTSEC-2026-0649, 2026-0650, 2026-0659)
   and `tokio` 1.54.0 (RUSTSEC-2026-0384). The repair pins
   `serde_json = "=1.0.157"` and updates the lockfile to `serde_json` 1.0.157 and
-  `tokio` 1.54.1, with no API or behaviour change; ADR 0008 records it, and
-  the developers' guide now documents the audit workflow's triggers and pinned
-  `cargo-audit` 0.22.0. Local CodeScene delta `04846f5..3ba76ba` (CLI 1.0.56,
-  no repository configuration) reported findings in 16 files; all 16 were
-  refactored without directives or rule overrides and each now reviews at code
-  health 10.0. All gates passed on the repair candidate: `make check-fmt`,
-  `make markdownlint` (43 files, 0 issues), `make typecheck` (172s),
-  `make lint` (220s; interrogate 395/395, Clippy, Whitaker, yamllint,
-  actionlint), `make test` (355s; 581 passed, 44 skipped, 10 doctests, 1
-  compile-fail), `make test-scripts` (10s; 218 passed), `make toolchain-smoke`
-  (60s; 22 passed), `make design-check`, `make design-properties` (8
-  properties), `make design-boundary` (11 tests), `make verus` (1019s;
-  107/64/29/106 verified, 0 errors; 34 controls rejected), and `make audit`
-  (2s; 0 vulnerabilities, 6 allowed warnings).
+  `tokio` 1.54.1, with no API or behaviour change; D25 records the
+  owner-approved C13 exception, and the developers' guide documents the audit
+  workflow's triggers and pinned `cargo-audit` 0.22.0. Local CodeScene delta
+  `04846f5..3ba76ba` (CLI 1.0.56, no repository configuration) reported
+  findings in 16 files; all 16 were refactored without directives or rule
+  overrides and each now reviews at code health 10.0. All gates passed on the
+  repair candidate: `make check-fmt`, `make markdownlint` (43 files, 0 issues),
+  `make typecheck` (172s), `make lint` (220s; interrogate 395/395, Clippy,
+  Whitaker, yamllint, actionlint), `make test` (355s; 581 passed, 44 skipped,
+  10 doctests, 1 compile-fail), `make test-scripts` (10s; 218 passed),
+  `make toolchain-smoke` (60s; 22 passed), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  `make verus` (1019s; 107/64/29/106 verified, 0 errors; 34 controls rejected),
+  and `make audit` (2s; 0 vulnerabilities, 6 allowed warnings).
+- [x] (2026-12-19) Delivery repair after ExecPlan assessment. Restored ADR 0008
+  to its accepted base text, as C15 requires. Replaced the narrowed span-text
+  oracle with token-by-token matching that permits spaces, tabs, line feeds,
+  blank lines, comments, and CRLF between tokens, and restored the full
+  six-class generator. Seeding a production-layout off-by-one (`atom_last` one
+  token early) made `atom_spans_match_the_contract_text` fail with "the atom
+  span [63..84) does not spell admin_role" (`/tmp/span-text-seeded-red.out`);
+  the fault was reverted. D25 records the owner's 2026-12-20 approval of the
+  C13 security exception and the D21 overrun; the `INV-span-text` and oracle
+  wording now match the delivered evidence. All twelve gates passed on the
+  settled repair tree: `make check-fmt` (42 files unchanged),
+  `make markdownlint` (43 files, 0 issues), `make typecheck`, `make lint`
+  (interrogate 395/395, Clippy, Whitaker, yamllint, actionlint), `make test`
+  (581 passed, 44 skipped, 10 doctests, 1 compile-fail), `make test-scripts`
+  (218 passed), `make toolchain-smoke` (22 passed), `make design-check`,
+  `make design-properties` (8 properties), `make design-boundary` (11 tests),
+  `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
+  `make audit` (0 vulnerabilities, 6 allowed warnings).
 
 ## Surprises & discoveries
 
@@ -576,8 +602,12 @@ another. The basis for these figures is in `Context and orientation`, under
   failed the text comparison although admission was correct. Evidence: the
   rectangular `Case` with `Gap::Crlf` failed
   `a_shifted_atom_span_fails_the_text_check`'s precondition on the first full
-  admission run. Impact: the property generates only `Space` and `Tab` gaps and
-  documents that domain; `INV-sidecar` covers comment and line-feed trivia.
+  admission run. Impact: the initial repair narrowed the property to `Space` and
+  `Tab` gaps; the 2026-12-19 assessment repair replaced the collapse with a
+  token-and-trivia oracle that covers all six classes and restored the full
+  generator. A seeded production-layout off-by-one is caught by the property;
+  the delivery repair records that red run. `INV-sidecar` also covers comment
+  and line-feed trivia.
 - Observation: Whitaker's `module_max_lines` counts the whole source file and
   does not exempt a documented exception; `spans.rs` at 430 lines failed even
   though its module documentation stated the reason. Evidence: `make lint`,
@@ -798,7 +828,9 @@ another. The basis for these figures is in `Context and orientation`, under
   lemmas and seven controls, the verified wrapper and span derivation, the
   layout and source map with their tests, the manifest spans, and the five
   properties — account for the growth; the initial 1,600 forecast was too low,
-  and no test or proof was removed. Date/Author: 2026-12-19, implementation
+  and no test or proof was removed. The implementation agent's acceptance is
+  recorded in D25, and the owner approved the overrun on 2026-12-20, limited to
+  this departure and the C13 exception. Date/Author: 2026-12-19, implementation
   agent.
 - D22. Decision: split the run-time token checks out of `spans.rs` into
   `src/frontend/recognizer/span_checks.rs` and include it in the admission
@@ -831,6 +863,38 @@ another. The basis for these figures is in `Context and orientation`, under
   property carries its harness path. Rationale: the plan requires a traced item
   to name actual evidence; every named gap is now closed. Date/Author:
   2026-12-19, implementation agent.
+- D25. Decision: record the owner's explicit approval, given on 2026-12-20, of
+  the two delivery-time departures below. The approval applies only to these
+  two departures and nothing else. (a) The security-only exception to C13 raises
+  `serde_json` to 1.0.157 and the locked `tokio` to 1.54.1, clearing
+  RUSTSEC-2026-0649, 2026-0650, 2026-0659, and 2026-0384 for the
+  owner-requested audit workflow (D15), with no API or behaviour change. (b)
+  D21 records the implementation agent's acceptance of the EP-M5 code-net
+  overrun (3,048 against the 1,760 allowance, an excess of 1,288). Extra work:
+  the audit repair also pinned `cargo-audit` 0.22.0 in the workflow to match
+  its install action and documented the audit triggers and pinned tool in the
+  developers' guide; local CodeScene delta findings in 16 files were refactored
+  to code health 10.0 without directives or rule overrides; the ExecPlan
+  assessment widened the span-text property oracle to token-by-token matching
+  over every permitted trivia class, restored the six-class generator with a
+  seeded off-by-one red run, and restored ADR 0008 to its accepted base text.
+  Why needed: the unchanged base lockfile failed the owner-requested audit
+  workflow on four RUSTSEC advisories; the CodeScene delta reported 22 findings
+  across 16 files; and the ExecPlan assessment found the narrowed property,
+  edited ADR historical text, and unreconciled departures. Additional
+  expenditure: two patch-level dependency changes (`serde_json` 1.0.154 to
+  1.0.157, `tokio` 1.54.0 to 1.54.1), and the EP-M5 overrun of 1,288 code-net
+  lines; overall tolerances from `561ca1d` still hold (code net 6,351 of 6,500,
+  churn 13,257 of 16,000, configuration net 67 of 150, documentation net 388 of
+  1,300, 125 of 140 files, 7 of 20 fixtures). Mitigations: the dependency
+  update is the minimum security patch clearing those advisories with no API or
+  behaviour change; all 16 refactored files preserve behaviour at code health
+  10.0 with no suppressions or rule overrides and stay within module bounds;
+  the ADR historical text is preserved; each widening or repair is backed by a
+  seeded fault or regression test; and all twelve gates passed on the settled
+  tree (including 581 tests, 107/64/29/106 verified obligations with 34
+  controls rejected, and `make audit` with 0 vulnerabilities). Date/Author:
+  2026-12-19, implementation agent; owner approval recorded 2026-12-20.
 
 ## Outcomes & retrospective
 
@@ -864,8 +928,11 @@ configuration net 0, documentation net 180, 15 non-ExecPlan files, and 0 new
 churn 12,550 (limit 16,000), configuration net 59 (limit 150), documentation
 net 380 (limit 1,300), 123 non-ExecPlan files (limit 140), and 7 new
 `examples/` fixtures (limit 20). `EP-M5`'s code net of 3,048 against its 1,600
-milestone figure (10% allowance 1,760) was accepted in D21; every overall
-tolerance holds and no evidence was removed.
+milestone figure (10% allowance 1,760) was accepted in D21 and approved by the
+owner on 2026-12-20 (D25), limited to that overrun and the C13 exception; every
+overall tolerance holds and no evidence was removed. The delivery repairs left
+overall totals at code net 6,351, churn 13,257, configuration net 67,
+documentation net 388, 125 files, and 7 fixtures.
 
 Proof: `make verus` reports 107 admission, 64 settlement, 29 capture, and 106
 canonical-encoding verified obligations, 0 errors, and all 34 negative controls
@@ -1308,9 +1375,9 @@ Invariants established by tests:
   admission's offsets satisfy an independent witness.
 - `INV-sidecar`: sources that differ only in permitted trivia yield equal
   `Policy` values and equal canonical bytes.
-- `INV-span-text`: for an admitted source, the bytes of each atom span, with
-  runs of spaces and tabs collapsed to one space, equal that atom's text in
-  `contracts/profile.json`.
+- `INV-span-text`: for an admitted source, each atom span spells that atom's
+  text in `contracts/profile.json` with only permitted trivia between its
+  tokens and nothing outside them.
 - `INV-no-echo`: `Rejection` is `Copy` and holds only a code, a span, and a
   basis, so it cannot own source text; its `Display` output is a function of
   those three values alone.
@@ -1425,12 +1492,13 @@ sense ADR 0005 states: tested, not proved.
   injection instead. Artefact: `tests/admission/properties/`. Oracle:
   `recognizer::confirm`, which shares the kernel's rules and none of its
   control flow; for sidecar, the policy the generator started from; for span
-  text, the contract file. Evidence: red before `admit` exists; green after.
-  Regression files are committed beside the tests with
-  `FileFailurePersistence::Direct`. Non-vacuity: the swapped-renderer property
-  is kept in a new form, the tokens of a policy `q` different from `p` never
-  recognize a source of `p`; a seeded off-by-one in the layout must fail
-  `INV-span-text`.
+  text, the contract file, matched token by token with permitted trivia between
+  the tokens. Evidence: red before `admit` exists; green after. Regression
+  files are committed beside the tests with `FileFailurePersistence::Direct`.
+  Non-vacuity: the swapped-renderer property is kept in a new form, the tokens
+  of a policy `q` different from `p` never recognize a source of `p`; a seeded
+  off-by-one in the layout must fail `INV-span-text` (the 2026-12-19 delivery
+  repair records that red run).
 - Obligation: `INV-fail-closed`, `INV-lying-frontend`, `INV-parse-code`.
   Method: fault injection through the `pub(crate)` frontend seam, in unit tests
   inside the crate. Domain: one case per `Err` arm listed under
@@ -1637,6 +1705,8 @@ Decided on 2026-12-17, and no longer open:
 - ADR 0010's five decisions are accepted (D14).
 - `docs/references.md` was listed in the brief by mistake; ignore it.
 - A workflow that runs `make audit` is wanted (D15).
+- The two D25 departures — the C13 security-only dependency exception and the
+  EP-M5 overrun — were approved on 2026-12-20, limited to those departures.
 
 No step needs a human at a keyboard. `make verus` needs the pinned release,
 installed once with `make install-verus`, which uses the network; the
@@ -2257,7 +2327,8 @@ features = ["ast", "std"] }`
 under `[dependencies]`. No other change, apart from the 2026-12-19 delivery
 repair that raised `serde_json` from `=1.0.154` to `=1.0.157` and refreshed the
 transitive `tokio` lock from 1.54.0 to 1.54.1 to clear four RUSTSEC advisories;
-ADR 0008 records the repair.
+D25 records that C13 exception, which the owner approved on 2026-12-20, limited
+to that exception.
 
 Module ownership and re-use policy:
 
@@ -2489,3 +2560,7 @@ that neither occurs for any rendered policy.
   `docs/references.md` question is closed. The API, the obligations, and the
   milestone order are unchanged. The plan itself is not yet approved, and the
   owner said not to start implementation.
+- 2026-12-20: delivery repair. Recorded the owner's 2026-12-20 approval of the
+  two D25 departures, restored ADR 0008 to its accepted text, and widened the
+  span-text property to token-by-token matching over all six trivia classes. No
+  milestone scope, interface, or obligation changed.
