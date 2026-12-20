@@ -896,6 +896,21 @@ another. The basis for these figures is in `Context and orientation`, under
   107/64/29/106 verified obligations with 34 controls rejected, and
   `make audit` with 0 vulnerabilities). Date/Author: 2026-12-19, implementation
   agent; owner approval recorded 2026-12-20.
+- D26. Decision: defer the next-minor migration guide from `v0.1.0` to
+  `v0.2.0` until release time, and record `v0.2.0` as the release that will
+  carry it. The crate remains unpublished at version 0.1.0 (Cargo.toml);
+  roadmap 2.1.2 adds the admission API without cutting a release, while roadmap
+  5.2.1 and 5.2.2 prepare the first public release. That `v0.2.0` release will
+  add `docs/v0-2-0-migration-guide.md` following
+  `docs/documentation-style-guide.md`, signposting
+  `polean::frontend::parse_module`, `polean::frontend::tenant_write::admit`,
+  `Admitted`, `Rejection`, and `SourceMap`, linked from `docs/users-guide.md`
+  and `docs/contents.md`. `docs/users-guide.md` already documents the available
+  API. Rationale: the documentation style guide requires a migration guide per
+  release that changes observable behaviour; this branch cuts no release, and
+  the User-Facing Documentation pre-merge check explicitly allows recording the
+  deferral in the ExecPlan with the release version that will carry the guide.
+  Date/Author: 2026-12-20, implementation agent.
 
 ## Outcomes & retrospective
 
@@ -2562,6 +2577,7 @@ that neither occurs for any rendered policy.
   milestone order are unchanged. The plan itself is not yet approved, and the
   owner said not to start implementation.
 - 2026-12-20: delivery repair. Recorded the owner's 2026-12-20 approval of the
-  two D25 departures, restored ADR 0008 to its accepted text, and widened the
-  span-text property to token-by-token matching over all six trivia classes. No
-  milestone scope, interface, or obligation changed.
+  two D25 departures, restored ADR 0008 to its accepted text, widened the
+  span-text property to token-by-token matching over all six trivia classes,
+  and deferred the `v0.2.0` migration guide to that release (D26). No milestone
+  scope, interface, or obligation changed.
