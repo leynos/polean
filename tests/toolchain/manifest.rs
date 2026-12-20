@@ -53,8 +53,28 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     entries
 }
 
+/// The first segment of a trimmed TOML key, unquoted when it is quoted.
+fn key_identifier(key: &str) -> &str {
+    match key.chars().next() {
+        Some(quote @ ('"' | '\'')) => {
+            let rest = key.get(quote.len_utf8()..).unwrap_or(key);
+            rest.split_once(quote).map_or(rest, |(name, _)| name)
+        }
+        _ => key.split('.').next().map_or(key, str::trim),
+    }
+}
+
 /// Whether `line` declares the `regorus` dependency.
-fn is_regorus(line: &str) -> bool { line.starts_with("regorus =") || line.starts_with("regorus=") }
+///
+/// TOML permits quoted dependency keys and dotted keys such as
+/// `regorus.version`, so inspect the key rather than the line prefix.
+fn is_regorus(line: &str) -> bool {
+    let Some((raw_key, _)) = line.split_once('=') else {
+        return false;
+    };
+    let key = raw_key.trim();
+    key_identifier(key) == "regorus"
+}
 
 /// The `regorus` entry of one manifest table, if the table has one.
 fn regorus<'a>(entries: &[&'a str]) -> Option<&'a str> {
@@ -138,6 +158,9 @@ fn prohibited_regorus_dev_dependencies_are_rejected() {
         "\n[dev-dependencies.regorus]\nversion = \"=0.13.0\"\n",
         "\n[dev-dependencies] # parser test dependency\nregorus = { version = \"=0.13.0\" }\n",
         "\n[dev-dependencies.regorus] # parser test dependency\nversion = \"=0.13.0\"\n",
+        "\n[dev-dependencies]\n'regorus' = { version = \"=0.13.0\" }\n",
+        "\n[dev-dependencies]\n\"regorus\" = { version = \"=0.13.0\" }\n",
+        "\n[dev-dependencies]\nregorus.version = \"=0.13.0\"\n",
     ] {
         let found = faults(&format!("{}{prohibited}", text.trim_end()));
         assert!(
