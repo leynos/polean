@@ -10,12 +10,13 @@ Callers that do not use the admission API have no required code changes.
 
 ## Impact at a glance
 
-| Priority           | Area                 | What to do                                                                                            |
-| ------------------ | -------------------- | ----------------------------------------------------------------------------------------------------- |
-| Required if called | Module parsing       | Use `polean::frontend::parse_module` when a decoded Polean AST is needed.                             |
-| Required if called | Profile admission    | Use `polean::frontend::tenant_write::admit` to check profile membership.                              |
-| Required if called | Rejections           | Handle the `Rejection` returned by parsing or admission, including its byte span and span basis.      |
-| Required if called | Successful admission | Use `Admitted::source_map` for the diagnostic source-map sidecar associated with the admitted policy. |
+| Priority           | Area                | What to do                                                                  |
+| ------------------ | ------------------- | --------------------------------------------------------------------------- |
+| Required if called | Module parsing      | Use `polean::frontend::parse_module` when a decoded Polean AST is needed.   |
+| Required if called | Profile admission   | Use `polean::frontend::tenant_write::admit` to check profile membership.    |
+| Required if called | Result handling     | Handle the result of parsing or admission, or propagate the `Rejection`.    |
+| Optional           | Rejection locations | Inspect the byte span and span basis when reporting a rejection location.   |
+| Optional           | Admission locations | Call `Admitted::source_map` when reporting locations in an admitted policy. |
 
 _Table 1: Obligations when moving from v0.1.0 to v0.2.0._
 
@@ -33,11 +34,14 @@ its diagnostic `SourceMap`. Admission establishes profile membership only. It
 does not prove a model claim, establish source-to-model correspondence, or
 establish runtime correspondence.
 
-Handle the returned `Rejection` as a structured diagnostic. It exposes a stage,
-reason code, disposition, byte span and span basis, and does not contain
-submitted source text. On success, `Admitted::source_map` returns the separate
-sidecar that maps policy elements to source spans. It is not part of the
-canonical policy bytes.
+## 3. Handle the result
+
+Handle or propagate a `Rejection` from either call. To report a location,
+inspect its span and span basis. The diagnostic exposes a stage, reason code,
+disposition, byte span and span basis, and does not contain submitted source
+text. On success, callers can use `Admitted::policy` alone. For locations,
+`Admitted::source_map` returns the separate sidecar that maps policy elements
+to source spans. It is not part of the canonical policy bytes.
 
 ## What does not need to change
 
@@ -48,9 +52,8 @@ policy IR.
 ## Migration checklist
 
 - [ ] Decide whether the application needs module parsing or profile admission.
-- [ ] If it uses either API, handle parse or admission rejections at the call
-      site.
-- [ ] Handle each `Rejection` using its span and span basis.
+- [ ] If it uses either API, handle or propagate rejections.
+- [ ] If reporting rejection locations, inspect the span and span basis.
 - [ ] If reporting locations from an admitted policy, use
       `Admitted::source_map`.
 - [ ] Keep any claims about proofs, translation or runtime agreement separate
