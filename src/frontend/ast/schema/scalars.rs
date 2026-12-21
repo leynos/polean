@@ -67,3 +67,22 @@ pub fn as_number_text(value: &Json, ctx: Ctx<'_>) -> Result<String, Fault> {
         .map(ToString::to_string)
         .ok_or_else(|| ctx.fault(ReasonCode::AstType))
 }
+
+#[test]
+fn wrong_kinds_and_invalid_indices_report_the_context_fault() {
+    let ctx = Ctx::new("source");
+    let fault = ctx.fault(ReasonCode::AstType);
+    assert_eq!(as_array(&Json::Null, ctx), Err(fault));
+    assert_eq!(as_string(&Json::Null, ctx), Err(fault));
+    assert_eq!(as_boolean(&Json::Null, ctx), Err(fault));
+    assert_eq!(as_number_text(&Json::Null, ctx), Err(fault));
+    for value in [
+        Json::Null,
+        Json::from(-1),
+        Json::from(1.5),
+        Json::from(1_u64 << 32),
+    ] {
+        assert_eq!(as_number(&value, ctx), Err(fault), "index {value}");
+    }
+    assert_eq!(as_number(&Json::from(u32::MAX), ctx), Ok(u32::MAX));
+}

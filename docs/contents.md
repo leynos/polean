@@ -67,6 +67,8 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 ## Project guides
 
 - [User guide](users-guide.md): current availability and the proposed workflow.
+- [v0.2.0 migration guide](v0-2-0-migration-guide.md): prospective migration
+  from v0.1.0 to v0.2.0 for the library admission API.
 - [Developer guide](developers-guide.md): contributor commands and change
   discipline.
 - [Repository layout](repository-layout.md): paths and ownership boundaries.

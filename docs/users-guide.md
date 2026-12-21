@@ -1,5 +1,8 @@
 # User guide
 
+For the planned v0.1.0-to-v0.2.0 library API transition, see the
+[v0.2.0 migration guide](v0-2-0-migration-guide.md).
+
 Polean does not yet provide an executable checker. This guide records the
 proposed first workflow so reviews can distinguish the designed interface from
 current repository capability.

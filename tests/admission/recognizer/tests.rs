@@ -318,3 +318,14 @@ fn the_end_of_the_source_is_an_empty_token_mismatch_span() {
         "the span must be empty at the end of the source"
     );
 }
+
+#[test]
+fn invalid_offsets_report_inconsistency_over_the_whole_source() {
+    let source = "é";
+    for offset in [1, 3] {
+        let reported = classify(source, offset);
+        assert_eq!(reported.code(), ReasonCode::InternalInconsistency);
+        assert_eq!(reported.basis(), SpanBasis::WholeSource);
+        assert_eq!(span_bounds(reported), (0, source.len()));
+    }
+}

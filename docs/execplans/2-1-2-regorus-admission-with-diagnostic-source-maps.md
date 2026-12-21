@@ -610,6 +610,12 @@ another. The basis for these figures is in `Context and orientation`, under
   matches. The combined repair measures 6,493 net lines and 13,415 lines of
   churn against `561ca1d`.
 
+- [x] (2026-12-21) The overall testing review added exact witness fault,
+  scalar kind and range, and invalid UTF-8 offset assertions. Iterator-based
+  seeded kernels retain the four existing fault scenarios. The combined change
+  measures 6,491 net code lines and 13,411 lines of churn against `561ca1d`.
+  D26 now records the prospective migration guide.
+
 ## Surprises & discoveries
 
 - Observation: `docs/references.md`, which the task brief lists as a required
@@ -989,21 +995,17 @@ another. The basis for these figures is in `Context and orientation`, under
   107/64/29/106 verified obligations with 34 controls rejected, and
   `make audit` with 0 vulnerabilities). Date/Author: 2026-12-19, implementation
   agent; owner approval recorded 2026-12-20.
-- D26. Decision: defer the next-minor migration guide from `v0.1.0` to
-  `v0.2.0` until release time, and record `v0.2.0` as the release that will
-  carry it. The crate remains unpublished at version 0.1.0 (Cargo.toml);
-  roadmap 2.1.2 adds the admission API without cutting a release, while roadmap
-  5.2.1 and 5.2.2 prepare the first public release. That `v0.2.0` release will
-  add `docs/v0-2-0-migration-guide.md` following
-  `docs/documentation-style-guide.md`, signposting
-  `polean::frontend::parse_module`, `polean::frontend::tenant_write::admit`,
-  `Admitted`, `Rejection`, and `SourceMap`, linked from `docs/users-guide.md`
-  and `docs/contents.md`. `docs/users-guide.md` already documents the available
-  API. Rationale: the documentation style guide requires a migration guide per
-  release that changes observable behaviour; this branch cuts no release, and
-  the User-Facing Documentation pre-merge check explicitly allows recording the
-  deferral in the ExecPlan with the release version that will carry the guide.
-  Date/Author: 2026-12-20, implementation agent.
+- D26 (superseded 2026-12-21). The 2026-12-20 decision deferred the v0.1.0 to
+  v0.2.0 migration guide to release time. The current PR review requires the
+  guide before merge, so the deferral is withdrawn. Add
+  `docs/v0-2-0-migration-guide.md`, link it from `docs/users-guide.md` and
+  `docs/contents.md`, and limit it to the v0.1.0-to-v0.2.0 library API change.
+  The guide signposts `polean::frontend::parse_module`,
+  `polean::frontend::tenant_write::admit`, `Admitted`, `Rejection`, and
+  `SourceMap`, and states that admission establishes profile membership only.
+  The crate remains unpublished at version 0.1.0 (Cargo.toml); this prospective
+  guide makes no claim that a release has been cut. Date/Author: 2026-12-21,
+  implementation agent.
 - D27. Decision: keep the declared reversed-group and hash-token negative
   control edits and demonstrate their named failures separately, while
   adjusting the proof body of `lemma_span_bounds` so the two `L-span-bounds`
@@ -2700,3 +2702,7 @@ that neither occurs for any rendered policy.
   span-text property to token-by-token matching over all six trivia classes,
   and deferred the `v0.2.0` migration guide to that release (D26). No milestone
   scope, interface, or obligation changed.
+- 2026-12-21: PR review follow-up. Superseded D26's guide deferral and added the
+  prospective v0.1.0-to-v0.2.0 migration guide with links from both guide
+  indexes. The existing public API and assurance boundary are described without
+  claiming that a release has occurred.

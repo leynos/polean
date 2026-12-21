@@ -72,102 +72,42 @@ impl RefusalCase {
     }
 }
 
-/// A byte offset into a source or comment.
-#[derive(Clone, Copy)]
-struct Cursor(usize);
-
-/// Read-only source bytes for the seeded kernels' byte rewrites.
-#[derive(Clone, Copy)]
+/// Offset-preserving rewrites for the seeded kernels.
 struct Raw<'a>(&'a [u8]);
 
 impl Raw<'_> {
-    /// The source offsets where the reserved metadata marker starts.
-    fn metadata_starts(self) -> Vec<usize> {
-        let mut starts = Vec::new();
-        for start in 0..self.0.len() {
-            let end = start.saturating_add(METADATA.len());
-            if self.0.get(start..end) == Some(METADATA) {
-                starts.push(start);
-            }
-        }
-        starts
-    }
-
-    /// A kernel that does not scan comment bodies for `METADATA`.
+    /// Mask the last byte of each reserved marker.
     fn without_metadata(self) -> Vec<u8> {
         let mut masked = self.0.to_vec();
-        for start in self.metadata_starts() {
-            Mutable(&mut masked).mask_metadata_last_byte(Cursor(start));
+        let ends = masked.iter_mut().skip(METADATA.len().saturating_sub(1));
+        for (window, last) in self.0.windows(METADATA.len()).zip(ends) {
+            if window == METADATA {
+                *last = b'X';
+            }
         }
         masked
     }
 
-    /// Blank every comment up to its next whitespace, keeping every offset.
+    /// Blank from each hash to the next whitespace.
     fn short_comments(self) -> Vec<u8> {
         let mut blanked = self.0.to_vec();
-        let mut at = Cursor(0);
-        while let Some(&byte) = blanked.get(at.0) {
-            at = if byte == b'#' {
-                Mutable(&mut blanked).blank_to_whitespace(at)
-            } else {
-                Cursor(at.0.saturating_add(1))
-            };
+        for word in blanked.split_mut(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r')) {
+            for byte in word.iter_mut().skip_while(|byte| **byte != b'#') {
+                *byte = b' ';
+            }
         }
         blanked
     }
 
-    /// Rewrite every bare carriage return as a line feed, keeping every offset.
+    /// Keep CRLF intact, even when preceded by a bare carriage return.
     fn without_bare_carriage_returns(self) -> Vec<u8> {
         let mut rewritten = self.0.to_vec();
-        for at in 0..rewritten.len() {
-            Mutable(&mut rewritten).rewrite_bare_carriage_return(Cursor(at));
+        for (at, byte) in rewritten.iter_mut().enumerate() {
+            if *byte == b'\r' && self.0.get(at.saturating_add(1)) != Some(&b'\n') {
+                *byte = b'\n';
+            }
         }
         rewritten
-    }
-}
-
-/// Mutable source bytes for the seeded kernels' byte rewrites.
-struct Mutable<'a>(&'a mut [u8]);
-
-impl Mutable<'_> {
-    /// Replace the last byte of a metadata marker at `start` with `X`.
-    fn mask_metadata_last_byte(self, start: Cursor) {
-        if let Some(slot) = start
-            .0
-            .checked_add(METADATA.len())
-            .and_then(|end| end.checked_sub(1))
-            .and_then(|last| self.0.get_mut(last))
-        {
-            *slot = b'X';
-        }
-    }
-
-    /// Blank from `hash` to the next whitespace, returning that offset.
-    fn blank_to_whitespace(self, hash: Cursor) -> Cursor {
-        let mut at = hash.0;
-        while let Some(&byte) = self.0.get(at) {
-            if matches!(byte, b' ' | b'\t' | b'\n' | b'\r') {
-                return Cursor(at);
-            }
-            if let Some(slot) = self.0.get_mut(at) {
-                *slot = b' ';
-            }
-            at = at.saturating_add(1);
-        }
-        Cursor(at)
-    }
-
-    /// Replace a bare carriage return at `at` with a line feed, keeping offsets.
-    fn rewrite_bare_carriage_return(self, at: Cursor) {
-        let pos = at.0;
-        let bare =
-            self.0.get(pos) == Some(&b'\r') && self.0.get(pos.saturating_add(1)) != Some(&b'\n');
-        if !bare {
-            return;
-        }
-        if let Some(slot) = self.0.get_mut(pos) {
-            *slot = b'\n';
-        }
     }
 }
 
@@ -196,18 +136,15 @@ fn accepts_empty_trivia(input: Candidate<'_>) -> Result<Vec<usize>, usize> {
     let mut at = 0_usize;
     let mut offsets = Vec::with_capacity(input.tokens.len());
     for (index, token) in input.tokens.iter().enumerate() {
-        let tail = input.source.get(at..).unwrap_or_default();
-        let mut found = None;
-        for start in 0..tail.len() {
-            let end = start.saturating_add(token.len());
-            if tail.get(start..end) == Some(*token) {
-                found = Some(at.saturating_add(start));
-                break;
-            }
-        }
-        let Some(offset) = found else {
+        if token.is_empty() {
             return Err(at);
-        };
+        }
+        let tail = input.source.get(at..).unwrap_or_default();
+        let start = tail
+            .windows(token.len())
+            .position(|bytes| bytes == *token)
+            .ok_or(at)?;
+        let offset = at.saturating_add(start);
         if input.flags.get(index).copied().unwrap_or(false)
             && !input
                 .source
@@ -283,5 +220,36 @@ fn a_kernel_that_accepts_a_bare_carriage_return_is_caught() {
         fault,
         WitnessFault::GapByte,
         "the witness must name the bare carriage return, got: {fault}"
+    );
+}
+
+#[test]
+fn witness_distinguishes_invalid_placements() {
+    use WitnessFault as F;
+
+    let tokens: &[&[u8]] = &[b"a", b"b"];
+    let flags = &[false, true];
+    let offsets = &[0, 2];
+    let source = b"a\nb";
+    assert_eq!(confirm(source, tokens, flags, offsets), Ok(()));
+    assert_eq!(confirm(source, tokens, &[], offsets), Err(F::Shape));
+    assert_eq!(confirm(source, tokens, flags, &[0]), Err(F::Shape));
+    assert_eq!(
+        confirm(source, &[b"a", b""], flags, offsets),
+        Err(F::EmptyToken)
+    );
+    assert_eq!(confirm(source, tokens, flags, &[0, 0]), Err(F::Overlap));
+    assert_eq!(confirm(source, tokens, flags, &[0, 4]), Err(F::GapRange));
+    assert_eq!(
+        confirm(b"a b", tokens, flags, offsets),
+        Err(F::MissingLineFeed)
+    );
+    assert_eq!(
+        confirm(b"a#\0\nb", tokens, flags, &[0, 4]),
+        Err(F::CommentByte)
+    );
+    assert_eq!(
+        confirm(b"a\nc", tokens, flags, offsets),
+        Err(F::TokenMismatch)
     );
 }
