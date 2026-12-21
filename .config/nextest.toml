@@ -36,7 +36,7 @@ max-threads = 1
 
 [[profile.default.overrides]]
 # `tests/admission/compile_fail/tests.rs` is the only test that starts a child
-# cargo; it compiles the workspace three times through the compile-admission
+# cargo; it compiles the workspace four times through the compile-admission
 # pool. Selecting it by name keeps the other 101 tests in the `admission` binary
 # on the ordinary allowance and out of the serial group.
 #

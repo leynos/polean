@@ -5,18 +5,19 @@
 //! compilation when a variant is added and left unhandled. Nothing exercised that promise, so this
 //! module does. It copies the repository into a scratch directory beside the
 //! build's target directory and compiles the copy's `admission` test binary
-//! three times:
+//! four times:
 //!
 //! 1. unmodified, which must compile, and is the control that rules out an environment failure
 //!    masquerading as a detected defect;
-//! 2. with one arm removed from each protected match, which must stop the build with the
-//!    non-exhaustive-patterns error `E0004` naming both files; and
-//! 3. with each removed arm replaced by a catch-all, which must compile, and so shows that phase
-//!    2's failure came from exhaustiveness checking alone.
+//! 2. with the two diagnostic wire matches incomplete, requiring two library errors;
+//! 3. with the library restored and one arm removed from each protected match, which must stop the
+//!    build with the non-exhaustive-patterns error `E0004` naming both files; and
+//! 4. with each removed arm replaced by a catch-all, which must compile, and so shows that phase
+//!    3's failure came from exhaustiveness checking alone.
 //!
 //! Removing an arm produces the same diagnostic a new, unhandled variant
 //! produces, and it exercises the real matches rather than a stand-in copied
-//! into the harness. A wildcard left in the repository would let phase 2
+//! into the harness. A wildcard left in the repository would let phase 3
 //! compile, so the guard fails for exactly the weakening it exists to prevent.
 //!
 //! The copy shares the build's target directory, so the nested build reuses the

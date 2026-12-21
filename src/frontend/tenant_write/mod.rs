@@ -52,6 +52,14 @@ use crate::{
 /// value cannot be minted from an invented AST. It is not bound to its source,
 /// and it is not evidence that a requirement holds, that translation is
 /// correct, or that any runtime agrees with the model.
+///
+/// ```compile_fail,E0451
+/// use polean::frontend::tenant_write::Admitted;
+/// fn forge(value: Admitted) -> Admitted {
+///     let (policy, source_map) = value.into_parts();
+///     Admitted { policy, source_map }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Admitted {
     /// The policy the walk built.

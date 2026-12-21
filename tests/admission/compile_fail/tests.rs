@@ -1,7 +1,7 @@
 //! The compile-fail guard's own checks.
 //!
 //! The parser test is cheap and runs everywhere. The guard test compiles a copy
-//! of the repository three times, so it is the slowest test in the binary; it
+//! of the repository four times, so it is the slowest test in the binary; it
 //! earns that cost by turning the walkers' documented completeness promise into
 //! something a future edit cannot quietly break.
 
@@ -95,6 +95,7 @@ fn the_protected_matches_stop_the_build_when_a_variant_is_unhandled() {
         excerpt(&control)
     );
 
+    check_diagnostic_matches(&source, &copy, &target);
     remove_protected_arms(copy.dir());
     let removed = compiled(copy.root(), &target, "the copy without the protected arms");
     assert!(
@@ -135,6 +136,29 @@ fn scratch(source: &Dir, target: &Path) -> Scratch {
     match Scratch::create(source, target) {
         Ok(scratch) => scratch,
         Err(error) => panic!("cannot prepare a copy of the repository: {error}"),
+    }
+}
+
+/// Library errors prevent Cargo reaching the inventory test, so check them separately.
+fn check_diagnostic_matches(source: &Dir, copy: &Scratch, target: &Path) {
+    const FILE: &str = "src/frontend/diagnostic.rs";
+    for arm in [
+        "            Self::Parse => \"parse\",\n",
+        "            Self::PackageShape => \"package.shape\",\n",
+    ] {
+        if let Err(error) = substitute(copy.dir(), FILE, arm, "") {
+            panic!("cannot remove wire arm: {error}");
+        }
+    }
+    let output = compiled(copy.root(), target, "the incomplete diagnostic tables");
+    let sites = e0004_sites(&String::from_utf8_lossy(&output.stderr));
+    assert!(
+        !output.status.success() && sites == [FILE, FILE],
+        "both wire matches must fail exhaustiveness checking: {}",
+        excerpt(&output)
+    );
+    if let Err(error) = restore(source, copy.dir(), FILE) {
+        panic!("cannot restore wire arms: {error}");
     }
 }
 

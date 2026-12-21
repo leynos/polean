@@ -16,7 +16,8 @@ broad Rego interpreter.
 - `cargo-nextest`, which `make test` runs (`.config/nextest.toml` serialises
   the test that starts a child cargo and bounds each test's run time; see "Test
   timeouts and a contended host" below);
-- Python 3.11 or later for the design harness;
+- Python 3.11 or later (`python3`) for the design harness and Rust manifest
+  test;
 - `jsonschema` and `hypothesis` from `validation/requirements.txt` for design
   checks;
 - `uv`, which `make interrogate` runs interrogate through, and so `make lint`
@@ -220,7 +221,7 @@ finishes in whatever it takes and pays nothing for the headroom.
 
 The wide allowance exists for one case. Exactly one test starts a child cargo,
 `compile_fail::tests::the_protected_matches_stop_the_build_when_a_variant_is_unhandled`,
-and it compiles the workspace three times through the same compile-admission
+and it compiles the workspace four times through the same compile-admission
 pool every other process on a shared host uses. When other agents' builds have
 queued hundreds of compiler requests ahead of it, a cold build waits rather
 than hangs; the test logs a `SLOW` line each minute so the wait is visible. The
@@ -248,15 +249,21 @@ separate `warmup` nextest profile with a longer allowance:
 make test-warmup   # or: make test, which runs it first
 ```
 
+The guard removes a wire-name arm from each of `Stage` and `ReasonCode` and
+requires two exhaustiveness errors before restoring the library and testing the
+inventory walks. Separate `compile_fail` doctests check that callers cannot
+construct `Admitted` or `ByteSpan` directly, write a span offset, or reach the
+decoder's `Fault` and `Ctx` constructors.
+
 The guard copies the repository into the build's target directory and compiles
-the copy three times. It makes that copy at a stable path,
+the copy four times. It makes that copy at a stable path,
 `target/compile-fail/workspace`, because Cargo keys a package's artefacts by
 its source path: a copy at a new path would recompile every dependency, and a
 copy at the same path reuses the dependency graph the warm-up compiled, leaving
-only the guard's own test crate to rebuild for each phase. This holds on a
-contended host, where a cold build would otherwise wait in the
-compile-admission queue inside the test's allowance, and in CI, where
-`setup-rust` enables `sccache`, which also keys entries by source path.
+the library and test crate to rebuild as needed. This holds on a contended
+host, where a cold build would otherwise wait in the compile-admission queue
+inside the test's allowance, and in CI, where `setup-rust` enables `sccache`,
+which also keys entries by source path.
 
 The sources are recopied from the repository on every run, so a directory left
 by an interrupted run cannot be mistaken for the current tree. One limit

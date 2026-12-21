@@ -584,7 +584,7 @@ another. The basis for these figures is in `Context and orientation`, under
   `tests/toolchain/manifest.rs` now parses TOML headers into quoted segments,
   accepts empty or `#` comment tails and whitespace around dots, and
   `is_regorus` inspects the key identifier so quoted keys and dotted forms such
-  as `regorus.version` are recognised. The regression test covers commented
+  as `regorus.version` are recognized. The regression test covers commented
   inline and subtable headers, quoted table segments, whitespace around dots,
   single- and double-quoted inline keys, and dotted dev-dependency keys. The
   proof assessment replies 7881969596 and 7882603849 remained clear. All twelve
@@ -596,6 +596,19 @@ another. The basis for these figures is in `Context and orientation`, under
   `make design-properties` (8 properties), `make design-boundary` (11 tests),
   `make verus` (107/64/29/106 verified, 0 errors; 34 controls rejected), and
   `make audit` (0 vulnerabilities, 6 allowed warnings).
+
+- [x] (2026-12-21) The owner authorized replacing the handwritten manifest
+  parser after `be046e1` reached 6,547 net code lines against `561ca1d`. The
+  Rust tests now use Python's standard `tomllib` and valid standalone fixtures.
+  They retain the existing cases and cover escaped keys, target tables and
+  renamed dependencies. The repair brings the total to 6,437 net lines and
+  13,343 lines of churn without adding a Cargo dependency or changing
+  production admission. The original 6,500 limit still applies.
+
+- [x] (2026-12-21) The compile-time review added five privacy doctests and
+  a separate build that requires two E0004 errors from the diagnostic wire
+  matches. The combined repair measures 6,493 net lines and 13,415 lines of
+  churn against `561ca1d`.
 
 ## Surprises & discoveries
 

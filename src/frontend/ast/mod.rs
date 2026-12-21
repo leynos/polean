@@ -15,6 +15,16 @@
 //!
 //! Nothing here decides admission. A decoded module is a statement about the
 //! frontend's output, not about the source policy.
+//!
+//! Decoder constructors stay behind the AST boundary.
+//!
+//! ```compile_fail,E0624
+//! let _ = polean::frontend::ast::Fault::new;
+//! ```
+//!
+//! ```compile_fail,E0603
+//! let _ = polean::frontend::ast::schema::Ctx::new;
+//! ```
 
 mod decode;
 mod decode_body;

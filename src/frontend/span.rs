@@ -10,6 +10,16 @@
 ///
 /// Offsets are zero-based. An empty range has `start == end`, which represents
 /// an empty locus at end of input without a special case.
+///
+/// ```compile_fail,E0451
+/// use polean::frontend::span::ByteSpan;
+/// let _ = ByteSpan { start: 2, end: 1 };
+/// ```
+///
+/// ```compile_fail,E0616
+/// use polean::frontend::span::ByteSpan;
+/// fn change(mut span: ByteSpan) { span.start = u32::MAX; }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ByteSpan {
     /// The inclusive byte offset the range starts at.
