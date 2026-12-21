@@ -3,8 +3,9 @@
 //! Every fixture is the same baseline with one deliberate difference, named on
 //! its first line. The manifest lists each fixture with the AST node kinds it
 //! is intended to add and the outcome it must yield. Nothing here decides
-//! admission: EP-M1 records the corpus and observes the frontend, and the
-//! classifier arrives with EP-M2 and EP-M3.
+//! admission: EP-M1 records the corpus and observes the frontend; the
+//! classifier is exercised by the corpus as the layers arrive in EP-M2 and
+//! EP-M3.
 //!
 //! The manifest is included with [`include_str!`] so that Cargo tracks it. A
 //! committed `.rego` file that the manifest does not list, or a manifest entry
@@ -19,14 +20,15 @@ mod generated;
 mod manifest;
 mod profile;
 
-pub use manifest::{Entry, Expected, Origin, ReasonCode, Stage};
+pub use manifest::{Entry, Expected, ExpectedSpan, Origin};
+pub use polean::frontend::diagnostic::{ReasonCode, Stage};
 pub use profile::Profile;
 
 /// The corpus manifest, as committed.
 pub const MANIFEST: &str = include_str!("../../../examples/admission/manifest.json");
 
 /// Every generated fixture name, as the manifest lists them.
-pub const GENERATED_NAMES: [&str; 5] = generated::NAMES;
+pub const GENERATED_NAMES: [&str; 6] = generated::NAMES;
 
 /// The baseline every generated fixture is derived from.
 pub use generated::BASELINE;
@@ -37,7 +39,7 @@ const PROFILE: &str = include_str!("../../../contracts/profile.json");
 /// Parse the committed manifest and load every admitted entry's IR rules.
 ///
 /// The IR read happens here, at the boundary that already owns corpus I/O, so
-/// [`crate::admission::compare`] stays a pure comparison: a missing or
+/// the comparison in `crate::support` stays a pure comparison: a missing or
 /// malformed IR file surfaces as a fixture fault from this loader rather than
 /// as a comparison mismatch during a test.
 ///
@@ -158,7 +160,7 @@ pub fn ir_rules(relative: &str) -> Result<Vec<Vec<String>>, String> {
         .collect()
 }
 
-/// The profile the admission spike enforces.
+/// The profile contract the harness reads.
 ///
 /// # Errors
 ///

@@ -9,6 +9,11 @@ and a canonical-token recognizer whose kernel is verified in Verus.
 the Verus tooling stays dev-only, and that `make verus` stays outside CI. See
 [Amendments](#amendments).
 
+**Amended by ADR-0010 (2026-12-17).** Production admission now ships in
+`src/frontend/` under roadmap 2.1.2, with the diagnostic span basis, the
+source-map sidecar, and the `internal.inconsistency` code settled. See
+[Amendments](#amendments).
+
 ## Date
 
 2026-10-31.
@@ -184,3 +189,16 @@ proof runs on demand only. `.github/workflows/proofs.yml` now runs
 that touches a proof input, and weekly. ADR 0008 registers the
 canonical-encoding proof and `src/ir/model/` with that job's path filters
 rather than creating a job.
+
+### Amended by ADR-0010 (2026-12-17)
+
+ADR 0010 promotes the admission design into `src/frontend/` under roadmap 2.1.2
+and settles the production diagnostic contract. The decision itself — admission
+as a closed AST decode, a profile walk, and a canonical-token recognizer — is
+unchanged, as are the six reason-code families. The later record adds the span
+basis and rejection contract, the source-map sidecar derived from the proved
+kernel's token offsets, the disposition mapping, and the
+`internal.inconsistency` code. The earlier statement that the recognizer
+kernel's promotion remains 2.1.2's work is now discharged: the kernel, token
+checks, and span derivation ship in `src/frontend/recognizer/` and are verified
+by `make verus`.

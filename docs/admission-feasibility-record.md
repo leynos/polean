@@ -185,18 +185,21 @@ the end of its input and admits the prefix, so admission rests on the
 recognizer, which reads the submitted bytes and refuses them. None of these
 differences widens admission.
 
-| Shape                              | Regorus 0.13.0                                                   | OPA 1.21.2        | Evidence                         |
-| ---------------------------------- | ---------------------------------------------------------------- | ----------------- | -------------------------------- |
-| Leading byte-order mark            | Parse error                                                      | Accepted          | `generated/leading_bom`          |
-| Bare carriage return               | Parse error unless followed by a line feed                       | Accepted          | `generated/bare_carriage_return` |
-| Line over 1,024 columns            | Parse error on a token that wide; comment width is not checked   | Accepted          | `generated/over_long_line`       |
-| Embedded NUL in a comment          | Reads the NUL as end of input; the prefix parses and is admitted | Rejected          | `generated/nul_in_comment`       |
-| CRLF line endings                  | Accepted; treated as trivia                                      | Accepted          | `generated/crlf`                 |
-| Number beyond the frontend's range | Rejected inside `add_policy`                                     | Accepted at parse | `limits/number-overflow.rego`    |
+| Shape                              | Regorus 0.13.0                                                   | OPA 1.21.2                                                                                                             | Evidence                                            |
+| ---------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Leading byte-order mark            | Parse error                                                      | Accepted                                                                                                               | `generated/leading_bom`                             |
+| Bare carriage return               | Parse error unless followed by a line feed                       | Accepted                                                                                                               | `generated/bare_carriage_return`                    |
+| Line over 1,024 columns            | Parse error on a token that wide; comment width is not checked   | Accepted                                                                                                               | `generated/over_long_line`                          |
+| Embedded NUL in a comment          | Reads the NUL as end of input; the prefix parses and is admitted | Rejected                                                                                                               | `generated/nul_in_comment`                          |
+| CRLF line endings                  | Accepted; treated as trivia                                      | Accepted                                                                                                               | `generated/crlf`                                    |
+| Number beyond the frontend's range | Rejected inside `add_policy`                                     | Accepted at parse                                                                                                      | `limits/number-overflow.rego`                       |
+| Source over 20,000 lines           | Parse error: `exceeds maximum allowed line count 20000`          | Accepted a valid module padded past 20,000 lines (2.1.2 observation); the newlines-only probe fails as an empty module | `generated/over_line_count`; 2.1.2 line-count probe |
 
-OPA was not executed by the spike (D6); the OPA column comes from reading the
-pinned sources at the cited points, as the plan requires. OPA legality belongs
-to the source-oracle work (2.3.2) and hostile-source coverage (4.2.3).
+OPA was not executed by the spike (D6); the OPA column for the other rows comes
+from reading the pinned sources at the cited points, as the plan requires. The
+line-count OPA cell records a 2.1.2 observation of the pinned binary, not a
+spike run. OPA legality belongs to the source-oracle work (2.3.2) and
+hostile-source coverage (4.2.3).
 
 ## 8. Verification evidence
 
@@ -333,5 +336,18 @@ policy.
 - [ADR 0005][adr-0005]: the admission design.
 - [ExecPlan](execplans/1-2-2-complete-module-admission-feasibility-record.md):
   milestones, decisions, red and green transcripts, and gate evidence.
+
+## 14. Promotion by 2.1.2
+
+Roadmap 2.1.2 promoted this design into `src/frontend/` as the production
+admission frontend: the closed decoder, profile walk, canonical renderer,
+verified recognizer kernel and span wrapper, and a diagnostic source-map
+sidecar derived from the kernel's token offsets. The promoted design adds the
+span basis and text-free rejection contract and the `internal.inconsistency`
+code, and leaves CLI exits to roadmap 2.1.4. See the
+[production admission ExecPlan](execplans/2-1-2-regorus-admission-with-diagnostic-source-maps.md)
+and
+[ADR 0010](adrs/adr-0010-promote-admission-to-production-with-a-diagnostic-sidecar.md).
+The evidence record above is otherwise left as written.
 
 [adr-0005]: adrs/adr-0005-admit-by-ast-mapping-and-canonical-token-recognition.md

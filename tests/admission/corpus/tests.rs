@@ -1,9 +1,9 @@
 //! Tests that the corpus and its manifest are in bijection.
 //!
-//! These check the spike's own contract, not Regorus: every committed fixture
+//! These check the corpus's own contract, not Regorus: every committed fixture
 //! is described, every description resolves, the declared coverage is the whole
 //! inventory, and the hand-written IR uses only registered atoms. The outcome
-//! test that spends these entries lives in [`crate::corpus::outcomes`].
+//! test that spends these entries lives in [`crate::support`].
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -205,6 +205,24 @@ fn the_declared_covers_are_the_whole_inventory() {
     );
 }
 
+/// The codes a corpus fixture cannot reach.
+///
+/// The `ast.*` codes belong to the closed decoder and to serialization, and
+/// `internal.inconsistency` names a defect in Polean; no source fixture yields
+/// them. The mutation sweep and the fault-injection tests cover them.
+const NON_CORPUS_CODES: [ReasonCode; 10] = [
+    ReasonCode::AstUnknownTag,
+    ReasonCode::AstUnknownKey,
+    ReasonCode::AstMissingKey,
+    ReasonCode::AstType,
+    ReasonCode::AstArity,
+    ReasonCode::AstSpan,
+    ReasonCode::AstModuleCount,
+    ReasonCode::AstSourceMismatch,
+    ReasonCode::AstSerialize,
+    ReasonCode::InternalInconsistency,
+];
+
 #[test]
 fn every_corpus_reason_code_has_a_fixture() {
     let used: BTreeSet<ReasonCode> = manifest()
@@ -215,8 +233,8 @@ fn every_corpus_reason_code_has_a_fixture() {
         })
         .collect();
     let mut expected: BTreeSet<ReasonCode> = ReasonCode::ALL.into_iter().collect();
-    for code in ReasonCode::AST_CODES {
-        assert!(expected.remove(&code), "`ast.*` codes must be in `ALL`");
+    for code in NON_CORPUS_CODES {
+        assert!(expected.remove(&code), "non-corpus codes must be in `ALL`");
     }
     let unused: Vec<&str> = expected
         .difference(&used)
@@ -247,8 +265,7 @@ fn the_corpus_never_expects_the_adapter_stages() {
         .collect();
     assert!(
         unexpected.is_empty(),
-        "serialize and decode failures belong to the mutation sweep, not the corpus; found \
-         {unexpected:?}"
+        "serialize, decode, and internal failures are not corpus outcomes; found {unexpected:?}"
     );
 }
 

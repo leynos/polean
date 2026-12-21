@@ -5,20 +5,14 @@
 //! shrinking syntax-valid: every rule always has at least one literal, and the
 //! assembler never emits a gap class that a position cannot hold.
 //!
-//! The assembler reads its atoms from `contracts/profile.json` and restates the
-//! line-feed rule itself. It never calls [`crate::recognizer::canonical_tokens`],
-//! so a renderer fault cannot also be a fault in the source the renderer is
-//! asked to recognize.
+//! The assembler reads its atoms and bounds from `contracts/profile.json` and
+//! restates the line-feed rule itself. It never calls
+//! `polean::frontend::tenant_write::canonical_tokens`, so a renderer fault
+//! cannot also be a fault in the source the renderer is asked to recognize.
 
 use proptest::{collection::vec as strategy_vec, prelude::Strategy, sample::select};
 
 use crate::corpus::Profile;
-
-/// The most rules a generated case may hold.
-pub const MAX_RULES: usize = 16;
-
-/// The most literals a generated rule may hold.
-pub const MAX_ATOMS: usize = 16;
 
 /// One class of permitted trivia.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -112,10 +106,10 @@ impl Case {
 }
 
 /// The strategy for generated cases.
-pub fn strategy(profile: &Profile) -> impl Strategy<Value = Case> {
+pub fn strategy(profile: &Profile) -> impl Strategy<Value = Case> + 'static {
     let names: Vec<String> = profile.atom_names().into_iter().collect();
-    let rule = strategy_vec(select(names), 1..=MAX_ATOMS);
-    let ir = strategy_vec(rule, 0..=MAX_RULES);
+    let rule = strategy_vec(select(names), profile.body_min..=profile.body_max);
+    let ir = strategy_vec(rule, profile.rule_min..=profile.rule_max);
     let gaps = strategy_vec(select(Gap::ALL.to_vec()), 1..=8);
     (ir, gaps).prop_map(|(rules, trivia)| Case {
         ir: rules,

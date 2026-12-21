@@ -96,7 +96,8 @@ explicit design revision. See technical-design.md §§4–6 and 11–13.
   - Recorded: the 106-entry corpus matches its manifest in every case, all 46
     AST node kinds are observed, and the recognizer kernel proves with no
     `assume`, `admit`, or `external_body`. The record finds no E0 blocking
-    issue. The spike is test-only; 2.1.1 and 2.1.2 own production admission.
+    issue. The spike was test-only; 2.1.1 and 2.1.2 have since delivered
+    production ingestion and admission.
 - [x] 1.2.3. Demonstrate declaration-type and transitive-axiom auditing.
   - Requires 1.2.1.
   - See technical-design.md §§2.1, 5, and 6.2; [ADR 0006][adr-0006].
@@ -165,12 +166,23 @@ first source-bound demonstration. See technical-design.md §§4–6.
     canonical bytes and is the only decoder an evidence path may use. There is
     no Rego admission, model theorem, translation, or runtime correspondence in
     this item.
-- [ ] 2.1.2. Implement complete Regorus admission with diagnostic source maps.
+- [x] 2.1.2. Implement complete Regorus admission with diagnostic source maps.
   - Requires 2.1.1.
   - See technical-design.md §§4.1 and 6.1; ../contracts/profile.json.
   - Success: all six comparisons map by parsed identity; unsupported forms,
     metadata, reverse operands, and unknown nodes fail closed with byte spans.
     Diagnostic maps remain separate from the semantic IR.
+  - Recorded: `polean::frontend::tenant_write::admit` is the only admission
+    path. It decodes the pinned AST under closed tables, walks the module
+    against the profile, renders the policy as canonical tokens and layout
+    groups, and runs the verified recognizer, with `Admitted` and a `SourceMap`
+    derived from the kernel's token offsets. Every rejection is text-free with
+    a closed stage, code, disposition, byte span, and span basis; internal
+    faults report `internal.inconsistency`. The 114-entry corpus (21 admitted,
+    93 rejected) matches its manifest, and `make verus` verifies 107 admission
+    obligations with twelve admission controls, thirty-four in total. Admission
+    establishes profile membership only; semantics, translation, and runtime
+    correspondence remain outside this item.
 - [ ] 2.1.3. Implement the strict typed request decoder.
   - Requires 2.1.1.
   - See technical-design.md §4.2; ../contracts/request.schema.json.

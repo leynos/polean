@@ -1,7 +1,7 @@
 //! The compile-fail guard's own checks.
 //!
 //! The parser test is cheap and runs everywhere. The guard test compiles a copy
-//! of the repository three times, so it is the slowest test in the binary; it
+//! of the repository four times, so it is the slowest test in the binary; it
 //! earns that cost by turning the walkers' documented completeness promise into
 //! something a future edit cannot quietly break.
 
@@ -45,7 +45,7 @@ fn the_diagnostic_parser_reads_rustc_output() {
 #[test]
 fn unrelated_errors_are_not_read_as_exhaustiveness_failures() {
     let stderr = "error[E0433]: failed to resolve: use of undeclared crate or module `absent`\n \
-                  --> tests/admission/ast/count.rs:12:9\n";
+                  --> tests/admission/inventory/count.rs:12:9\n";
 
     assert!(
         e0004_sites(stderr).is_empty(),
@@ -59,11 +59,11 @@ fn a_coloured_diagnostic_is_still_read() {
     // both the heading and the location arrow are preceded by escapes.
     let stderr = "\u{1b}[1m\u{1b}[91merror[E0004]\u{1b}[0m\u{1b}[1m: non-exhaustive patterns: \
                   `&ExprKind::Null` not covered\u{1b}[0m\n   \u{1b}[1m\u{1b}[94m--> \
-                  \u{1b}[0mtests/admission/ast/count.rs:168:11\n";
+                  \u{1b}[0mtests/admission/inventory/count.rs:168:11\n";
 
     assert_eq!(
         e0004_sites(stderr),
-        ["tests/admission/ast/count.rs"],
+        ["tests/admission/inventory/count.rs"],
         "colour must not hide the report the guard exists to detect"
     );
 }
@@ -95,6 +95,7 @@ fn the_protected_matches_stop_the_build_when_a_variant_is_unhandled() {
         excerpt(&control)
     );
 
+    check_diagnostic_matches(&source, &copy, &target);
     remove_protected_arms(copy.dir());
     let removed = compiled(copy.root(), &target, "the copy without the protected arms");
     assert!(
@@ -135,6 +136,29 @@ fn scratch(source: &Dir, target: &Path) -> Scratch {
     match Scratch::create(source, target) {
         Ok(scratch) => scratch,
         Err(error) => panic!("cannot prepare a copy of the repository: {error}"),
+    }
+}
+
+/// Library errors prevent Cargo reaching the inventory test, so check them separately.
+fn check_diagnostic_matches(source: &Dir, copy: &Scratch, target: &Path) {
+    const FILE: &str = "src/frontend/diagnostic.rs";
+    for arm in [
+        "            Self::Parse => \"parse\",\n",
+        "            Self::PackageShape => \"package.shape\",\n",
+    ] {
+        if let Err(error) = substitute(copy.dir(), FILE, arm, "") {
+            panic!("cannot remove wire arm: {error}");
+        }
+    }
+    let output = compiled(copy.root(), target, "the incomplete diagnostic tables");
+    let sites = e0004_sites(&String::from_utf8_lossy(&output.stderr));
+    assert!(
+        !output.status.success() && sites == [FILE, FILE],
+        "both wire matches must fail exhaustiveness checking: {}",
+        excerpt(&output)
+    );
+    if let Err(error) = restore(source, copy.dir(), FILE) {
+        panic!("cannot restore wire arms: {error}");
     }
 }
 

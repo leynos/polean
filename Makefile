@@ -75,7 +75,7 @@ test: test-warmup ## Run Rust unit, integration, and documentation tests
 	RUSTDOCFLAGS="-D warnings" $(CARGO) test --doc --all-features
 
 # The admission compile-fail guard is the only test that starts a child cargo,
-# and it compiles the workspace three times. Run it here, before the timed pass,
+# and it compiles the workspace four times. Run it here, before the timed pass,
 # so that pass reuses the copy it compiled even on a host whose compile queue is
 # deep: a nested build waiting behind such a queue is slow, not hung, and should
 # not spend the timed suite's allowance. The copy has a stable path for exactly

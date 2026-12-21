@@ -19,13 +19,18 @@ use regorus::unstable::{Lexer, Source, Token, TokenKind};
 
 /// Check that Regorus lexes `source` into exactly `tokens`.
 ///
+/// The canonical tokens are the byte slices the production renderer emits;
+/// every one must be UTF-8 for the lexer comparison.
+///
 /// # Errors
 ///
 /// Returns a description of the first disagreement.
-pub fn cross_check(source: &str, tokens: &[&str]) -> Result<(), String> {
+pub fn cross_check(source: &str, tokens: &[&[u8]]) -> Result<(), String> {
     let lexed = lexed_tokens(source)?;
     let mut at = 0;
-    for token in tokens {
+    for &bytes in tokens {
+        let token = std::str::from_utf8(bytes)
+            .map_err(|error| format!("the canonical token is not UTF-8: {error}"))?;
         let wanted = without_quotes(token);
         let first = at;
         let mut accumulated = String::new();

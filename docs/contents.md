@@ -38,13 +38,16 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
   recognizer with a Verus-verified kernel.
 - [Execution-boundary decision][adr-0007]: a systemd user scope around
   bubblewrap, the probe that showed it enforceable, the alternatives, and the
-  residual trust (proposed, 2026-11-22).
+  residual trust.
 - [Canonical-encoding decision][adr-0008]: verifying the IR encoder where it
   ships, the four claims it separates, the two decoders, and the proof's
   boundaries.
 - [Post-E0 direction](adrs/adr-0009-generalize-pure-rego-after-e0.md):
   proposed compositional pure-Rego semantics, independent invariant authoring,
   and a generality test before E2 hardening.
+- [Production admission decision][adr-0010]: promoting admission with a
+  diagnostic sidecar, its disposition and span-basis rules, and the internal
+  inconsistency code.
 - [Integrity boundary decision][adr-0006]: separating proof integrity from
   operational integrity, and what each milestone may claim.
 - [Audit ExecPlan](execplans/1-2-3-demonstrate-type-and-axiom-auditing.md): the
@@ -53,6 +56,9 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Ingestion and IR ExecPlan](execplans/2-1-1-bounded-source-ingestion-and-closed-policy-ir-types.md):
   the approved plan for bounded ingestion, the closed policy IR, and the
   canonical-encoding proof.
+- [Production admission ExecPlan](execplans/2-1-2-regorus-admission-with-diagnostic-source-maps.md):
+  the approved plan for promoting the admission frontend with diagnostic source
+  maps.
 - [Lean environment integrity findings](lean-environment-integrity-findings.md):
   adversarial research and regression candidates for roadmap 4.3.2.
 - [Draft-pack validation](../validation/README.md): checks that ran, results,
@@ -61,6 +67,8 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 ## Project guides
 
 - [User guide](users-guide.md): current availability and the proposed workflow.
+- [v0.2.0 migration guide](v0-2-0-migration-guide.md): prospective migration
+  from v0.1.0 to v0.2.0 for the library admission API.
 - [Developer guide](developers-guide.md): contributor commands and change
   discipline.
 - [Repository layout](repository-layout.md): paths and ownership boundaries.
@@ -102,6 +110,7 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 [adr-0006]: adrs/adr-0006-separate-proof-integrity-from-operational-integrity.md
 [adr-0007]: adrs/adr-0007-enforce-the-execution-boundary-with-a-user-scope-and-bubblewrap.md
 [adr-0008]: adrs/adr-0008-verify-the-canonical-ir-encoding.md
+[adr-0010]: adrs/adr-0010-promote-admission-to-production-with-a-diagnostic-sidecar.md
 [admission-plan]: execplans/1-2-2-complete-module-admission-feasibility-record.md
 
 ## Machine-readable design
