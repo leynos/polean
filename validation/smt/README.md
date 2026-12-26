@@ -77,21 +77,26 @@ here. This example has no Rego encoding.
 
 ### Wall time and variation
 
-Milliseconds, median (minimum–maximum) across five sequential runs on a shared
-host, including the first run. Each batch used 49 fresh solver instances with a
-1,000 ms internal limit per check. The check sum excludes encoding, extraction
-and witness validation. The batch includes those costs and excludes Python
-imports, fixture loading, the extra core experiment and OPA (10 seconds per
-call). The baseline records all hits without concrete replay, so the check sum
-is also useful for comparison.
+The measurements below use the search and Lean sources committed in
+[0c1b53a](https://github.com/leynos/polean/commit/0c1b53ad51878315ceb6715226b6150830469744)
+on 26 December 2026 after separating the adapters. Each sample includes the
+first run in its series. The individual measurements follow the proof results.
 
-- Enumeration took 2.40 (1.37–3.09). The numeric scan took
-  215.83 (175.06–222.59).
-- Z3 took 16.10 (12.83–54.75) inside checks and 89.84 (69.89–164.47)
-  per batch. Numeric search took 0.96 (0.89–2.44), including 0.25 (0.20–1.27)
-  inside the check.
-- cvc5 took 18.87 (11.38–27.77) inside checks and 148.41 (111.23–209.26)
-  per batch. Numeric search took 2.15 (1.32–4.30), including 0.47 (0.35–1.10)
+Milliseconds, median (minimum–maximum) across five sequential runs on a shared
+host. Each batch used 49 fresh solver instances with a 1,000 ms internal limit
+per check. The check sum excludes encoding, extraction and witness validation.
+The batch includes those costs and excludes Python imports, fixture loading,
+the extra core experiment and OPA (10 seconds per call). The baseline records
+all hits without concrete replay, so the check sum is also useful for
+comparison.
+
+- Enumeration took 1.66 (1.59–2.50). The numeric scan took 144.65
+  (141.12–149.00).
+- Z3 took 8.07 (7.94–21.34) inside checks and 48.93 (46.90–107.74) per batch.
+  Numeric search took 0.94 (0.82–2.92), including 0.24 (0.18–1.58) inside the
+  check.
+- cvc5 took 10.66 (9.90–11.80) inside checks and 68.38 (63.00–120.65) per
+  batch. Numeric search took 1.41 (1.28–2.90), including 0.36 (0.32–0.77)
   inside the check.
 
 These are small, fixed-order samples, with Z3 first. They support a comparison
@@ -127,18 +132,42 @@ in a fresh directory with identical definitions and only the named proof. All
 three paths matched their independent reports in 5/5 attempts each. Times in
 milliseconds give the median (minimum–maximum).
 
-- `reconstructed` took 1,160 (553–2,826) to compile and 2,404
-  (1,008–2,739) for kernel replay and audit.
-- `exhaustive` took 1,368 (904–2,544) to compile and 3,831
-  (1,398–6,443) for replay and audit.
-- `refuted` took 1,185 (823–2,514) to compile and 1,905 (905–2,599)
-  for replay and audit.
+- `reconstructed` took 1,724 (796–3,937) to compile and 2,383 (1,534–6,167) for
+  kernel replay and audit.
+- `exhaustive` took 1,704 (958–2,056) to compile and 3,463 (1,324–5,861) for
+  kernel replay and audit.
+- `refuted` took 1,790 (944–3,719) to compile and 2,280 (1,593–5,283) for
+  kernel replay and audit.
 
 Each invocation includes process start-up and has a 60-second timeout.
 Compilation includes elaboration and proof construction. Replay includes module
 loading and axiom collection. The worker build, combined check and negative
-controls are excluded. The ranges overlap substantially, so the lower median
-for reconstruction does not establish a repeatable saving.
+controls are excluded. The ranges overlap substantially, so these measurements
+do not establish a repeatable saving from reconstruction.
+
+Individual wall times in milliseconds, rounded to three decimal places, appear
+in execution order within each series. The summaries above use the unrounded
+values.
+
+```text
+Series                       Run 1     Run 2     Run 3     Run 4     Run 5
+Enumeration                  2.159     2.497     1.665     1.593     1.599
+Scan                       141.122   148.997   144.650   148.366   141.472
+z3 checks                   21.336     8.350     7.940     8.056     8.071
+z3 batch                   107.739    50.779    48.934    48.711    46.900
+z3 numeric                   2.920     1.063     0.901     0.942     0.818
+z3 numeric check             1.581     0.247     0.192     0.235     0.183
+cvc5 checks                 11.803    11.611    10.385    10.656     9.899
+cvc5 batch                 120.648    71.798    68.380    68.007    63.003
+cvc5 numeric                 2.903     1.840     1.391     1.276     1.413
+cvc5 numeric check           0.771     0.320     0.364     0.321     0.357
+reconstructed compile      796.443  1723.931  2450.348  3936.660  1613.243
+reconstructed audit       1533.984  6166.831  2464.329  2383.481  2371.537
+exhaustive compile         993.194  1929.795   957.507  2055.546  1703.828
+exhaustive audit          2345.883  5861.316  1323.506  4269.489  3463.220
+refuted compile           1789.622  1681.625   943.628  3719.094  2890.497
+refuted audit             5283.132  2280.335  1759.796  3659.200  1592.571
+```
 
 [The audit worker](../../lean/README.md) replayed the module and collected
 transitive axioms. The experiment compares the entire report with independent
