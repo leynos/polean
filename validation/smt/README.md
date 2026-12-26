@@ -29,8 +29,9 @@ to check the fixtures and request abstraction separately.
 [Search](../smt_spike.py) reads the seven reviewed
 [IR fixtures](../../examples/tenant-write/policy.json) directly. Each JSON line
 includes per-query times, models, cores and separate OPA observations.
-[Replay](replay.py) prints five proof timings followed by the weaker control. A
-failed check stops the experiment. No production verifier consumes output.
+[Replay](replay.py) prints a combined check, five rounds of isolated proof
+timings and the weaker control. A failed check stops the experiment. No
+production verifier consumes output.
 
 ## What was measured
 
@@ -116,11 +117,24 @@ write by an administrator, unequal subject and owner identifiers and an
 unlocked resource. Lean's `refuted` proves that this request receives a grant
 despite unequal tenants in the hand-transcribed mutant.
 
-With Lean 4.35.0, all five fresh compilations and audits matched. Compiling the
-three roots together took 3,598 ms (3,003–5,078) and replay plus audit took
-5,764 ms (3,089–9,805), including process start-up. Each process had a
-60-second timeout. The worker build and negative controls are excluded. These
-aggregate times do not isolate tactic costs.
+Lean 4.35.0 compiled and audited the three roots together once to check
+coverage. Each of five subsequent rounds ran the following jobs in order, each
+in a fresh directory with identical definitions and only the named proof. All
+three paths matched their independent reports in 5/5 attempts each. Times in
+milliseconds give the median (minimum–maximum).
+
+- `reconstructed` took 1,160 (553–2,826) to compile and 2,404
+  (1,008–2,739) for kernel replay and audit.
+- `exhaustive` took 1,368 (904–2,544) to compile and 3,831
+  (1,398–6,443) for replay and audit.
+- `refuted` took 1,185 (823–2,514) to compile and 1,905 (905–2,599)
+  for replay and audit.
+
+Each invocation includes process start-up and has a 60-second timeout.
+Compilation includes elaboration and proof construction. Replay includes module
+loading and axiom collection. The worker build, combined check and negative
+controls are excluded. The ranges overlap substantially, so the lower median
+for reconstruction does not establish a repeatable saving.
 
 [The audit worker](../../lean/README.md) replayed the module and collected
 transitive axioms. The experiment compares the entire report with independent

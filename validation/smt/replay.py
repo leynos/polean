@@ -24,16 +24,36 @@ ROOTS = {
 }
 
 
-def expected() -> Report:
+def _jobs() -> dict[str, str]:
+    """Pair each fixed proof with exactly the same trusted definitions."""
+    definitions, *blocks = SOURCE.split("-- Proof: ")
+    jobs = {}
+    for block in blocks:
+        name, proof = block.split("\n", 1)
+        if name not in ROOTS or name in jobs:
+            raise ValueError(f"unexpected proof block {name}")
+        jobs[name] = definitions + proof
+    if jobs.keys() != ROOTS.keys():
+        raise ValueError("missing proof block")
+    return jobs
+
+
+def expected(names: tuple[str, ...] = tuple(ROOTS)) -> Report:
     """Specify every root and the exact observed foundation budget independently.
+
+    Parameters
+    ----------
+    names : tuple[str, ...]
+        Independently selected roots for the combined or isolated job.
 
     Returns
     -------
     Report
-        Complete expected worker observation for the three fixed roots.
+        Complete expected worker observation for the requested roots.
     """
     roots = []
-    for name, goal in ROOTS.items():
+    for name in names:
+        goal = ROOTS[name]
         declaration = {
             "kind": "theorem",
             "statement": {"const": [goal], "levels": []},
@@ -49,7 +69,9 @@ def expected() -> Report:
     }
 
 
-def measure(source: str, case: str = "proofs") -> Report:
+def measure(
+    source: str, case: str = "proofs", names: tuple[str, ...] = tuple(ROOTS)
+) -> Report:
     """Compile only local templates in fresh directories and replay successful jobs.
 
     Parameters
@@ -58,6 +80,8 @@ def measure(source: str, case: str = "proofs") -> Report:
         Trusted Spike module or a fixed negative control.
     case : str
         Label for the timing record printed to stdout.
+    names : tuple[str, ...]
+        Exact root list for the worker.
 
     Returns
     -------
@@ -89,7 +113,7 @@ def measure(source: str, case: str = "proofs") -> Report:
         if build.returncode:
             raise RuntimeError(build.stdout + build.stderr)
         audit = subprocess.run(
-            [WORKER, "Spike", *ROOTS],
+            [WORKER, "Spike", *names],
             cwd=path,
             env=dict(os.environ, LEAN_PATH=str(path)),
             text=True,
@@ -157,8 +181,12 @@ def reject_wrong_split() -> None:
 
 
 if __name__ == "__main__":
+    if measure(SOURCE) != expected():
+        raise AssertionError("unexpected combined worker report")
+    jobs = _jobs()
     for _ in range(5):
-        if measure(SOURCE) != expected():
-            raise AssertionError("unexpected worker report")
+        for root, template in jobs.items():
+            if measure(template, root, (root,)) != expected((root,)):
+                raise AssertionError(f"unexpected worker report for {root}")
     reject_weaker_goal()
     reject_wrong_split()
