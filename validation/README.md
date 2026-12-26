@@ -213,3 +213,7 @@ generated output.
 An additional authoring check verified local Markdown links, balanced code
 fences, parseable JSON files, and Python syntax. It is not a substitute for the
 repository's own Markdown linter. No Mermaid diagrams occur in this pack.
+
+The separate [SMT discovery spike](smt/README.md) compares these fixtures with
+untrusted search and fixed Lean proofs. Its dependencies and timings are
+independent of the design gates.

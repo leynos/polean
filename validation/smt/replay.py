@@ -1,4 +1,9 @@
-"""Measure fixed Lean templates and compare worker observations for issue 97."""
+"""Measure fixed Lean templates and compare worker observations for issue 97.
+
+Run ``python3 validation/smt/replay.py`` from the repository root after
+provisioning Lean and building polean-audit as described in README.md.
+The script checks trusted examples only and prints timings to stdout.
+"""
 
 import json
 import os
@@ -6,6 +11,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 from time import perf_counter_ns
+from typing import Any
+
+Report = dict[str, Any]
 
 SOURCE = Path(__file__).with_name("Spike.lean").read_text()
 WORKER = Path("lean/.lake/build/bin/polean-audit").resolve()
@@ -16,8 +24,14 @@ ROOTS = {
 }
 
 
-def expected():
-    """Specify every root and the exact observed foundation budget independently."""
+def expected() -> Report:
+    """Specify every root and the exact observed foundation budget independently.
+
+    Returns
+    -------
+    Report
+        Complete expected worker observation for the three fixed roots.
+    """
     roots = []
     for name, goal in ROOTS.items():
         declaration = {
@@ -35,8 +49,30 @@ def expected():
     }
 
 
-def measure(source, case="proofs"):
-    """Compile only local templates in fresh directories and replay successful jobs."""
+def measure(source: str, case: str = "proofs") -> Report:
+    """Compile only local templates in fresh directories and replay successful jobs.
+
+    Parameters
+    ----------
+    source : str
+        Trusted Spike module or a fixed negative control.
+    case : str
+        Label for the timing record printed to stdout.
+
+    Returns
+    -------
+    Report
+        Worker observation. The caller must compare it with expected().
+
+    Raises
+    ------
+    RuntimeError
+        Lean failed to compile the template.
+    subprocess.SubprocessError
+        A deadline expired or the worker failed.
+    json.JSONDecodeError
+        The worker output was malformed.
+    """
     with tempfile.TemporaryDirectory(dir=".polean") as directory:
         path = Path(directory).resolve()
         (path / "Spike.lean").write_text(source)
@@ -74,8 +110,14 @@ def measure(source, case="proofs"):
         return json.loads(audit.stdout)
 
 
-def reject_weaker_goal():
-    """A weaker theorem replays but mismatches the expected statement."""
+def reject_weaker_goal() -> None:
+    """A weaker theorem replays but mismatches the expected statement.
+
+    Raises
+    ------
+    AssertionError
+        The weaker statement failed to replay or matched the original.
+    """
     weakened = SOURCE.replace(
         "reconstructed : isolation := by", "reconstructed : True := by"
     )
@@ -93,8 +135,14 @@ def reject_weaker_goal():
         raise AssertionError("weakened goal control")
 
 
-def reject_wrong_split():
-    """An incomplete split must leave a specific open proof obligation."""
+def reject_wrong_split() -> None:
+    """An incomplete split must leave a specific open proof obligation.
+
+    Raises
+    ------
+    AssertionError
+        The incorrect split unexpectedly closed the goal.
+    """
     try:
         measure(
             SOURCE.replace(
