@@ -8,22 +8,22 @@ production implementations. No executable or dependency is added to Polean.
 ## What was checked
 
 On Rocky Linux 10.2 x86-64, at Polean
-`c51a55cb5010f3a6d2139d939c9d4b35305aca95`, the pinned Lean 4.35.0
-archive supplied all three kernels and `leanexport`. The prototype reads
-the [seven IR fixtures](../examples/tenant-write/) directly. No Rego
-translation or runtime conformance is claimed. Five bits, high to low,
-are same tenant, write, admin, owner, locked. The independent allowed sets
-below cover all 224 decisions. Every unlisted vector must be denied.
+`c51a55cb5010f3a6d2139d939c9d4b35305aca95`, the pinned Lean 4.35.0 archive
+supplied all three kernels and `leanexport`. The prototype reads the
+[seven IR fixtures](../examples/tenant-write/) directly. No Rego translation or
+runtime conformance is claimed. Five bits, high to low, are same tenant, write,
+admin, owner, locked. The independent allowed sets below cover all 224
+decisions. Every unlisted vector must be denied.
 
-| Policy | Allowed decimal indices | First failed row per claim |
-| --- | --- | --- |
-| Reference | 26, 28–31 | None |
-| Deny-all | None | Admin availability 28, owner availability 26 |
-| Admin-only | 28–31 | Owner availability 26 |
-| Locked-owner | Reference plus 27 | Locked requires admin 27 |
-| Unowned-unlocked | Reference plus 24 | Admin or owner 24 |
-| Non-write-admin | Reference plus 20–23 | Write only 20 |
-| Cross-tenant-admin | Reference plus 12–15 | Tenant isolation 12 |
+| Policy             | Allowed decimal indices | First failed row per claim                   |
+| ------------------ | ----------------------- | -------------------------------------------- |
+| Reference          | 26, 28–31               | None                                         |
+| Deny-all           | None                    | Admin availability 28, owner availability 26 |
+| Admin-only         | 28–31                   | Owner availability 26                        |
+| Locked-owner       | Reference plus 27       | Locked requires admin 27                     |
+| Unowned-unlocked   | Reference plus 24       | Admin or owner 24                            |
+| Non-write-admin    | Reference plus 20–23    | Write only 20                                |
+| Cross-tenant-admin | Reference plus 12–15    | Tenant isolation 12                          |
 
 _Table 1: Independent decisions and first witnesses by policy._
 
@@ -31,86 +31,85 @@ The enumerator chooses the first failure or proposes success for each
 [registered claim](../examples/tenant-write/claims.json) in manifest order.
 Lean's `sound` converts a successful Boolean fold into a proposition about
 every listed row. `witness` requires reduction to false on the literal row.
-Both take a proof by reflexivity. A wrong suggestion fails conversion.
-For example, the Rust builder applies `witness` to the empty policy,
+Both take a proof by reflexivity. A wrong suggestion fails conversion. For
+example, the Rust builder applies `witness` to the empty policy,
 `Claim.adminAvail`, the row 11100 and `@Eq.refl Bool false`. For a positive
 claim it applies `sound` to a new list of lists, claim and
 `@Eq.refl Bool true`. No job theorem is in the release export.
 
 The official job elaborates those applications and the existing audit worker
-replays both modules. The other route builds core expressions directly from
-the job data in Rust. Python interns the resulting application and constant
-nodes against the export. Nanoda rejected duplicate expressions before
-interning, even though Con-ron accepted that stream. The binder compares
-the exact 42 constructor trees, including ground levels, with expectations
-built separately from the Rust emitter. Official syntax and its oracle share
-the Python renderer. This is a differential control, short of an independent
-production specification.
+replays both modules. The other route builds core expressions directly from the
+job data in Rust. Python interns the resulting application and constant nodes
+against the export. Nanoda rejected duplicate expressions before interning,
+even though Con-ron accepted that stream. The binder compares the exact 42
+constructor trees, including ground levels, with expectations built separately
+from the Rust emitter. Official syntax and its oracle share the Python
+renderer. This is a differential control, short of an independent production
+specification.
 
 All three checked 35 positive and seven negative roots. The latter prove
 failures on abstract rows only. Replace the stand-ins with E0's proof of
 enumeration completeness, request abstraction and concrete reconstruction,
-registered semantics and witness soundness. Repeat over admitted sources
-with independent settlement and every oracle before considering adoption.
+registered semantics and witness soundness. Repeat over admitted sources with
+independent settlement and every oracle before considering adoption.
 
 ## Measurements
 
-| Payload or stage | Compressed / installed bytes | Wall ms | CPU ms | Peak KiB |
-| --- | --- | --- | --- | --- |
-| Full Lean, elaboration | See below | 2819 / 891 | 3163 / 2667 | 483092 / 499800 |
-| Full replay | See below | 1416 / 1358 | 1162 / 1199 | 786792 / 797504 |
-| Trim, elaboration | 196400302 / 734977152 | 2586 / 1034 | 1892 / 1802 | 483364 / 489040 |
-| Trim replay | Included | 1477 / 1593 | 1221 / 1190 | 788364 / 787144 |
-| Rust terms for Con-ron | Included | 22 / 29 | 22 / 21 | 23400 / 29300 |
-| Con-ron verified | 1459044 / 3958880 | 520 / 610 | 498 / 583 | 53804 / 50592 |
-| Rust terms for Nanoda | Included | 37 / 25 | 21 / 20 | 46644 / 50840 |
-| Nanoda | 893183 / 2352640 | 169 / 167 | 154 / 155 | 50928 / 43484 |
+| Payload or stage       | Compressed / installed bytes | Wall ms     | CPU ms      | Peak KiB        |
+| ---------------------- | ---------------------------- | ----------- | ----------- | --------------- |
+| Full Lean, elaboration | See below                    | 2819 / 891  | 3163 / 2667 | 483092 / 499800 |
+| Full replay            | See below                    | 1416 / 1358 | 1162 / 1199 | 786792 / 797504 |
+| Trim, elaboration      | 196400302 / 734977152        | 2586 / 1034 | 1892 / 1802 | 483364 / 489040 |
+| Trim replay            | Included                     | 1477 / 1593 | 1221 / 1190 | 788364 / 787144 |
+| Rust terms for Con-ron | Included                     | 22 / 29     | 22 / 21     | 23400 / 29300   |
+| Con-ron verified       | 1459044 / 3958880            | 520 / 610   | 498 / 583   | 53804 / 50592   |
+| Rust terms for Nanoda  | Included                     | 37 / 25     | 21 / 20     | 46644 / 50840   |
+| Nanoda                 | 893183 / 2352640             | 169 / 167   | 154 / 155   | 50928 / 43484   |
 
 _Table 2: Incremental payload and per-stage process measurements._
 
 Python interning took 41 / 37 ms for Con-ron and 39 / 35 ms for Nanoda.
 
 Each pair is first invocation after copying / immediate repeat, in fresh
-processes with filesystem caches uncontrolled on a shared host. This is
-one batch of 42 roots per invocation, not a latency guarantee. CPU is user
-plus system. Linux `wait4` peak RSS includes launch overhead (and may
-inherit the spawning process's high-water floor), not aggregate cgroup
-memory. The first official stage includes elaboration and kernel checking.
-Replay includes axiom collection and rendering. External checks include
-checking the entire prefix each time. Separate Python interning times
-exclude independent binding. Python discovery and source rendering took
-239 ms together including uv startup. The notebook does not isolate Python
-peak memory.
+processes with filesystem caches uncontrolled on a shared host. This is one
+batch of 42 roots per invocation, not a latency guarantee. CPU is user plus
+system. Linux `wait4` peak RSS includes launch overhead (and may inherit the
+spawning process's high-water floor), not aggregate cgroup memory. The first
+official stage includes elaboration and kernel checking. Replay includes axiom
+collection and rendering. External checks include checking the entire prefix
+each time. Separate Python interning times exclude independent binding. Python
+discovery and source rendering took 239 ms together including uv startup. The
+notebook does not isolate Python peak memory.
 
 The full prefix measured 3,137,938,058 bytes by `du -sb`, excluding the
 download cache, OPA, worker and 287,184-byte base module. Building the
-118,698,648-byte audit executable with Lake took 93.5 s cold and 0.85 s
-cached. Rust release compilation took 95.5 s including shared admission,
-1.22 s user plus system. Export took 2.81 s. CI must also budget target
-builds, independent reproduction, packaging and differential negatives.
-No hosted packaging job was run.
+118,698,648-byte audit executable with Lake took 93.5 s cold and 0.85 s cached.
+Rust release compilation took 95.5 s including shared admission, 1.22 s user
+plus system. Export took 2.81 s. CI must also budget target builds, independent
+reproduction, packaging and differential negatives. No hosted packaging job was
+run.
 
-The full archive is 594,481,375 bytes. Other downloads are local tar
-estimates with Zstandard level 3. Installed figures sum copied file lengths.
-They measure increments over a hypothetical shared frontend. There is no
-CLI against which to measure a linked binary delta. Exclude host libraries,
-Python orchestration, notices, signatures, debug companions and OPA from
-these estimates. The external payload includes the Rust emitter, checker,
-index, configuration and export. The official trim includes the worker,
-base, Lean, shared libraries and resources actually opened in tracing.
-The Linux loader, glibc and libgcc dependencies remain host responsibilities.
-Neither trace nor export demonstrates a globally minimal closure.
+The full archive is 594,481,375 bytes. Other downloads are local tar estimates
+with Zstandard level 3. Installed figures sum copied file lengths. They measure
+increments over a hypothetical shared frontend. There is no CLI against which
+to measure a linked binary delta. Exclude host libraries, Python orchestration,
+notices, signatures, debug companions and OPA from these estimates. The
+external payload includes the Rust emitter, checker, index, configuration and
+export. The official trim includes the worker, base, Lean, shared libraries and
+resources actually opened in tracing. The Linux loader, glibc and libgcc
+dependencies remain host responsibilities. Neither trace nor export
+demonstrates a globally minimal closure.
 
 Job source occupied 24,366 bytes, its compiled module 35,976 and the audit
 report 57,663. Exporting just `sound witness Eq.refl` pulled in 190
-declarations and 443,964 bytes. The interned job added 13,493 bytes.
-Version 3.1.0 uses ordered newline-delimited JSON with separate name, level
-and expression indices. The only exported axioms were `Quot.sound` and
-`propext`. The report used those two or none. Nanoda needs its natural
-number extension even for this closure. Disabling it rejected literal zero.
-Replacing the explicit row list with the following equivalent enumeration
-grew the export to 1,083,780 bytes and Con-ron declined at `Nat.land`
-(unsupported division/modulo environment). This is unresolved, never proof.
+declarations and 443,964 bytes. The interned job added 13,493 bytes. Version
+3.1.0 uses ordered newline-delimited JSON with separate name, level and
+expression indices. The only exported axioms were `Quot.sound` and `propext`.
+The report used those two or none. Nanoda needs its natural number extension
+even for this closure. Disabling it rejected literal zero. Replacing the
+explicit row list with the following equivalent enumeration grew the export to
+1,083,780 bytes and Con-ron declined at `Nat.land` (unsupported division/modulo
+environment). This is unresolved, never proof.
 
 ```lean
 def rows := (List.range 32).map fun i =>
@@ -125,29 +124,29 @@ def rows := (List.range 32).map fun i =>
 - The external binder rejected substituted policies, a changed witness and
   an environment without job roots. Both kernels accepted the last stream.
   Con-ron refused both false proofs. Nanoda panicked (101), which gives no
-  logical verdict. Both refused broken JSON. Missing executables failed
-  without download. Digest comparisons detected checker mismatch and a
-  renamed foundation. A directory inventory detected a synthetic shadow
-  before loading. These are isolated controls. They do not address races,
-  hostile modules or the full [environment tests][environment].
+  logical verdict. Both refused broken JSON. Missing executables failed without
+  download. Digest comparisons detected checker mismatch and a renamed
+  foundation. A directory inventory detected a synthetic shadow before loading.
+  These are isolated controls. They do not address races, hostile modules or
+  the full [environment tests][environment].
 - A 1 ms deadline expired (124) on the official trim and both external
-  routes. Normal runs had a 120 s process deadline. Child namespaces had
-  no network, host PATH, compiler, elan or external Lean installation.
-  Only the full baseline exposed the development tools via its own prefix.
-  The lab parent supplied data and did orchestration outside the namespace.
-  No systemd, output, memory, process-tree or cancellation qualification
-  is implied. Repeat under ADR 0007, including memory and output exhaustion.
+  routes. Normal runs had a 120 s process deadline. Child namespaces had no
+  network, host PATH, compiler, elan or external Lean installation. Only the
+  full baseline exposed the development tools via its own prefix. The lab
+  parent supplied data and did orchestration outside the namespace. No systemd,
+  output, memory, process-tree or cancellation qualification is implied. Repeat
+  under ADR 0007, including memory and output exhaustion.
 - The experiment installs fresh backend copies under a relocated mount.
-  It cannot exercise a released frontend, real distribution package,
-  single executable or binstall flow. See [ADR 0011][adr] for the blockers.
+  It cannot exercise a released frontend, real distribution package, single
+  executable or binstall flow. See [ADR 0011][adr] for the blockers.
 
 ## Reproduction
 
 Use a fresh checkout with the repository Rust nightly, Python 3.14 for
-provisioning, uv with Python 3.14 for the notebook, jq, strace, bubblewrap,
-GNU tar, timeout and zstd. Keep assertions enabled. Provisioning is online.
-Extract the labelled blocks below from the repository root, then run the
-last block. Use a new directory for every run. Do not supply external files.
+provisioning, uv with Python 3.14 for the notebook, jq, strace, bubblewrap, GNU
+tar, timeout and zstd. Keep assertions enabled. Provisioning is online. Extract
+the labelled blocks below from the repository root, then run the last block.
+Use a new directory for every run. Do not supply external files.
 
 ```bash
 set -euo pipefail
@@ -750,10 +749,10 @@ for checker, digest in [
 
 ### Run the experiment
 
-Use Bash from the repository root. Nanoda panic diagnostics on the two
-invalid terms are expected. Check the process statuses in the output.
-The notebook prints payload sizes, then folder, command, status, wall
-milliseconds, CPU milliseconds and peak KiB for each invocation.
+Use Bash from the repository root. Nanoda panic diagnostics on the two invalid
+terms are expected. Check the process statuses in the output. The notebook
+prints payload sizes, then folder, command, status, wall milliseconds, CPU
+milliseconds and peak KiB for each invocation.
 
 ```bash
 set -euo pipefail
