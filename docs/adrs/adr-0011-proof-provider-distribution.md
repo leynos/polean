@@ -40,14 +40,14 @@ results. They establish neither universal request coverage nor the four
 separate assurances of admission, model correctness, translation, and runtime
 correspondence.
 
-| Candidate                | Incremental payload, compressed / installed                        | Assurance and blocker                                                                            |
-| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| System Lean              | 594 MB upstream archive / 3.14 GB full prefix, shared if installed | Reference kernel, exact distribution rebuild not qualified. Add 119 MB for worker and semantics. |
-| Trimmed official         | 196 MB / 735 MB including worker and semantics                     | Same replay on fixtures. Trace coverage and update closure unproved.                             |
-| Precompiled proof worker | Audit executable alone 119 MB installed                            | Replay measured. A new job builder still needs an authenticated kernel environment.              |
-| Official C interface     | Unmeasured                                                         | Same runtime dependencies plus unsafe integration. No validated ABI adapter.                     |
-| Nanoda                   | 0.89 MB / 2.35 MB                                                  | Compact experimental payload. New binding and audit code required. Panic observed.               |
-| Con-ron                  | 1.46 MB / 3.96 MB                                                  | Verified mode only. Declined one encoding. Driver assumptions remain.                            |
+| Candidate                         | Incremental payload, compressed / installed                        | Assurance and blocker                                                                            |
+| --------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| System Lean proxy (upstream only) | 594 MB upstream archive / 3.14 GB full prefix, shared if installed | Reference kernel, exact distribution rebuild not qualified. Add 119 MB for worker and semantics. |
+| Trimmed official                  | 196 MB / 735 MB including worker and semantics                     | Same replay on fixtures. Trace coverage and update closure unproved.                             |
+| Precompiled proof worker          | Audit executable alone 119 MB installed                            | Replay measured. A new job builder still needs an authenticated kernel environment.              |
+| Official C interface              | Unmeasured                                                         | Same runtime dependencies plus unsafe integration. No validated ABI adapter.                     |
+| Nanoda                            | 0.89 MB / 2.35 MB                                                  | Compact experimental payload. New binding and audit code required. Panic observed.               |
+| Con-ron                           | 1.46 MB / 3.96 MB                                                  | Verified mode only. Declined one encoding. Driver assumptions remain.                            |
 
 _Table 1: Provider footprints, assurance evidence and release blockers._
 

@@ -53,6 +53,12 @@ enumeration completeness, request abstraction and concrete reconstruction,
 registered semantics and witness soundness. Repeat over admitted sources with
 independent settlement and every oracle before considering adoption.
 
+The claim order is hard-coded from the fixture manifest. The generator does not
+validate the manifest. The worker takes statements from replay but collects
+axioms from the imported environment. A comparison cannot establish that this
+report is truthful. In particular, neither a missing dependency in the report
+nor a shared renderer error is ruled out by these results.
+
 ## Measurements
 
 | Payload or stage       | Compressed / installed bytes | Wall ms     | CPU ms      | Peak KiB        |
@@ -84,10 +90,12 @@ notebook does not isolate Python peak memory.
 The full prefix measured 3,137,938,058 bytes by `du -sb`, excluding the
 download cache, OPA, worker and 287,184-byte base module. Building the
 118,698,648-byte audit executable with Lake took 93.5 s cold and 0.85 s cached.
-Rust release compilation took 95.5 s including shared admission, 1.22 s user
-plus system. Export took 2.81 s. CI must also budget target builds, independent
-reproduction, packaging and differential negatives. No hosted packaging job was
-run.
+The standalone, dependency-free `terms` workspace took 95.5 s wall time for
+`time cargo build --release --offline`, including at least 90 s queued for a
+shared compiler slot. User plus system time was 1.22 s. This excludes the
+Polean admission frontend. Export took 2.81 s. CI must also budget target
+builds, independent reproduction, packaging and differential negatives. No
+hosted packaging job was run.
 
 The full archive is 594,481,375 bytes. Other downloads are local tar estimates
 with Zstandard level 3. Installed figures sum copied file lengths. They measure
@@ -139,6 +147,29 @@ def rows := (List.range 32).map fun i =>
 - The experiment installs fresh backend copies under a relocated mount.
   It cannot exercise a released frontend, real distribution package, single
   executable or binstall flow. See [ADR 0011][adr] for the blockers.
+
+## Deferred end-to-end controls
+
+The spike has no production settlement path or qualified package loader. At
+4.3.2, repeat these tests against each candidate after the enforced boundary
+and evidence regeneration exist. Use only repository-owned fixtures inside that
+boundary. Keep submitted executable inputs excluded.
+
+- For forged foundations, vary the body while preserving the name and type.
+  Require the trusted manifest check to reject the changed closure before
+  checking any job. For shadowing, place a competing foundation in a job
+  directory. Require rejection before import and record resolved origins.
+- Introduce an unexpected axiom behind a helper, then independently repeat
+  with a native computation axiom in a controlled test build. Require
+  transitive audit of the checked graph to identify each unapproved dependency
+  and settlement to reject both roots.
+- Substitute the checker alone, then the environment alone, including
+  same-version rebuilds. Require a preflight failure for either mismatch, with
+  no invocation or fallback. Repeat on installed packages at 5.2.2.
+- Under ADR 0007, exhaust memory and output independently, then cancel a
+  worker with descendants. Require bounded diagnostics, no accepted partial
+  report, an empty scope and cleaned storage. Record the enforced reason and
+  distinguish a controlled limit from a failed supervisor.
 
 ## Reproduction
 
