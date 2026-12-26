@@ -45,8 +45,10 @@ the checker, translator, Lean proofs, or runtime correspondence already exist.
 - [Post-E0 direction](adrs/adr-0009-generalize-pure-rego-after-e0.md):
   proposed compositional pure-Rego semantics, independent invariant authoring,
   and a generality test before E2 hardening.
-- [Proof provider proposal](adrs/adr-0011-proof-provider-distribution.md) and
-  [distribution experiment](proof-provider-experiment.md) for issue 99.
+- [Proof provider proposal](adrs/adr-0011-proof-provider-distribution.md):
+  system package qualification, private runtime options and release gates.
+- [Distribution experiment](proof-provider-experiment.md): reproduce fresh
+  finite proofs, compare runtime footprints and inspect negative controls.
 - [Production admission decision][adr-0010]: promoting admission with a
   diagnostic sidecar, its disposition and span-basis rules, and the internal
   inconsistency code.

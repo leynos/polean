@@ -90,11 +90,13 @@ Apply [technical design §§2.1, 6.2 and 7](../technical-design.md) throughout.
 4. Preserve [ADR 0002][claims]. Require checked concrete witnesses for
    `refuted`. Preserve individual results. Only complete proof and required
    conformance can yield `model_proved`. Keep translation labelled
-   `trusted_frontend` and runtime correspondence `tested_agreement`.
-   Unavailable strategies are `unsupported`, unresolved obligations and
-   controlled limits `unknown`, missing tools, isolation failure, crashes or
-   broken protocols `tool_error`, failed evidence bindings `invalid_evidence`,
-   and oracle disagreement `conformance_mismatch`. Never retry with a weaker
+   `trusted_frontend` and runtime correspondence `tested_agreement`. Reserve
+   `unsupported` for source or a requested capability outside the profile.
+   Return `unknown` when no available strategy settles an admitted query or a
+   controlled limit leaves it unresolved. A missing required tool (including a
+   solver binary), isolation failure, crash or broken protocol gives
+   `tool_error`. Failed evidence bindings give `invalid_evidence` and oracle
+   disagreement gives `conformance_mismatch`. Never retry with a weaker
    strategy, trust mode, or network download.
 
 [Issue 97](https://github.com/leynos/polean/issues/97) can investigate Z3 and
