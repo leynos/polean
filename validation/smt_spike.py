@@ -32,7 +32,29 @@ Term = z3.ExprRef | cvc.ExprRef
 
 
 class SolverAPI(Protocol):
-    """Common expression constructors exposed by Z3Py and cvc5.pythonic."""
+    """Common expression constructors exposed by Z3Py and cvc5.pythonic.
+
+    Attributes
+    ----------
+    Solver : type
+        Backend constructor for a fresh query.
+    Bools : Callable
+        Construct the ordered fact variables from space-separated names.
+    Bool : Callable
+        Construct a named assumption.
+    BoolVal : Callable
+        Embed a Boolean constant for the empty policy.
+    Int : Callable
+        Construct the synthetic amount variable.
+    Not : Callable
+        Negate a predicate.
+    And : Callable
+        Conjoin the atoms of one rule.
+    Or : Callable
+        Combine the rule bodies.
+    Implies : Callable
+        Guard a query premise with a named assumption.
+    """
 
     Solver: type[z3.Solver] | type[cvc.Solver]
     Bools: Callable[[str], list[Term]]
@@ -46,7 +68,23 @@ class SolverAPI(Protocol):
 
 
 class Row(TypedDict):
-    """One diagnostic, with a decimal model for the integer probe only."""
+    """One diagnostic, with a decimal model for the integer probe only.
+
+    Attributes
+    ----------
+    status : Status
+        Search outcome, independent of any proof or witness validation.
+    check_ms : float
+        Wall time inside the solver check, in milliseconds.
+    model : list[str], optional
+        Present for sat. Five Boolean strings in fact order or one decimal
+        amount for the synthetic query.
+    core : list[str], optional
+        Sorted assumption names returned for unsat.
+    opa_agrees : bool, optional
+        Added after OPA observes a concrete policy model. Absent for the
+        numeric probe and for searches without a witness.
+    """
 
     status: Status
     check_ms: float

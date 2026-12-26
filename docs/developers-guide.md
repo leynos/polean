@@ -744,6 +744,26 @@ summary document — not the whole tree — to observe both storage seams direct
 and calls the real entry points with deliberately altered inputs, which is what
 catches a `validate_policies` that returned a constant review.
 
+### Optional SMT experiment
+
+The [SMT spike](../validation/smt/README.md) compares untrusted search with
+enumeration. It runs outside the build and design gates. Follow the linked
+commands from the repository root to provision OPA and Lean with `make tools`,
+put both tools on `PATH` and run the following from the root. The Python
+3.12.13 search environment is separate from `validation/requirements.txt`.
+
+```bash
+(cd lean && lake build polean-audit)
+uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
+  --with z3-solver==4.15.4.0 --with cvc5==1.3.2 \
+  python validation/smt_spike.py > .polean/search.jsonl
+```
+
+Inspect the JSON lines in `.polean/search.jsonl` for model checks and separate
+OPA observations. Run `python3 validation/smt/replay.py` for the fixed Lean
+jobs and their negative controls. The timings and worker reports are research
+observations only. They cannot settle a production claim.
+
 ## Change discipline
 
 Keep functional changes and assurance-claim changes explicit. A parser feature,

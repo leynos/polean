@@ -1068,6 +1068,13 @@ separate assurance work; broader language coverage does not wait for them.
 | Evidence consumption     | Regenerate fixed proofs from admitted data.                                                     | Importing arbitrary compiled proof artefacts creates an avoidable integrity and execution boundary.                                                                |
 | Verification environment | Lean for language/model theorems.                                                               | SPARK may suit a later verified imperative runtime, but a second proof tool does not itself establish cross-language correspondence.                               |
 
+The [SMT discovery spike](../validation/smt/README.md) supports retaining
+enumeration. For both Z3 and cvc5, it recommends rejecting per-policy search
+for proofs and witnesses in v0 and rejecting verdict-based settlement in every
+profile. It defers core-guided discovery and reconstruction for reusable
+proofs, and numeric witness search until a larger domain justifies it. Neither
+production integration nor a roadmap change follows from the spike.
+
 Cedar Analysis is adjacent authorization-analysis prior art; Polean does not
 depend on it in v0.[^26]
 
