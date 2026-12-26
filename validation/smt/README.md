@@ -21,6 +21,8 @@ export PATH="$(echo "$PWD"/.polean/tools/lean/*/bin):$(echo "$PWD"/.polean/tools
 uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
   --with z3-solver==4.15.4.0 --with cvc5==1.3.2 \
   python validation/smt_spike.py > .polean/search.jsonl
+PYTHONPATH=validation uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
+  --with z3-solver==4.15.4.0 --with cvc5==1.3.2 python -m unittest smt.test_spike
 python3 validation/smt/replay.py  # CPython 3.12.15
 ```
 
@@ -29,9 +31,11 @@ to check the fixtures and request abstraction separately.
 [Search](../smt_spike.py) reads the seven reviewed
 [IR fixtures](../../examples/tenant-write/policy.json) directly. Each JSON line
 includes per-query times, models, cores and separate OPA observations.
-[Replay](replay.py) prints a combined check, five rounds of isolated proof
-timings and the weaker control. A failed check stops the experiment. No
-production verifier consumes output.
+[Replay](replay.py) prints a combined check and five rounds of isolated proof
+timings. The [control suite](test_spike.py) checks incomplete replies, invalid
+requests, read-only observation, the weakened theorem and failed reconstruction
+separately. A failed check stops its command. No production verifier consumes
+output.
 
 ## What was measured
 
@@ -95,13 +99,13 @@ with enumeration here, not a general ranking of solvers.
 
 ## Hints, proofs and failures
 
-Each assumption `pN` guards clause N in the ordered query in `premises`. Z3's
-unsat core and cvc5's unsat assumptions selected the same names on all 36
-unsatisfiable queries per pass. For reference isolation, adding a third premise
-that the resource is locked left only `p0` (grant) and `p1` (tenant mismatch).
-Removing either essential premise made the reduced query satisfiable. A core
-need not be minimal. This one suggests trying the tenant split first, but the
-common guard is also visible in both rules.
+Each assumption `pN` guards clause N in the ordered query in
+[the solver adapter](adapter.py). Z3's unsat core and cvc5's unsat assumptions
+selected the same names on all 36 unsatisfiable queries per pass. For reference
+isolation, adding a third premise that the resource is locked left only `p0`
+(grant) and `p1` (tenant mismatch). Removing either essential premise made the
+reduced query satisfiable. A core need not be minimal. This one suggests trying
+the tenant split first, but the common guard is also visible in both rules.
 
 [Spike.lean](Spike.lean) contains fixed, hand-written stand-ins for two IR
 fixtures and their expected propositions. The core supports the hand-written

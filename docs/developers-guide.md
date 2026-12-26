@@ -757,12 +757,15 @@ put both tools on `PATH` and run the following from the root. The Python
 uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
   --with z3-solver==4.15.4.0 --with cvc5==1.3.2 \
   python validation/smt_spike.py > .polean/search.jsonl
+PYTHONPATH=validation uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
+  --with z3-solver==4.15.4.0 --with cvc5==1.3.2 python -m unittest smt.test_spike
 ```
 
 Inspect the JSON lines in `.polean/search.jsonl` for model checks and separate
 OPA observations. Run `python3 validation/smt/replay.py` for the fixed Lean
-jobs and their negative controls. The timings and worker reports are research
-observations only. They cannot settle a production claim.
+jobs. The separate unittest command exercises the negative controls. The
+timings and worker reports are research observations only. They cannot settle a
+production claim.
 
 ## Change discipline
 

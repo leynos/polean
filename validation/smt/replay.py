@@ -9,14 +9,14 @@ import json
 import os
 import subprocess
 import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter_ns
 from typing import Any
 
 Report = dict[str, Any]
 
-SOURCE = Path(__file__).with_name("Spike.lean").read_text()
-WORKER = Path("lean/.lake/build/bin/polean-audit").resolve()
 ROOTS = {
     "reconstructed": "isolation",
     "exhaustive": "isolation",
@@ -24,9 +24,28 @@ ROOTS = {
 }
 
 
-def _jobs() -> dict[str, str]:
+@dataclass(frozen=True)
+class Tools:
+    """Trusted command configuration for one experiment.
+
+    Attributes
+    ----------
+    lean : str
+        Compiler executable.
+    worker : Path
+        Absolute path to the audit executable.
+    launch : Callable
+        Process runner with subprocess.run semantics.
+    """
+
+    lean: str
+    worker: Path
+    launch: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+
+
+def _jobs(source: str) -> dict[str, str]:
     """Pair each fixed proof with exactly the same trusted definitions."""
-    definitions, *blocks = SOURCE.split("-- Proof: ")
+    definitions, *blocks = source.split("-- Proof: ")
     jobs = {}
     for block in blocks:
         name, proof = block.split("\n", 1)
@@ -70,23 +89,28 @@ def expected(names: tuple[str, ...] = tuple(ROOTS)) -> Report:
 
 
 def measure(
-    source: str, case: str = "proofs", names: tuple[str, ...] = tuple(ROOTS)
-) -> Report:
+    source: str,
+    tools: Tools,
+    names: tuple[str, ...] = tuple(ROOTS),
+    clock: Callable[[], int] = perf_counter_ns,
+) -> tuple[Report, dict[str, float]]:
     """Compile only local templates in fresh directories and replay successful jobs.
 
     Parameters
     ----------
     source : str
         Trusted Spike module or a fixed negative control.
-    case : str
-        Label for the timing record printed to stdout.
+    tools : Tools
+        Compiler, worker and process launcher.
+    clock : Callable
+        Monotonic nanosecond timer.
     names : tuple[str, ...]
         Exact root list for the worker.
 
     Returns
     -------
-    Report
-        Worker observation. The caller must compare it with expected().
+    tuple[Report, dict[str, float]]
+        Worker observation and timings. The caller compares with expected().
 
     Raises
     ------
@@ -100,20 +124,20 @@ def measure(
     with tempfile.TemporaryDirectory(dir=".polean") as directory:
         path = Path(directory).resolve()
         (path / "Spike.lean").write_text(source)
-        start = perf_counter_ns()
-        build = subprocess.run(
-            ["lean", "-DwarningAsError=true", "-o", "Spike.olean", "Spike.lean"],
+        start = clock()
+        build = tools.launch(
+            [tools.lean, "-DwarningAsError=true", "-o", "Spike.olean", "Spike.lean"],
             check=False,
             cwd=path,
             text=True,
             capture_output=True,
             timeout=60,
         )
-        compiled = perf_counter_ns()
+        compiled = clock()
         if build.returncode:
             raise RuntimeError(build.stdout + build.stderr)
-        audit = subprocess.run(
-            [WORKER, "Spike", *names],
+        audit = tools.launch(
+            [tools.worker, "Spike", *names],
             cwd=path,
             env=dict(os.environ, LEAN_PATH=str(path)),
             text=True,
@@ -121,72 +145,24 @@ def measure(
             check=True,
             timeout=60,
         )
-        replayed = perf_counter_ns()
-        print(
-            json.dumps(
-                {
-                    "case": case,
-                    "compile_ms": (compiled - start) / 1e6,
-                    "audit_ms": (replayed - compiled) / 1e6,
-                }
-            )
-        )
-        return json.loads(audit.stdout)
-
-
-def reject_weaker_goal() -> None:
-    """A weaker theorem replays but mismatches the expected statement.
-
-    Raises
-    ------
-    AssertionError
-        The weaker statement failed to replay or matched the original.
-    """
-    weakened = SOURCE.replace(
-        "reconstructed : isolation := by", "reconstructed : True := by"
-    )
-    weakened = weakened.replace(
-        "  intro t w a o l\n  cases t <;> simp [reference]", "  trivial"
-    )
-    report = measure(weakened, "weakened")
-    changed = report["roots"][0]["declaration"]["statement"]
-    if report["replay"]["status"] != "accepted" or changed != {
-        "const": ["True"],
-        "levels": [],
-    }:
-        raise AssertionError("control did not produce True")
-    if report == expected():
-        raise AssertionError("weakened goal control")
-
-
-def reject_wrong_split() -> None:
-    """An incomplete split must leave a specific open proof obligation.
-
-    Raises
-    ------
-    AssertionError
-        The incorrect split unexpectedly closed the goal.
-    """
-    try:
-        measure(
-            SOURCE.replace(
-                "cases t <;> simp [reference]", "cases w <;> simp [reference]"
-            )
-        )
-    except RuntimeError as error:
-        if "unsolved goals" in str(error):
-            return
-        raise
-    raise AssertionError("incorrect split closed the goal")
+        replayed = clock()
+        return json.loads(audit.stdout), {
+            "compile_ms": (compiled - start) / 1e6,
+            "audit_ms": (replayed - compiled) / 1e6,
+        }
 
 
 if __name__ == "__main__":
-    if measure(SOURCE) != expected():
+    source = Path(__file__).with_name("Spike.lean").read_text()
+    tools = Tools("lean", Path("lean/.lake/build/bin/polean-audit").resolve())
+    combined, timings = measure(source, tools)
+    if combined != expected():
         raise AssertionError("unexpected combined worker report")
-    jobs = _jobs()
+    print(json.dumps({"case": "proofs", **timings}))
+    jobs = _jobs(source)
     for _ in range(5):
         for root, template in jobs.items():
-            if measure(template, root, (root,)) != expected((root,)):
+            report, timings = measure(template, tools, (root,))
+            if report != expected((root,)):
                 raise AssertionError(f"unexpected worker report for {root}")
-    reject_weaker_goal()
-    reject_wrong_split()
+            print(json.dumps({"case": root, **timings}))
