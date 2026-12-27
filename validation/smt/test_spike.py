@@ -16,6 +16,7 @@ import pytest
 if os.getenv("POLEAN_SMT_TEST") != "1":
     raise SkipTest("opt-in SMT experiment")
 
+import smt_spike
 import validate_design as oracle
 import z3
 from jsonschema import ValidationError
@@ -113,11 +114,15 @@ def test_disagreement(task: str, status: str, rules: Rules, domain: Validator) -
         domain, Mock(side_effect=AssertionError("unexpected observation"))
     )
     hits = enumerate_policy(rules)
-    with (
-        patch.object(timing, "search", return_value={"status": status}),
-        pytest.raises(AssertionError, match=task),
-    ):
-        timing.compare(API, rules, {task: hits[task]}, experiment)
+    backend = Mock(wraps=z3)
+    engine = Mock(spec=z3.Solver)
+    backend.Solver.return_value = engine
+    engine.check.return_value = status
+    engine.unsat_core.return_value = []
+    engine.model.return_value.eval.return_value = False
+    with pytest.raises(AssertionError, match=task):
+        timing.compare(backend, rules, {task: hits[task]}, experiment)
+    engine.check.assert_called_once()
 
 
 def test_batch_failure(rules: Rules, domain: Validator) -> None:
@@ -135,7 +140,7 @@ def test_batch_failure(rules: Rules, domain: Validator) -> None:
                 experiment,
             )
         with pytest.raises(AssertionError, match="tenant-isolation"):
-            timing.run({"baseline": rules}, {"z3": API}, experiment)
+            smt_spike.run({"baseline": rules}, {"z3": API}, experiment)
 
 
 @pytest.mark.parametrize("agrees", [True, False])

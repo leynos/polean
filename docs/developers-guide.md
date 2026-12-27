@@ -754,15 +754,12 @@ put both tools on `PATH` and run the following from the root. The Python
 
 ```bash
 (cd lean && lake build polean-audit)
-uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
-  --with z3-solver==4.15.4.0 --with cvc5==1.3.2 \
-  python validation/smt_spike.py > .polean/search.jsonl
-make -f validation/smt/Makefile test
+make -f validation/smt/Makefile report
 ```
 
 Inspect the JSON lines in `.polean/search.jsonl` for model checks and separate
 OPA observations. Run `python3 validation/smt/replay.py` for the fixed Lean
-jobs. The separate Makefile runs the negative controls and both command
+jobs. The report target first runs the negative controls and both command
 workflows with pytest 8.4.2. The timings and worker reports are research
 observations only. They cannot settle a production claim.
 

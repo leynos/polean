@@ -25,7 +25,6 @@ from .adapter import (
     split_hint,
 )
 from .model import LIMIT, Hits, Policies, Request, Rules, enumerate_policy, replay, scan
-from .observation import observe_batch
 
 
 @dataclass(frozen=True)
@@ -108,8 +107,21 @@ class BackendResult(TypedDict):
     split: Row
 
 
-def _control(policies: Policies, clock: Clock) -> tuple[dict[str, Hits], float, float]:
-    """Check all expected failure sets before starting any solver."""
+def control(policies: Policies, clock: Clock) -> tuple[dict[str, Hits], float, float]:
+    """Check all expected failure sets before starting any solver.
+
+    Parameters
+    ----------
+    policies : Policies
+        Closed rules by fixture.
+    clock : Clock
+        Nanosecond timer.
+
+    Returns
+    -------
+    tuple[dict[str, Hits], float, float]
+        Oracle results, enumeration milliseconds and numeric scan milliseconds.
+    """
     start = clock()
     hits = {name: enumerate_policy(rules) for name, rules in policies.items()}
     enum_ms = elapsed(start, clock)
@@ -122,10 +134,27 @@ def _control(policies: Policies, clock: Clock) -> tuple[dict[str, Hits], float, 
     return hits, enum_ms, elapsed(start, clock)
 
 
-def _batch(
+def measure_batch(
     api: SolverAPI, policies: Policies, hits: dict[str, Hits], experiment: Experiment
 ) -> BackendResult:
-    """Time the search and numeric query separately from the split probe."""
+    """Time the search and numeric query separately from the split probe.
+
+    Parameters
+    ----------
+    api : SolverAPI
+        Backend to measure.
+    policies : Policies
+        Closed rules by fixture.
+    hits : dict[str, Hits]
+        Expected answers from the control.
+    experiment : Experiment
+        Domain and clock used for replay and timing.
+
+    Returns
+    -------
+    BackendResult
+        Checked results before runtime observation.
+    """
     clock = experiment.clock
     start = clock()
     rows = {
@@ -141,43 +170,3 @@ def _batch(
         numeric_ms=elapsed(start, clock),
         split=split_hint(api, policies["baseline"], clock),
     )
-
-
-def run(
-    policies: Policies,
-    backends: dict[str, SolverAPI],
-    experiment: Experiment,
-) -> dict[str, float | BackendResult]:
-    """Measure whole batches separately from calls to check and OPA.
-
-    Parameters
-    ----------
-    experiment : Experiment
-        Schema, runtime observer and clock for all models.
-    backends : dict[str, SolverAPI]
-        Solver modules keyed by diagnostic name.
-    policies : Policies
-        Fixture names mapped to their IR rule lists.
-
-    Returns
-    -------
-    dict[str, float | BackendResult]
-        Batch timings, diagnostic rows and runtime observations.
-
-    Raises
-    ------
-    AssertionError
-        Search disagrees with enumeration or a control fails.
-    RuntimeError
-        Runtime observation fails.
-    """
-    hits, enum_ms, scan_ms = _control(policies, experiment.clock)
-    result: dict[str, float | BackendResult] = {"enum_ms": enum_ms, "scan_ms": scan_ms}
-    for name, api in backends.items():
-        batch = _batch(api, policies, hits, experiment)
-        observed = observe_batch(
-            policies, batch["rows"], experiment.domain, experiment.observe
-        )
-        batch["rows"] = observed
-        result[name] = batch
-    return result
