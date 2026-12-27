@@ -6,7 +6,6 @@ one complete pair of solver batches with independent enumeration.
 """
 
 import json
-from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -19,17 +18,23 @@ from smt.observation import Opa, observe_opa
 from smt.timing import Experiment, run
 
 if __name__ == "__main__":
+    folders = {
+        name: Path(oracle.policy_folder(name)) for name in oracle.EXPECTED_FAILURES
+    }
     fixtures = {
-        name: json.loads(
-            (Path(oracle.policy_folder(name)) / "policy.json").read_text()
-        )["rules"]
-        for name in oracle.EXPECTED_FAILURES
+        name: json.loads((folder / "policy.json").read_text())["rules"]
+        for name, folder in folders.items()
     }
     schema = Draft202012Validator(
         json.loads(Path("contracts/request.schema.json").read_text())
     )
     backends = {"z3": cast("SolverAPI", z3), "cvc5": cast("SolverAPI", cvc)}
-    observe = partial(observe_opa, opa=Opa("opa"))
-    experiment = Experiment(schema, observe)
+    opa = Opa("opa")
+    experiment = Experiment(
+        schema,
+        lambda key, request, decision: observe_opa(
+            folders[key], request, decision, opa
+        ),
+    )
     for _ in range(5):
         print(json.dumps(run(fixtures, backends, experiment)), flush=True)

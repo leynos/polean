@@ -9,7 +9,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import validate_design as oracle
 from jsonschema.protocols import Validator
 
 from .adapter import Batch, Row, boolean_model
@@ -89,7 +88,7 @@ def observe_batch(
     policies: Policies,
     rows: Batch,
     domain: Validator,
-    observe: Callable[[Path, Request, bool], bool],
+    observe: Callable[[str, Request, bool], bool],
 ) -> Batch:
     """Return enriched diagnostics without writing to solver results.
 
@@ -102,7 +101,7 @@ def observe_batch(
     domain : Validator
         Schema for concrete replay.
     observe : Callable
-        Runtime observer bound to its executable.
+        Runtime observer bound to its executable and fixture folders.
 
     Returns
     -------
@@ -122,9 +121,7 @@ def observe_batch(
             return outcome
         request, decision = replay(boolean_model(row), policies[key], task, domain)
         try:
-            outcome["opa_agrees"] = observe(
-                Path(oracle.policy_folder(key)), request, decision
-            )
+            outcome["opa_agrees"] = observe(key, request, decision)
         except (OSError, subprocess.SubprocessError) as error:
             raise RuntimeError(f"OPA failed for {key}/{task}") from error
         return outcome

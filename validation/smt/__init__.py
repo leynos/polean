@@ -1,1 +1,5 @@
-"""Opt-in search and replay examples for issue 97. See README.md for usage."""
+"""Issue 97 opt-in experiments. See README.md for commands.
+
+The model enumerates decisions, the adapter encodes queries, timing compares
+batches, observation runs OPA and replay checks the fixed Lean examples.
+"""

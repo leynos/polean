@@ -21,8 +21,7 @@ export PATH="$(echo "$PWD"/.polean/tools/lean/*/bin):$(echo "$PWD"/.polean/tools
 uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
   --with z3-solver==4.15.4.0 --with cvc5==1.3.2 \
   python validation/smt_spike.py > .polean/search.jsonl
-PYTHONPATH=validation uv run --no-project --python 3.12.13 --with jsonschema==4.26.0 \
-  --with z3-solver==4.15.4.0 --with cvc5==1.3.2 python -m unittest smt.test_spike
+make -f validation/smt/Makefile test
 python3 validation/smt/replay.py  # CPython 3.12.15
 ```
 
@@ -32,10 +31,12 @@ to check the fixtures and request abstraction separately.
 [IR fixtures](../../examples/tenant-write/policy.json) directly. Each JSON line
 includes per-query times, models, cores and separate OPA observations.
 [Replay](replay.py) prints a combined check and five rounds of isolated proof
-timings. The [control suite](test_spike.py) checks incomplete replies, invalid
-requests, read-only observation, the weakened theorem and failed reconstruction
-separately. A failed check stops its command. No production verifier consumes
-output.
+timings. The [opt-in target](Makefile) uses pytest 8.4.2 and sets
+`POLEAN_SMT_TEST=1`. It runs
+[search and process controls](test_spike.py), [proof controls and both command workflows](test_replay.py),
+including the weakened theorem and failed reconstruction. The ordinary gates
+do not install these tools or run this suite. A failed check stops its command.
+No production verifier consumes output.
 
 ## What was measured
 

@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter_ns
@@ -34,12 +34,18 @@ class Tools:
         Compiler executable.
     worker : Path
         Absolute path to the audit executable.
+    workdir : Path
+        Parent directory for disposable Lean jobs.
+    env : Mapping[str, str]
+        Process environment for both commands.
     launch : Callable
         Process runner with subprocess.run semantics.
     """
 
     lean: str
     worker: Path
+    workdir: Path
+    env: Mapping[str, str]
     launch: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 
 
@@ -121,12 +127,13 @@ def measure(
     json.JSONDecodeError
         The worker output was malformed.
     """
-    with tempfile.TemporaryDirectory(dir=".polean") as directory:
+    with tempfile.TemporaryDirectory(dir=tools.workdir) as directory:
         path = Path(directory).resolve()
         (path / "Spike.lean").write_text(source)
         start = clock()
         build = tools.launch(
             [tools.lean, "-DwarningAsError=true", "-o", "Spike.olean", "Spike.lean"],
+            env=tools.env,
             check=False,
             cwd=path,
             text=True,
@@ -139,7 +146,7 @@ def measure(
         audit = tools.launch(
             [tools.worker, "Spike", *names],
             cwd=path,
-            env=dict(os.environ, LEAN_PATH=str(path)),
+            env=dict(tools.env, LEAN_PATH=str(path)),
             text=True,
             capture_output=True,
             check=True,
@@ -154,7 +161,12 @@ def measure(
 
 if __name__ == "__main__":
     source = Path(__file__).with_name("Spike.lean").read_text()
-    tools = Tools("lean", Path("lean/.lake/build/bin/polean-audit").resolve())
+    tools = Tools(
+        "lean",
+        Path("lean/.lake/build/bin/polean-audit").resolve(),
+        Path(".polean"),
+        os.environ.copy(),
+    )
     combined, timings = measure(source, tools)
     if combined != expected():
         raise AssertionError("unexpected combined worker report")

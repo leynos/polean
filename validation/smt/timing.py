@@ -5,15 +5,15 @@ The CLI binds the process and schema dependencies before starting a batch.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from time import perf_counter_ns
-from typing import Any
+from typing import TypedDict
 
 import validate_design as oracle
 from harness import require
 from jsonschema.protocols import Validator
 
 from .adapter import (
+    Batch,
     Clock,
     Row,
     SolverAPI,
@@ -43,7 +43,7 @@ class Experiment:
     """
 
     domain: Validator
-    observe: Callable[[Path, Request, bool], bool]
+    observe: Callable[[str, Request, bool], bool]
     clock: Clock = perf_counter_ns
 
 
@@ -84,11 +84,70 @@ def compare(
     return rows
 
 
+class BackendResult(TypedDict):
+    """Results and timing boundaries for one solver.
+
+    Attributes
+    ----------
+    batch_ms : float
+        Search and model validation, excluding OPA.
+    rows : Batch
+        Queries indexed by fixture and task.
+    numeric : Row
+        Threshold probe diagnostic.
+    numeric_ms : float
+        Total cost of the numeric probe.
+    split : Row
+        Assumption core for the isolation hint.
+    """
+
+    batch_ms: float
+    rows: Batch
+    numeric: Row
+    numeric_ms: float
+    split: Row
+
+
+def _control(policies: Policies, clock: Clock) -> tuple[dict[str, Hits], float, float]:
+    """Check all expected failure sets before starting any solver."""
+    start = clock()
+    hits = {name: enumerate_policy(rules) for name, rules in policies.items()}
+    enum_ms = elapsed(start, clock)
+    for name, tasks in hits.items():
+        failures = {k for k in oracle.CLAIM_IDS if tasks[k]}
+        require(failures == oracle.EXPECTED_FAILURES[name], name)
+        require(bool(tasks["positive"]) == (name != "deny-all"), name)
+    start = clock()
+    require(scan() == LIMIT - 1, "threshold")
+    return hits, enum_ms, elapsed(start, clock)
+
+
+def _batch(
+    api: SolverAPI, policies: Policies, hits: dict[str, Hits], experiment: Experiment
+) -> BackendResult:
+    """Time the search and numeric query separately from the split probe."""
+    clock = experiment.clock
+    start = clock()
+    rows = {
+        k: compare(api, rules, hits[k], experiment) for k, rules in policies.items()
+    }
+    batch_ms = elapsed(start, clock)
+    start = clock()
+    amount = numeric(api, clock)
+    return BackendResult(
+        batch_ms=batch_ms,
+        rows=rows,
+        numeric=amount,
+        numeric_ms=elapsed(start, clock),
+        split=split_hint(api, policies["baseline"], clock),
+    )
+
+
 def run(
     policies: Policies,
     backends: dict[str, SolverAPI],
     experiment: Experiment,
-) -> dict[str, Any]:
+) -> dict[str, float | BackendResult]:
     """Measure whole batches separately from calls to check and OPA.
 
     Parameters
@@ -102,7 +161,7 @@ def run(
 
     Returns
     -------
-    dict[str, Any]
+    dict[str, float | BackendResult]
         Batch timings, diagnostic rows and runtime observations.
 
     Raises
@@ -112,28 +171,13 @@ def run(
     RuntimeError
         Runtime observation fails.
     """
-    clock = experiment.clock
-    start = clock()
-    hits = {name: enumerate_policy(rules) for name, rules in policies.items()}
-    result: dict[str, Any] = {"enum_ms": elapsed(start, clock)}
-    for name, tasks in hits.items():
-        failures = {k for k in oracle.CLAIM_IDS if tasks[k]}
-        require(failures == oracle.EXPECTED_FAILURES[name], name)
-        require(bool(tasks["positive"]) == (name != "deny-all"), name)
-    start = clock()
-    require(scan() == LIMIT - 1, "threshold")
-    result["scan_ms"] = elapsed(start, clock)
+    hits, enum_ms, scan_ms = _control(policies, experiment.clock)
+    result: dict[str, float | BackendResult] = {"enum_ms": enum_ms, "scan_ms": scan_ms}
     for name, api in backends.items():
-        start = clock()
-        rows = {
-            k: compare(api, rules, hits[k], experiment) for k, rules in policies.items()
-        }
-        result[name] = {"batch_ms": elapsed(start, clock)}
-        start = clock()
-        result[name]["numeric"] = numeric(api, clock)
-        result[name]["numeric_ms"] = elapsed(start, clock)
-        result[name]["split"] = split_hint(api, policies["baseline"], clock)
-        result[name]["rows"] = observe_batch(
-            policies, rows, experiment.domain, experiment.observe
+        batch = _batch(api, policies, hits, experiment)
+        observed = observe_batch(
+            policies, batch["rows"], experiment.domain, experiment.observe
         )
+        batch["rows"] = observed
+        result[name] = batch
     return result
