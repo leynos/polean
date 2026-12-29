@@ -54,6 +54,24 @@ evidence, and oracle modules the technical design proposes.
 
 _Table 1: Repository paths and their responsibilities._
 
+## Optional SMT experiment
+
+The entry point `validation/smt_spike.py` coordinates these modules under
+`validation/smt/`.
+
+- `model.py` enumerates the domain and rechecks concrete requests.
+  `checks.py` defines `Experiment` and validates results with `control` and
+  `compare`. The comparison relies on these checks and the design harness.
+- `queries.py` encodes goals for the `SolverAPI` protocol in `adapter.py`.
+  Treat both the encoding and solver results as untrusted search aids.
+- `timing.py` measures search with `measure_batch`. In `observation.py`,
+  `observe_batch` records separate runtime observations through `Opa`. Neither
+  timings nor observations settle a claim.
+- `Spike.lean` contains trusted fixture definitions and fixed proofs. Solver
+  output never enters Lean. In `replay.py`, `Tools` configures the compiler and
+  audit worker for `measure`. The experiment trusts the local tools and report
+  comparison. It issues no production evidence.
+
 ## Ownership boundaries
 
 Keep implementation under `src/` until a working vertical slice creates a real

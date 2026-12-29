@@ -22,11 +22,11 @@ import z3
 from jsonschema import ValidationError
 from jsonschema.protocols import Validator
 
-from . import adapter, timing
+from . import adapter, checks, queries, timing
 from .adapter import Batch, Row, SolverAPI, boolean_model, check
+from .checks import Experiment
 from .model import LIMIT, Rules, enumerate_policy, replay, scan
 from .observation import Opa, observe_batch, observe_opa
-from .timing import Experiment
 
 API = cast("SolverAPI", z3)
 
@@ -89,29 +89,31 @@ def test_search() -> None:
 
 def test_probes(rules: Rules) -> None:
     """Reject a bogus premise selection and an out-of-domain integer."""
-    assert adapter.split_hint(API, rules)["core"] == ["p0", "p1"], (
+    assert queries.split_hint(API, rules)["core"] == ["p0", "p1"], (
         "The isolation hint must discard the irrelevant lock"
     )
-    assert adapter.numeric(API)["model"] == [str(LIMIT - 1)], (
+    assert queries.numeric(API)["model"] == [str(LIMIT - 1)], (
         "The numeric solver must identify the unique overgrant"
     )
     with (
-        patch.object(adapter, "search", return_value={"core": ["p0"]}),
+        patch.object(queries, "search", return_value={"core": ["p0"]}),
         pytest.raises(AssertionError, match="unexpected split hint"),
     ):
-        adapter.split_hint(API, rules)
+        queries.split_hint(API, rules)
     with (
-        patch.object(adapter, "search", return_value={"model": [str(LIMIT + 1)]}),
+        patch.object(queries, "search", return_value={"model": [str(LIMIT + 1)]}),
         pytest.raises(AssertionError, match="numeric violation missing"),
     ):
-        adapter.numeric(API)
+        queries.numeric(API)
 
 
 @pytest.mark.parametrize("task, status", [("positive", "unsat"), ("write-only", "sat")])
 def test_disagreement(task: str, status: str, rules: Rules, domain: Validator) -> None:
     """A contradictory search answer stops comparison in either direction."""
     experiment = Experiment(
-        domain, Mock(side_effect=AssertionError("unexpected observation"))
+        domain,
+        Mock(side_effect=AssertionError("unexpected observation")),
+        split_fixture="baseline",
     )
     hits = enumerate_policy(rules)
     backend = Mock(wraps=z3)
@@ -121,19 +123,21 @@ def test_disagreement(task: str, status: str, rules: Rules, domain: Validator) -
     engine.unsat_core.return_value = []
     engine.model.return_value.eval.return_value = False
     with pytest.raises(AssertionError, match=task):
-        timing.compare(backend, rules, {task: hits[task]}, experiment)
+        checks.compare(backend, rules, {task: hits[task]}, experiment)
     engine.check.assert_called_once()
 
 
 def test_batch_failure(rules: Rules, domain: Validator) -> None:
     """Reject a spurious grant and prevent any partial batch publication."""
     experiment = Experiment(
-        domain, Mock(side_effect=AssertionError("unexpected observation"))
+        domain,
+        Mock(side_effect=AssertionError("unexpected observation")),
+        split_fixture="baseline",
     )
     denied: Row = {"status": "sat", "model": ["False"] * 5, "check_ms": 0.0}
-    with patch.object(timing, "search", return_value=denied):
+    with patch.object(checks, "search", return_value=denied):
         with pytest.raises(AssertionError, match="spurious witness"):
-            timing.compare(
+            checks.compare(
                 API,
                 rules,
                 {"positive": enumerate_policy(rules)["positive"]},
@@ -224,3 +228,60 @@ def test_opa_failure(
     assert raised.value.__cause__ is failure, (
         "The observation failure must preserve its process exception"
     )
+
+
+@pytest.mark.parametrize("omitted", ["grant", "mismatch"])
+def test_missing_premise(omitted: str, rules: Rules) -> None:
+    """A core is insufficient if either reduced query still contradicts itself."""
+    answers = [{"status": "unsat", "core": ["p0", "p1"]}]
+    if omitted == "mismatch":
+        answers.append({"status": "sat"})
+    answers.append({"status": "unsat"})
+    with (
+        patch.object(queries, "search", side_effect=answers),
+        pytest.raises(AssertionError, match=f"omitted {omitted}"),
+    ):
+        queries.split_hint(API, rules)
+
+
+def test_control_mismatches(rules: Rules) -> None:
+    """Check failure sets independently from the positive witness control."""
+    with pytest.raises(AssertionError, match="baseline: claims"):
+        checks.control({"baseline": []}, lambda: 0, negative_fixture="deny-all")
+    with pytest.raises(AssertionError, match="baseline: grant"):
+        checks.control({"baseline": rules}, lambda: 0, negative_fixture="baseline")
+
+
+def test_timing_boundaries(rules: Rules, domain: Validator) -> None:
+    """Charge each stage only for its own work, even with slow observation."""
+    now = 0
+
+    def advance(milliseconds: int, result: object) -> object:
+        """Simulate a stage without sleeping or depending on host load."""
+        nonlocal now
+        now += milliseconds * 1_000_000
+        return result
+
+    observe = Mock(side_effect=lambda *_: advance(100, True))
+    experiment = Experiment(
+        domain, observe, split_fixture="baseline", clock=lambda: now
+    )
+    grant = {"status": "sat", "model": ["True"] * 5, "check_ms": 1.0}
+    amount = {"status": "sat", "model": [str(LIMIT - 1)], "check_ms": 2.0}
+    split = {"status": "unsat", "core": ["p0", "p1"], "check_ms": 7.0}
+    with (
+        patch.object(
+            timing, "compare", side_effect=lambda *_: advance(3, {"positive": grant})
+        ),
+        patch.object(timing, "numeric", side_effect=lambda *_: advance(5, amount)),
+        patch.object(timing, "split_hint", side_effect=lambda *_: advance(7, split)),
+    ):
+        result = smt_spike.run({"baseline": rules}, {"z3": API}, experiment)
+    batch = result["z3"]
+    assert isinstance(batch, dict), "The backend must report a structured batch"
+    observe.assert_called_once()
+    assert batch["batch_ms"] == 3, "Only comparison belongs in the search interval"
+    assert batch["numeric_ms"] == 5 and batch["numeric"] == amount, (
+        "Numeric search must have a separate duration and projection"
+    )
+    assert batch["split"] == split, "The split must retain its own check time and core"

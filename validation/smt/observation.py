@@ -92,6 +92,10 @@ def observe_batch(
 ) -> Batch:
     """Return enriched diagnostics without writing to solver results.
 
+    Rows retain only projections and can come from independent callers.
+    Revalidate each projection here before sending a request to OPA. The
+    earlier timed comparison must also work without any runtime observer.
+
     Parameters
     ----------
     policies : Policies

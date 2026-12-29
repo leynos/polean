@@ -1,6 +1,7 @@
 """Enumerate the fixture domain and recheck models independently of the solvers.
 
-Used by the issue 97 harness and its witness controls. No runtime is invoked.
+Both scan and enumerate_policy are solver-free baselines. The integer scan
+shares no policy syntax with the five-fact control. No runtime is invoked.
 """
 
 import itertools

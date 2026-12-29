@@ -104,13 +104,14 @@ with enumeration here, not a general ranking of solvers.
 
 ## Hints, proofs and failures
 
-Each assumption `pN` guards clause N in the ordered query in
-[the solver adapter](adapter.py). Z3's unsat core and cvc5's unsat assumptions
-selected the same names on all 36 unsatisfiable queries per pass. For reference
-isolation, adding a third premise that the resource is locked left only `p0`
-(grant) and `p1` (tenant mismatch). Removing either essential premise made the
-reduced query satisfiable. A core need not be minimal. This one suggests trying
-the tenant split first, but the common guard is also visible in both rules.
+The [solver adapter](adapter.py) guards clause N from the
+[query builder](queries.py) with assumption `pN`. Z3's unsat core and cvc5's
+unsat assumptions selected the same names on all 36 unsatisfiable queries per
+pass. For reference isolation, adding a third premise that the resource is
+locked left only `p0` (grant) and `p1` (tenant mismatch). Removing either
+essential premise made the reduced query satisfiable. A core need not be
+minimal. This one suggests trying the tenant split first, but the common guard
+is also visible in both rules.
 
 [Spike.lean](Spike.lean) contains fixed, hand-written stand-ins for two IR
 fixtures and their expected propositions. The core supports the hand-written

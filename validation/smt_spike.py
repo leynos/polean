@@ -14,9 +14,10 @@ import validate_design as oracle
 import z3
 from jsonschema import Draft202012Validator
 from smt.adapter import SolverAPI
+from smt.checks import Experiment, control
 from smt.model import Policies
 from smt.observation import Opa, observe_batch, observe_opa
-from smt.timing import BackendResult, Experiment, control, measure_batch
+from smt.timing import BackendResult, measure_batch
 
 
 def run(
@@ -47,7 +48,9 @@ def run(
     RuntimeError
         Runtime observation fails.
     """
-    hits, enum_ms, scan_ms = control(policies, experiment.clock)
+    hits, enum_ms, scan_ms = control(
+        policies, experiment.clock, negative_fixture="deny-all"
+    )
     result: dict[str, float | BackendResult] = {"enum_ms": enum_ms, "scan_ms": scan_ms}
     for name, api in backends.items():
         batch = measure_batch(api, policies, hits, experiment)
@@ -77,6 +80,7 @@ if __name__ == "__main__":
         lambda key, request, decision: observe_opa(
             folders[key], request, decision, opa
         ),
+        split_fixture="baseline",
     )
     for _ in range(5):
         print(json.dumps(run(fixtures, backends, experiment)), flush=True)
