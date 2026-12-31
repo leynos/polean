@@ -23,7 +23,11 @@ mod fixture {
 
     /// The per-scenario state, built empty for each generated test.
     #[fixture]
-    pub fn state() -> BoundaryState { BoundaryState::default() }
+    pub fn state() -> BoundaryState {
+        // Keep the body multi-line: rstest re-emits it as a block expression,
+        // so a collapsed one-line body trips `unused_braces`.
+        BoundaryState::default()
+    }
 }
 
 pub use fixture::state;

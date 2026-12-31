@@ -19,7 +19,11 @@ mod fixture {
 
     /// The per-scenario state, built empty for each generated test.
     #[fixture]
-    pub fn state() -> IngestionState { IngestionState::default() }
+    pub fn state() -> IngestionState {
+        // Keep the body multi-line: rstest re-emits it as a block expression,
+        // so a collapsed one-line body trips `unused_braces`.
+        IngestionState::default()
+    }
 }
 
 pub use fixture::state;
