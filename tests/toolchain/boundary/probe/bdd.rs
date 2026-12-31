@@ -17,11 +17,6 @@
 mod fixture {
     //! The per-scenario state fixture.
 
-    #![expect(
-        unused_braces,
-        reason = "rstest fixture expansion wraps a single-expression body in braces"
-    )]
-
     use rstest::fixture;
 
     use super::BoundaryState;
