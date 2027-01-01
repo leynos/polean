@@ -17,18 +17,17 @@
 mod fixture {
     //! The per-scenario state fixture.
 
-    #![expect(
-        unused_braces,
-        reason = "rstest fixture expansion wraps a single-expression body in braces"
-    )]
-
     use rstest::fixture;
 
     use super::BoundaryState;
 
     /// The per-scenario state, built empty for each generated test.
     #[fixture]
-    pub fn state() -> BoundaryState { BoundaryState::default() }
+    pub fn state() -> BoundaryState {
+        // Keep the body multi-line: rstest re-emits it as a block expression,
+        // so a collapsed one-line body trips `unused_braces`.
+        BoundaryState::default()
+    }
 }
 
 pub use fixture::state;

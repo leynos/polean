@@ -12,15 +12,6 @@
 
 mod fixture {
     //! The per-scenario state fixture generated for each BDD scenario.
-    //!
-    //! `rstest`'s fixture expansion wraps a single-expression body in braces,
-    //! which `unused_braces` rejects. The expectation is scoped to this module
-    //! so it covers only the generation it is about.
-
-    #![expect(
-        unused_braces,
-        reason = "rstest fixture expansion wraps a single-expression body in braces"
-    )]
 
     use rstest::fixture;
 
@@ -28,7 +19,11 @@ mod fixture {
 
     /// The per-scenario state, built empty for each generated test.
     #[fixture]
-    pub fn state() -> IngestionState { IngestionState::default() }
+    pub fn state() -> IngestionState {
+        // Keep the body multi-line: rstest re-emits it as a block expression,
+        // so a collapsed one-line body trips `unused_braces`.
+        IngestionState::default()
+    }
 }
 
 pub use fixture::state;
