@@ -11,4 +11,4 @@ report: .polean/search.jsonl
 
 test:
 	POLEAN_SMT_TEST=1 PYTHONPATH=validation $(SMT_PYTHON) \
-		--with pytest==8.4.2 python -m pytest -q validation/smt
+		--with pytest==8.4.2 --with hypothesis==6.168.5 python -m pytest -q validation/smt

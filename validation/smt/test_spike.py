@@ -19,10 +19,12 @@ if os.getenv("POLEAN_SMT_TEST") != "1":
 import smt_spike
 import validate_design as oracle
 import z3
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from jsonschema import ValidationError
 from jsonschema.protocols import Validator
 
-from . import adapter, checks, queries, timing
+from . import adapter, checks, model, queries, timing
 from .adapter import Batch, Row, SolverAPI, boolean_model, check
 from .checks import Experiment
 from .model import LIMIT, Rules, enumerate_policy, replay, scan
@@ -52,6 +54,36 @@ def test_invalid_witness(rules: Rules, domain: Validator) -> None:
     request["resource"]["locked"] = 1
     with pytest.raises(ValidationError):
         domain.validate(request)
+
+
+def test_round_trip(rules: Rules, domain: Validator) -> None:
+    """Reject a concrete request that no longer projects to the input facts."""
+    with (
+        patch.object(oracle, "facts_of", return_value={}),
+        pytest.raises(AssertionError, match="round trip"),
+    ):
+        replay(["True"] * 5, rules, "positive", domain)
+
+
+def test_model_disagreement(rules: Rules, domain: Validator) -> None:
+    """Reject a grant when the concrete and abstract decisions differ."""
+    with (
+        patch.object(oracle, "eval_request", return_value=False),
+        pytest.raises(AssertionError, match="model disagreement"),
+    ):
+        replay(["True"] * 5, rules, "positive", domain)
+
+
+@settings(max_examples=20, deadline=None)
+@given(limit=st.integers(min_value=2, max_value=65535))
+def test_threshold(limit: int) -> None:
+    """Compare the first overgrant with the integer probe at varied bounds."""
+    with patch.object(model, "LIMIT", limit), patch.object(queries, "LIMIT", limit):
+        first = scan()
+        assert first == limit - 1, "The first overgrant must precede the limit"
+        assert queries.numeric(API)["model"] == [str(first)], (
+            "Search must find the same boundary as enumeration"
+        )
 
 
 def test_oracles(rules: Rules) -> None:

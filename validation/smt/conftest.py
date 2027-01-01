@@ -1,4 +1,4 @@
-"""Fresh inputs for the opt-in search, process and proof controls."""
+"""Fresh domain, rules, source and tools fixtures for the opt-in controls."""
 
 from __future__ import annotations
 

@@ -31,11 +31,11 @@ includes per-query times, models, cores and separate OPA observations.
 timings. The [report target](Makefile) automatically runs the test suite before
 generating `.polean/search.jsonl`. A failed test prevents a new report. To run
 only the suite, use `make -f validation/smt/Makefile test`. The suite uses
-pytest 8.4.2 and sets `POLEAN_SMT_TEST=1`. It runs
+pytest 8.4.2 and Hypothesis 6.168.5 and sets `POLEAN_SMT_TEST=1`. It runs
 [search and process controls](test_spike.py), [proof controls and both command workflows](test_replay.py),
-including the weakened theorem and failed reconstruction. The ordinary gates
-do not install these tools or run this suite. A failed check stops its command.
-No production verifier consumes output.
+including the weakened theorem and failed reconstruction. Neither `make test`
+nor CI runs this opt-in suite. A failed check stops its command. No production
+verifier consumes output.
 
 ## What was measured
 
@@ -175,8 +175,13 @@ transitive axioms. The experiment compares the entire report with independent
 expectations for the pinned build, module, root names, theorem kinds, statement
 trees and axioms. Only `reconstructed` used `propext`. The named propositions
 depend on the trusted definitions in this fixed file. Changing a definition
-behind the same name would evade a name-only comparison. This exercise assumes
-reviewed source, local tool integrity and truthful reports. It omits production
+behind the same name would evade a name-only comparison. The opt-in suite
+demonstrates this by replacing the body of `violation` with `True`. The report
+still matches. The suite separately asks Lean to check both proposition bodies
+against independent expressions by definitional equality. This rejects the
+altered body. These checks are outside the timed jobs and still depend on the
+reviewed policy functions and example request. This exercise assumes reviewed
+source, local tool integrity and truthful reports. It omits production
 isolation and Rust settlement and issues **no accepted evidence**. Any future
 acceptance still requires independently fixed semantics and literal policy
 data, exact statement and root coverage, kernel replay, the existing axiom

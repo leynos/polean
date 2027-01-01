@@ -1,4 +1,4 @@
-"""Encode closed policy queries and isolated probes for either solver."""
+"""Build policy goals for checks.py and isolated probes for timing.py."""
 
 from time import perf_counter_ns
 

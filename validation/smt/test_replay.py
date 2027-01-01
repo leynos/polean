@@ -9,16 +9,54 @@ from typing import Any
 
 import pytest
 
-from .replay import ROOTS, Tools, expected, measure
+from .replay import ROOTS, Tools, _jobs, expected, measure
 
 pytestmark = pytest.mark.skipif(
     os.getenv("POLEAN_SMT_TEST") != "1", reason="opt-in SMT experiment"
 )
 
 
+# Independently fix the meaning of the two names used in the audit report.
+# Lean checks definitional equality, so layout changes do not break the guard.
+GOAL_CHECKS = """
+example : isolation =
+    (∀ t w a o l : Bool, reference t w a o l = true → t = true) := by rfl
+
+example : violation =
+    (crossed exampleRequest = true ∧
+     exampleRequest.tenant ≠ exampleRequest.resourceTenant) := by rfl
+"""
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        ("", "missing proof block"),
+        ("-- Proof: unknown\n", "unexpected proof block unknown"),
+        ("-- Proof: exhaustive\n", "unexpected proof block exhaustive"),
+    ],
+)
+def test_job_inventory(source: str, extra: str, message: str) -> None:
+    """Reject missing, unknown or repeated proof blocks before isolation."""
+    incomplete = source.split("-- Proof: refuted")[0]
+    with pytest.raises(ValueError, match=message):
+        _jobs(incomplete + extra)
+
+
+def test_weakened_definition(source: str, tools: Tools) -> None:
+    """A fixed root name alone must not hide a changed proposition."""
+    before, rest = source.split("def violation : Prop :=")
+    _, proofs = rest.split("-- Proof: reconstructed")
+    weakened = before + "def violation : Prop := True\n-- Proof: reconstructed" + proofs
+    report, _ = measure(weakened, tools)
+    assert report == expected(), "The name-only audit should expose its blind spot"
+    with pytest.raises(RuntimeError, match="rfl"):
+        measure(weakened + GOAL_CHECKS, tools)
+
+
 def test_combined(source: str, tools: Tools) -> None:
     """Check exact coverage, declarations and foundations after replay."""
-    report, _ = measure(source, tools)
+    report, _ = measure(source + GOAL_CHECKS, tools)
     assert report == expected(), (
         "The combined audit must match all three roots and foundations"
     )
