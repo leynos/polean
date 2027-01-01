@@ -1,7 +1,7 @@
 # ADR 0003: pin the E0 toolchain tuple
 
-- **Status:** accepted.
-- **Date:** 2026-10-21. Rust pin updated 2026-12-31.
+- **Status:** accepted. Amended 2026-12-31 (Rust pin; see _Amendments_).
+- **Date:** 2026-12-31.
 - **Decision owners:** project sponsor and maintainers.
 
 ## Context
@@ -26,7 +26,7 @@ Pin and smoke-test this tuple on `x86_64-unknown-linux-gnu`:
 
 | Component    | Identity                                                  |
 | ------------ | --------------------------------------------------------- |
-| Rust         | `nightly-2026-12-31`; `rustc 1.103.0-nightly (528ecff3e)` |
+| Rust         | `nightly-2026-08-27`; `rustc 1.100.0-nightly (bff8e12ff)` |
 | Packages     | the committed `Cargo.lock`, 226 packages                  |
 | Regorus      | `=0.13.0`; features `["ast", "std"]`                      |
 | Lean         | `leanprover/lean4:v4.35.0`; Lake `5.0.0-src+eb6cafb`      |
@@ -143,21 +143,13 @@ for the audit work in 1.2.3, not a claim that the audit is done.
 
 ADR-001 required the project to revisit the Rust pin alongside the tuple. It is
 kept, and the consequence is now resolved rather than deferred: the tuple was
-tested on `nightly-2026-12-31`, and the pin remains nightly because
+tested on `nightly-2026-08-27`, and the pin remains nightly because
 `.rustfmt.toml` sets `unstable_features = true` and uses options such as
 `imports_granularity`, `group_imports`, and `format_strings`. Stable rustfmt
 ignores those options with a warning, so `make check-fmt` would stop enforcing
 the committed formatting. No `#![feature]` attribute occurs in `src/` or
 `tests/`, so nothing else depends on the nightly channel; moving to stable is a
 formatting-policy decision, not a code change, and is out of scope here.
-
-On 2026-12-31 the pin moved from `nightly-2026-08-27` to the nightly that
-Dependabot proposed. From this nightly, `rustc` no longer reports
-`unused_braces` in `rstest` fixture expansions, so the expectations that
-covered it went unfulfilled and were replaced with multi-line fixture bodies.
-The formatting, type, lint (Whitaker included) and test gates, the toolchain
-smoke tests and the execution-boundary probes were run on the new pin. The
-other components of the tuple did not change.
 
 ### Removing elan from the gate
 
@@ -285,6 +277,22 @@ no such choice was recorded, so approving the plan accepted this tuple. Polean
 is founder-led, and `leynos` holds the sponsor and technical-reviewer
 responsibilities, so one acceptance covers both. Correct the record if the
 choice no longer holds.
+
+## Amendments
+
+### 2026-12-31: the Rust nightly
+
+The tuple's Rust pin is now `nightly-2026-12-31`;
+`rustc 1.103.0-nightly (528ecff3e)`. The decision and history above are kept as
+they were recorded. Before this change the repository pinned
+`nightly-2026-11-11`, set after this record without an update to it.
+
+The move is Dependabot's weekly toolchain proposal. From this nightly, `rustc`
+no longer reports `unused_braces` in `rstest` fixture expansions, so the
+expectations that covered it went unfulfilled and were replaced with multi-line
+fixture bodies. The format, type, lint (Whitaker included) and test gates,
+`make toolchain-smoke` and `make boundary-probe` passed on the new pin. The
+other components of the tuple did not change.
 
 ## References
 
