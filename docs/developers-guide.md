@@ -876,7 +876,7 @@ specifies the required sections and templates.
 
 ## Toolchain updates
 
-`rust-toolchain.toml` pins `nightly-2026-08-27`. Dependabot's `rust-toolchain`
+`rust-toolchain.toml` holds the pinned nightly. Dependabot's `rust-toolchain`
 entry in `.github/dependabot.yml` (directory `/`, weekly on Thursday at 07:00 in
 `Etc/UTC`, the `dependencies` and `rust-toolchain` labels, one
 `minor-and-patch` catch-all group) opens a pull request when a newer toolchain

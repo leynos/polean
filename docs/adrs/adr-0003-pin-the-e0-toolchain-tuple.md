@@ -1,7 +1,7 @@
 # ADR 0003: pin the E0 toolchain tuple
 
-- **Status:** accepted.
-- **Date:** 2026-10-21.
+- **Status:** accepted. Amended 2026-12-31 (Rust pin; see _Amendments_).
+- **Date:** 2026-12-31.
 - **Decision owners:** project sponsor and maintainers.
 
 ## Context
@@ -277,6 +277,22 @@ no such choice was recorded, so approving the plan accepted this tuple. Polean
 is founder-led, and `leynos` holds the sponsor and technical-reviewer
 responsibilities, so one acceptance covers both. Correct the record if the
 choice no longer holds.
+
+## Amendments
+
+### 2026-12-31: the Rust nightly
+
+The tuple's Rust pin is now `nightly-2026-12-31`;
+`rustc 1.103.0-nightly (528ecff3e)`. The decision and history above are kept as
+they were recorded. Before this change the repository pinned
+`nightly-2026-11-11`, set after this record without an update to it.
+
+The move is Dependabot's weekly toolchain proposal. From this nightly, `rustc`
+no longer reports `unused_braces` in `rstest` fixture expansions, so the
+expectations that covered it went unfulfilled and were replaced with multi-line
+fixture bodies. The format, type, lint (Whitaker included) and test gates,
+`make toolchain-smoke` and `make boundary-probe` passed on the new pin. The
+other components of the tuple did not change.
 
 ## References
 
