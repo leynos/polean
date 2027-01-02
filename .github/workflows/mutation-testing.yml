@@ -25,8 +25,10 @@ jobs:
     permissions:
       contents: read
       id-token: write  # OIDC workflow-source resolution
-    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
+    uses: leynos/shared-actions/.github/workflows/mutation-cargo.yml@cf35217c1372ad9ab76a841fb642b84ee3b98da7
     with:
+      # The compile-fail tests expect denied lints, so lints must not be capped.
+      cap-lints: false
       paths: "src/"
       extra-args: "--all-features"
       install-mold: "true"
@@ -48,7 +50,7 @@ jobs:
       group: report-failure-mutation-testing
       cancel-in-progress: false
     steps:
-      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@56b5ee0bdce16f04c9dab3a401be5a5fdedacd11
+      - uses: leynos/shared-actions/.github/actions/report-scheduled-failure@cf35217c1372ad9ab76a841fb642b84ee3b98da7
         with:
           lane: mutation-testing
           needs: ${{ toJSON(needs) }}
