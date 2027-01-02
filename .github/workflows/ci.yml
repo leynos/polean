@@ -42,7 +42,7 @@ jobs:
           cranelift: 'true'
       - name: Install mdtablefix
         uses: >-
-          leynos/shared-actions/.github/actions/install-mdtablefix@4fb8eb7ad52454678a0662865d81d3cd17aa6e0e
+          leynos/shared-actions/.github/actions/install-mdtablefix@ddc2cac5d2b565f829f4d427035ff83359c2ed49
         with:
           version: '0.6.1'
       - name: Check formatting
