@@ -744,6 +744,33 @@ summary document — not the whole tree — to observe both storage seams direct
 and calls the real entry points with deliberately altered inputs, which is what
 catches a `validate_policies` that returned a constant review.
 
+### Optional SMT experiment
+
+The [SMT spike](../validation/smt/README.md) compares untrusted search with
+enumeration. It runs outside the build and design gates. The commands require
+`uv`. The [experiment Makefile](../validation/smt/Makefile) pins Python
+3.12.13, z3-solver 4.15.4.0, cvc5 1.3.2 and jsonschema 4.26.0 separately from
+the design harness. Run from the repository root with one installed version of
+each pinned tool.
+
+```bash
+make tools PYTHON="$(uv python find 3.14)"
+export PATH="$(echo "$PWD"/.polean/tools/lean/*/bin):$(echo "$PWD"/.polean/tools/opa/*):$PATH"
+(cd lean && lake build polean-audit)
+make -f validation/smt/Makefile report
+```
+
+The report target runs the controls before generating `.polean/search.jsonl`.
+Run `make -f validation/smt/Makefile test` for the suite alone. This target
+runs pytest 8.4.2 with `POLEAN_SMT_TEST=1` and `PYTHONPATH=validation`. Use
+CPython 3.12.15 for the standalone `python3 validation/smt/replay.py` run.
+
+See the [SMT module map](repository-layout.md#optional-smt-experiment) for the
+internal interfaces. The comparison relies on independent enumeration and
+concrete replay. Query encoding and solver results are untrusted. Solver output
+never enters Lean. The audit relies on fixed fixture definitions and trusted
+local tools. The experiment issues no production evidence.
+
 ## Change discipline
 
 Keep functional changes and assurance-claim changes explicit. A parser feature,
