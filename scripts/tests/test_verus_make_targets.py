@@ -43,6 +43,14 @@ import os
 import sys
 from pathlib import Path
 
+# The vendored uv_gate.py asks uv where its cache is, and probes the tool's
+# environment, before running it. Neither is the call under test.
+if sys.argv[1:] == ["--no-config", "cache", "dir"]:
+    print(Path(sys.argv[0]).parent / "cache")
+    sys.exit(0)
+if sys.argv[-4:] == ["python", "-I", "-c", "pass"]:
+    sys.exit(0)
+
 record = {{
     "program": Path(sys.argv[0]).name,
     "argv": sys.argv[1:],
@@ -126,6 +134,8 @@ def layout(tmp_path: Path) -> Layout:
     (root / "tools" / "rust-prover-tools").mkdir(parents=True)
     (root / "tools" / "verus").mkdir(parents=True)
     shutil.copy(REPO / "Makefile", root / "Makefile")
+    (root / "scripts").mkdir()
+    shutil.copy(REPO / "scripts" / "uv_gate.py", root / "scripts" / "uv_gate.py")
     shutil.copy(REPO / REF_FILE, root / REF_FILE)
     shutil.copy(
         REPO / "tools" / "verus" / "VERSION", root / "tools" / "verus" / "VERSION"
@@ -135,7 +145,7 @@ def layout(tmp_path: Path) -> Layout:
     return Layout(root, bin_dir, tmp_path / "calls.log")
 
 
-PINNED_RUN = ["tool", "run", "--from", PINNED_SOURCE, "prover-tools"]
+PINNED_RUN = ["tool", "run", "--offline", "--from", PINNED_SOURCE, "--", "prover-tools"]
 
 
 def test_install_verus_calls_both_installers(layout: Layout) -> None:

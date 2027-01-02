@@ -38,10 +38,9 @@ interpreter, because the tests import the script and it imports
 installed,
 `uv run --python 3.14 --with pytest==9.1.1 python -m pytest scripts/tests` runs
 the same suite in an ephemeral environment and leaves no `uv.lock` or `.venv`
-behind. `make interrogate` asks `uv` for 3.14 as well
-(`uv tool run --python 3.14`), so `make lint` fetches an interpreter on a host
-that has none. `cargo-insta` is needed only to review a changed Regorus AST
-snapshot.
+behind. `make interrogate` asks `uv` for 3.14 as well (through the uv helper,
+with `--python 3.14`), so `make lint` fetches an interpreter on a host that has
+none. `cargo-insta` is needed only to review a changed Regorus AST snapshot.
 
 Hosted CI installs Markdown tooling separately. Local contributors may install
 `mdtablefix` 0.6.1 or later and `markdownlint-cli2` to reproduce every
