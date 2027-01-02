@@ -1,3 +1,11 @@
+# Every uv call goes through the vendored helper, which cleans the environment,
+# uses the global uv cache, runs offline first and goes online at most once. See
+# https://github.com/leynos/shared-actions/tree/main/uv_gate for the contract.
+UV_GATE ?= python3 scripts/uv_gate.py
+UV ?= uv
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
@@ -38,7 +46,7 @@ INTERROGATE_TARGETS ?= scripts validation
 # `interrogate` target fails on: the rounded percentage alone can pass a lone
 # gap.
 INTERROGATE_FLAGS ?= -vv --no-color --fail-under 100
-INTERROGATE ?= uv tool run --python 3.14 --from 'interrogate==$(INTERROGATE_VERSION)' interrogate
+INTERROGATE ?= $(UV_GATE) tool --python 3.14 --from 'interrogate==$(INTERROGATE_VERSION)' -- interrogate
 
 # `grep` reads the whole report, so an early exit cannot break the pipe.
 interrogate: ## Enforce complete Python docstring coverage
@@ -149,7 +157,7 @@ ifeq ($(PROVER_TOOLS_REF),)
 $(error PROVER_TOOLS_REF missing or malformed; expected "ref: <40-hex>" in $(PROVER_TOOLS_REF_FILE))
 endif
 override PROVER_TOOLS_SOURCE := git+https://github.com/leynos/rust-prover-tools.git@$(PROVER_TOOLS_REF)
-override PROVER_TOOLS := uv tool run --from "$(PROVER_TOOLS_SOURCE)" prover-tools
+override PROVER_TOOLS := $(UV_GATE) tool --from "$(PROVER_TOOLS_SOURCE)" -- prover-tools
 VERUS_PROOF_FILES ?= verus/admission_recognizer.rs verus/audit_settlement.rs verus/boundary_capture.rs verus/policy_canonical.rs
 VERUS_FLAGS ?=
 VERUS_Z3_PATH := $(CURDIR)/.verus/z3/z3

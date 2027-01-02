@@ -37,7 +37,9 @@ data inside fixed trusted templates.
 Write clear, small functions with precise names. Comment assumptions and
 trade-offs rather than narrating syntax. Use British English with Oxford
 spelling in prose. Keep Rust modules under 400 lines and ordinary functions
-under 70 lines unless a documented reason justifies an exception.
+under 70 lines unless a documented reason justifies an exception. A file
+vendored byte for byte from an upstream, such as `scripts/uv_gate.py`, is
+exempt, because splitting it would break its canonical digest.
 
 Every Rust module begins with a module-level Rustdoc comment. Document public
 items and include useful examples. Avoid `unsafe`; if it becomes unavoidable,

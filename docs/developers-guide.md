@@ -38,10 +38,9 @@ interpreter, because the tests import the script and it imports
 installed,
 `uv run --python 3.14 --with pytest==9.1.1 python -m pytest scripts/tests` runs
 the same suite in an ephemeral environment and leaves no `uv.lock` or `.venv`
-behind. `make interrogate` asks `uv` for 3.14 as well
-(`uv tool run --python 3.14`), so `make lint` fetches an interpreter on a host
-that has none. `cargo-insta` is needed only to review a changed Regorus AST
-snapshot.
+behind. `make interrogate` asks `uv` for 3.14 as well (through the uv helper,
+with `--python 3.14`), so `make lint` fetches an interpreter on a host that has
+none. `cargo-insta` is needed only to review a changed Regorus AST snapshot.
 
 Hosted CI installs Markdown tooling separately. Local contributors may install
 `mdtablefix` 0.6.1 or later and `markdownlint-cli2` to reproduce every
@@ -908,3 +907,18 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Running uv through the helper
+
+Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
+the helper in
+[shared-actions](https://github.com/leynos/shared-actions/tree/main/uv_gate).
+The helper cleans the environment, uses the global uv cache, runs offline
+first, and goes online at most once, only when uv proves a cache entry, a
+managed Python or a Git source is missing. The copy is vendored byte for byte
+and is never edited in place: the concordat `uv-gate-baseline` rule audits its
+digest, so the repository's file-length and scripting-stack conventions do not
+apply to it. A caller's `UV=/path/to/uv` is honoured by putting that uv's
+directory on `PATH`, so the executable must be named `uv`. A Git-sourced tool
+that is not cached yet needs uv 0.11.28 or newer; with an older uv, running the
+tool once with `uvx` warms the cache.
